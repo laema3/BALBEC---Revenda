@@ -23,7 +23,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3",
@@ -49,7 +50,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_4",
@@ -75,7 +77,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_5",
@@ -101,7 +104,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_6",
@@ -127,7 +131,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_7",
@@ -153,7 +158,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_8",
@@ -179,7 +185,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_9",
@@ -205,7 +212,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_10",
@@ -231,7 +239,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_11",
@@ -257,7 +266,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_12",
@@ -283,7 +293,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_13",
@@ -309,7 +320,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_14",
@@ -335,7 +347,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_15",
@@ -361,7 +374,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_31",
@@ -387,7 +401,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_32",
@@ -413,7 +428,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_33",
@@ -439,7 +455,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_47",
@@ -449,12 +466,12 @@
     "email": "",
     "cpf": "10.204.708/0001-18",
     "password": "10204",
-    "address": "Rua das Flores, 100 (Sala 2) - Centro - CEP: 38010-000",
-    "street": "Rua das Flores",
+    "address": "AV NENE SABINO (1103 LJ 01) - SANTA MARTA - CEP: 38055-500",
+    "street": "AV NENE SABINO",
     "number": "100",
-    "complement": "Sala 2",
-    "neighborhood": "Centro",
-    "cep": "38010-000",
+    "complement": "1103 LJ 01",
+    "neighborhood": "SANTA MARTA",
+    "cep": "38055-500",
     "source": "bluefocus_erp",
     "totalOrders": 0,
     "totalSpent": 0,
@@ -465,7 +482,8 @@
     "defaultAddressId": "addr-1795011497703-ghhr",
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_49",
@@ -491,7 +509,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_53",
@@ -517,7 +536,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_54",
@@ -543,7 +563,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_62",
@@ -569,7 +590,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_67",
@@ -595,7 +617,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_68",
@@ -621,7 +644,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_75",
@@ -647,7 +671,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_76",
@@ -673,7 +698,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_83",
@@ -699,7 +725,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_84",
@@ -725,7 +752,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_85",
@@ -751,7 +779,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_87",
@@ -777,7 +806,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_88",
@@ -803,7 +833,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_91",
@@ -829,7 +860,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_92",
@@ -855,7 +887,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_95",
@@ -881,7 +914,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_97",
@@ -907,7 +941,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_100",
@@ -933,7 +968,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_105",
@@ -959,7 +995,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_109",
@@ -985,7 +1022,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_110",
@@ -1011,7 +1049,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_116",
@@ -1037,7 +1076,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_117",
@@ -1063,7 +1103,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_120",
@@ -1089,7 +1130,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_122",
@@ -1115,7 +1157,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_125",
@@ -1141,7 +1184,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_127",
@@ -1167,7 +1211,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_128",
@@ -1193,7 +1238,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_136",
@@ -1219,7 +1265,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_138",
@@ -1245,7 +1292,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_176",
@@ -1271,7 +1319,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_177",
@@ -1297,7 +1346,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_180",
@@ -1323,7 +1373,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_181",
@@ -1349,7 +1400,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_188",
@@ -1375,7 +1427,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_189",
@@ -1401,7 +1454,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_190",
@@ -1427,7 +1481,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_196",
@@ -1453,7 +1508,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_199",
@@ -1479,7 +1535,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_201",
@@ -1505,7 +1562,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_202",
@@ -1531,7 +1589,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_203",
@@ -1557,7 +1616,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_204",
@@ -1583,7 +1643,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_206",
@@ -1609,7 +1670,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_208",
@@ -1635,7 +1697,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_214",
@@ -1661,7 +1724,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_215",
@@ -1687,7 +1751,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_216",
@@ -1713,7 +1778,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_219",
@@ -1739,7 +1805,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_222",
@@ -1765,7 +1832,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_227",
@@ -1791,7 +1859,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_234",
@@ -1817,7 +1886,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_238",
@@ -1843,7 +1913,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_240",
@@ -1869,7 +1940,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_241",
@@ -1895,7 +1967,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_242",
@@ -1921,7 +1994,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_243",
@@ -1947,7 +2021,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_246",
@@ -1973,7 +2048,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_248",
@@ -1999,7 +2075,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_249",
@@ -2025,7 +2102,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_252",
@@ -2051,7 +2129,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_253",
@@ -2077,7 +2156,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_257",
@@ -2103,7 +2183,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_261",
@@ -2129,7 +2210,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_263",
@@ -2155,7 +2237,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_265",
@@ -2181,7 +2264,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_271",
@@ -2207,7 +2291,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_274",
@@ -2233,7 +2318,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_278",
@@ -2259,7 +2345,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_282",
@@ -2285,7 +2372,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_285",
@@ -2311,7 +2399,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_286",
@@ -2337,7 +2426,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_287",
@@ -2363,7 +2453,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_289",
@@ -2389,7 +2480,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_290",
@@ -2415,7 +2507,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_291",
@@ -2441,7 +2534,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_292",
@@ -2467,7 +2561,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_293",
@@ -2493,7 +2588,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_294",
@@ -2519,7 +2615,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_295",
@@ -2545,7 +2642,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_297",
@@ -2571,7 +2669,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_299",
@@ -2597,7 +2696,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3819",
@@ -2623,7 +2723,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3822",
@@ -2649,7 +2750,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3834",
@@ -2675,7 +2777,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3841",
@@ -2701,7 +2804,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3844",
@@ -2727,7 +2831,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3846",
@@ -2753,7 +2858,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3847",
@@ -2779,7 +2885,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3848",
@@ -2805,7 +2912,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3850",
@@ -2831,7 +2939,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3851",
@@ -2857,7 +2966,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3852",
@@ -2883,7 +2993,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3853",
@@ -2909,7 +3020,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3855",
@@ -2935,7 +3047,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3856",
@@ -2961,7 +3074,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3859",
@@ -2987,7 +3101,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3863",
@@ -3013,7 +3128,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3865",
@@ -3039,7 +3155,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3866",
@@ -3065,7 +3182,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3869",
@@ -3091,7 +3209,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3870",
@@ -3117,7 +3236,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3875",
@@ -3143,7 +3263,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3879",
@@ -3169,7 +3290,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3881",
@@ -3195,7 +3317,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3883",
@@ -3221,7 +3344,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3884",
@@ -3247,7 +3371,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3885",
@@ -3273,7 +3398,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3886",
@@ -3299,7 +3425,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3888",
@@ -3325,7 +3452,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3889",
@@ -3351,7 +3479,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3896",
@@ -3377,7 +3506,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3897",
@@ -3403,7 +3533,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3898",
@@ -3429,7 +3560,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3899",
@@ -3455,7 +3587,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3900",
@@ -3481,7 +3614,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3901",
@@ -3507,7 +3641,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3902",
@@ -3533,7 +3668,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3905",
@@ -3559,7 +3695,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3906",
@@ -3585,7 +3722,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3907",
@@ -3611,7 +3749,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3908",
@@ -3637,7 +3776,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3909",
@@ -3663,7 +3803,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3911",
@@ -3689,7 +3830,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3912",
@@ -3715,7 +3857,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3913",
@@ -3741,7 +3884,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3915",
@@ -3767,7 +3911,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3917",
@@ -3793,7 +3938,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3919",
@@ -3819,7 +3965,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3922",
@@ -3845,7 +3992,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3923",
@@ -3871,40 +4019,42 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "cust_1793149229408",
     "externalId": null,
-    "name": "LS GUARATO LTDA",
+    "name": "LAZARO EUSTAQUIO MARTINS",
     "phone": "(34) 99978-3261",
     "email": "lazaro@lsguarato.com.br",
-    "cpf": "19.867.464/0001-28",
+    "cpf": "625.969.346-04",
     "password": "admin1234",
-    "address": "Rua Novo Horizonte, 948",
+    "address": "Av. Lucas Borges 1598",
     "street": "",
     "number": "",
     "complement": "",
     "neighborhood": "",
     "cep": "",
     "source": "cadastro_cliente",
-    "totalOrders": 46,
-    "totalSpent": 7005.65,
-    "lastOrderAt": 1795469537467,
+    "totalOrders": 48,
+    "totalSpent": 7042.449999999999,
+    "lastOrderAt": 1796237031277,
     "createdAt": 1793149229408,
-    "tags": "[\"novo_cadastro\",\"pendente_aprovacao\",\"Cliente\",\"Consumo Loja\",\"Lead\",\"Recorrente\",\"Retirada Balcão\"]",
+    "tags": "[\"novo_cadastro\",\"pendente_aprovacao\",\"Cliente\",\"Retirada Balcão\",\"Consumo Loja\",\"Lead\",\"Recorrente\"]",
     "notes": "",
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
     "monthlyGoal": 0,
     "mustChangePassword": false,
-    "passwordChangedAt": 1795249605990
+    "passwordChangedAt": 1795249605990,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3845",
     "externalId": "3845",
-    "name": "Teste Persistencia",
+    "name": "EMPORIO MIADA LDTA",
     "phone": "34999999999",
     "email": "",
     "cpf": "41.766.921/0001-47",
@@ -3920,12 +4070,13 @@
     "totalSpent": 20,
     "lastOrderAt": 1793652218602,
     "createdAt": 1793100639638,
-    "tags": "[\"Cliente\",\"BlueFocus ERP\",\"Consumo Loja\",\"Lead\",\"Delivery\",\"Recorrente\"]",
+    "tags": "[\"Cliente\",\"BlueFocus ERP\"]",
     "notes": "Código ERP: 3845 | CPF/CNPJ: 41.766.921/0001-47",
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "cust_1793653274871_tgybr",
@@ -3951,7 +4102,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_4040",
@@ -3977,7 +4129,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "cust_1794697609944_euh3h",
@@ -4003,7 +4156,8 @@
     "neighborhood": "",
     "cep": "",
     "defaultAddressId": null,
-    "minOrderValue": 0
+    "minOrderValue": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3924",
@@ -4029,7 +4183,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3925",
@@ -4055,7 +4210,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3929",
@@ -4081,7 +4237,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3936",
@@ -4107,7 +4264,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3937",
@@ -4133,7 +4291,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3938",
@@ -4159,7 +4318,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3939",
@@ -4185,7 +4345,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3947",
@@ -4211,7 +4372,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3948",
@@ -4237,7 +4399,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3949",
@@ -4263,7 +4426,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3950",
@@ -4289,7 +4453,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3951",
@@ -4315,7 +4480,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3953",
@@ -4341,7 +4507,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3959",
@@ -4367,7 +4534,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3961",
@@ -4393,7 +4561,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3964",
@@ -4419,7 +4588,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3975",
@@ -4445,7 +4615,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3976",
@@ -4471,7 +4642,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3980",
@@ -4497,7 +4669,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3984",
@@ -4523,7 +4696,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3986",
@@ -4549,7 +4723,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3987",
@@ -4575,7 +4750,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3989",
@@ -4601,7 +4777,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_3990",
@@ -4627,7 +4804,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_4001",
@@ -4653,7 +4831,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_4003",
@@ -4679,7 +4858,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_4007",
@@ -4705,7 +4885,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_4008",
@@ -4731,7 +4912,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_4012",
@@ -4757,7 +4939,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_4013",
@@ -4783,7 +4966,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_4015",
@@ -4809,7 +4993,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_4017",
@@ -4835,7 +5020,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_4019",
@@ -4861,7 +5047,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_4020",
@@ -4887,7 +5074,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_4023",
@@ -4913,7 +5101,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_4026",
@@ -4939,7 +5128,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_4027",
@@ -4965,7 +5155,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_4028",
@@ -4991,7 +5182,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_4030",
@@ -5017,7 +5209,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "bf_cust_4042",
@@ -5043,7 +5236,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "cust_1795382222076",
@@ -5069,7 +5263,8 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   },
   {
     "id": "cust_1795451226566",
@@ -5095,6 +5290,34 @@
     "defaultAddressId": null,
     "status": "approved",
     "minOrderValue": 0,
-    "monthlyGoal": 0
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
+  },
+  {
+    "id": "cust_1795539489853",
+    "externalId": null,
+    "name": "LAZARO EUSTAQUIO MARTINS",
+    "phone": "(34) 99978-3261",
+    "email": "lazaro@lsguarato.com.br",
+    "cpf": "625.969.346-04",
+    "password": "admlsg30",
+    "address": "Av. Lucas Borges 1598",
+    "street": "",
+    "number": "",
+    "complement": "",
+    "neighborhood": "",
+    "cep": "",
+    "source": "cadastro_cliente",
+    "totalOrders": 3,
+    "totalSpent": 119.49999999999997,
+    "lastOrderAt": 1795550649344,
+    "createdAt": 1795539489853,
+    "tags": "[\"novo_cadastro\",\"pendente_aprovacao\",\"Cliente\",\"Retirada Balcão\",\"Consumo Loja\",\"Lead\",\"Recorrente\"]",
+    "notes": "",
+    "defaultAddressId": null,
+    "status": "approved",
+    "minOrderValue": 0,
+    "monthlyGoal": 0,
+    "pagamentoAPrazo": false
   }
 ]

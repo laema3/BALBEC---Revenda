@@ -3396,16 +3396,16 @@ export function AdminSettingsCollapsible(props: AdminSettingsCollapsibleProps) {
                       </label>
                       <input 
                         type="text" 
-                        value={blueFocusConfig.orderUrl || 'https://www.app.bluefocus.com.br/BlueFocusCloud/servlet/aintegracaofcxregistravenda'} 
+                        value={blueFocusConfig.orderUrl || 'https://www.app.bluefocus.com.br/BlueFocusCloud/servlet/aintegracaofcxregprevendasat'} 
                         onChange={(e) => {
                           const val = e.target.value;
                           setBlueFocusConfig((prev: any) => ({ ...prev, orderUrl: val }));
                           localStorage.setItem('bluefocus_order_url', val);
                         }}
-                        placeholder="https://www.app.bluefocus.com.br/BlueFocusCloud/servlet/aintegracaofcxregistravenda"
+                        placeholder="https://www.app.bluefocus.com.br/BlueFocusCloud/servlet/aintegracaofcxregprevendasat"
                         className="w-full p-2.5 border rounded-xl focus:ring-2 focus:ring-orange-500 outline-none font-mono text-xs" 
                       />
-                      <p className="text-[10px] text-stone-400 mt-0.5">Serviço: aintegracaofcxregistravenda (sem ?wsdl)</p>
+                      <p className="text-[10px] text-stone-400 mt-0.5">Serviço: aintegracaofcxregprevendasat (sem ?wsdl)</p>
                     </div>
                   </div>
                 </div>

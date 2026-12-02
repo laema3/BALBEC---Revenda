@@ -29,7 +29,7 @@ export const DEFAULT_BLUEFOCUS_INTEGRATION_CONFIG: BlueFocusIntegrationConfig = 
   pdvCodigo: '1000',
   pessoaId: '0',
   syncUrl: 'https://www.app.bluefocus.com.br/BlueFocusCloud/servlet/aintegracaofcxexportacadsat',
-  orderUrl: 'https://www.app.bluefocus.com.br/BlueFocusCloud/servlet/aintegracaofcxregistravenda',
+  orderUrl: 'https://www.app.bluefocus.com.br/BlueFocusCloud/servlet/aintegracaofcxregprevendasat',
   tipoAtualizacao: 'A',
   tipo: '4',
   dataInicial: '30/12/1899',
@@ -69,7 +69,14 @@ export function sanitizeBlueFocusOrderUrlClient(rawOrderUrl?: string, rawSyncUrl
   if (/aintegracaofcxexportacadsat/i.test(cleanedOrder)) {
     cleanedOrder = cleanedOrder.replace(
       /aintegracaofcxexportacadsat/i,
-      'aintegracaofcxregistravenda'
+      'aintegracaofcxregprevendasat'
+    );
+  }
+
+  if (/bluefocuscloud\/servlet\/aintegracaofcxregistravenda$/i.test(cleanedOrder)) {
+    cleanedOrder = cleanedOrder.replace(
+      /aintegracaofcxregistravenda$/i,
+      'aintegracaofcxregprevendasat'
     );
   }
 

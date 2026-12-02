@@ -10,7 +10,9 @@
     "availableForKiosk": true,
     "modality": "congelado",
     "updatedAt": 1794573618672,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": "pack",
+    "defaultPackSize": 1
   },
   {
     "id": "rjhc9i7",
@@ -82,7 +84,9 @@
     "availableForKiosk": true,
     "modality": "pronto",
     "updatedAt": 1794834675935,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": "pack",
+    "defaultPackSize": 1
   },
   {
     "id": "xqs010m",
@@ -90,16 +94,24 @@
     "order": 3,
     "externalId": null,
     "isVisible": true,
-    "availableForDelivery": true,
+    "availableForDelivery": false,
     "availableInStore": true,
     "availableForKiosk": false,
     "modality": "congelado",
-    "updatedAt": 1795377441158,
+    "updatedAt": 1795451674077,
     "manualFields": [
-      "saleMode"
+      "saleMode",
+      "name",
+      "order",
+      "modality",
+      "defaultPackSize",
+      "availableForDelivery",
+      "availableInStore",
+      "availableForKiosk",
+      "isVisible"
     ],
     "saleMode": "pack",
-    "defaultPackSize": 1
+    "defaultPackSize": 10
   },
   {
     "id": "k790tcu",
@@ -112,7 +124,9 @@
     "availableForKiosk": true,
     "modality": "pronto",
     "updatedAt": 1794446380240,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": "pack",
+    "defaultPackSize": 1
   },
   {
     "id": "lmh1bv4",
@@ -125,7 +139,9 @@
     "availableForKiosk": true,
     "modality": "congelado",
     "updatedAt": 1794860220459,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": "pack",
+    "defaultPackSize": 1
   },
   {
     "id": "wscjzcx",
@@ -163,7 +179,9 @@
     "availableForKiosk": true,
     "modality": "pronto",
     "updatedAt": 1794861374408,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": "pack",
+    "defaultPackSize": 1
   },
   {
     "id": "80iq08q",
@@ -176,7 +194,9 @@
     "availableForKiosk": true,
     "modality": "pronto",
     "updatedAt": 1794446390312,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": "pack",
+    "defaultPackSize": 1
   },
   {
     "id": "j9pixiq",
@@ -189,7 +209,9 @@
     "availableForKiosk": true,
     "modality": "pronto",
     "updatedAt": 1794446373278,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": "pack",
+    "defaultPackSize": 1
   },
   {
     "id": "wmsqohp",
@@ -201,7 +223,7 @@
     "availableInStore": true,
     "availableForKiosk": true,
     "modality": "pronto",
-    "updatedAt": 1795377700659,
+    "updatedAt": 1795453998327,
     "manualFields": [
       "saleMode",
       "name",
@@ -227,6 +249,8 @@
     "availableForKiosk": true,
     "modality": "pronto",
     "updatedAt": 1794508629028,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": "pack",
+    "defaultPackSize": 1
   }
 ]

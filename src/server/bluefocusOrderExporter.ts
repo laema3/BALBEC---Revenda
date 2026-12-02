@@ -19,7 +19,7 @@ export interface BlueFocusExportConfig {
 }
 
 export const DEFAULT_BLUEFOCUS_ORDER_URL =
-  'https://www.app.bluefocus.com.br/BlueFocusCloud/servlet/aintegracaofcxregistravenda';
+  'https://www.app.bluefocus.com.br/BlueFocusCloud/servlet/aintegracaofcxregprevendasat';
 
 export const DEFAULT_BLUEFOCUS_EXPORT_CONFIG: BlueFocusExportConfig = {
   empresaId: 'BALBEC',
@@ -55,15 +55,53 @@ export function sanitizeBlueFocusOrderUrl(rawOrderUrl?: string, rawSyncUrl?: str
     return DEFAULT_BLUEFOCUS_ORDER_URL;
   }
 
-  // Se o usuário colou a URL do serviço de sincronização de cadastros no campo de vendas, corrige automaticamente para o servlet de registro de vendas
+  // Se o usuário colou a URL do serviço de sincronização de cadastros no campo de vendas, corrige automaticamente para Pré-Venda SAT
   if (/aintegracaofcxexportacadsat/i.test(cleanedOrder)) {
     cleanedOrder = cleanedOrder.replace(
       /aintegracaofcxexportacadsat/i,
-      'aintegracaofcxregistravenda'
+      'aintegracaofcxregprevendasat'
+    );
+  }
+
+  // No BlueFocus Cloud (sem ECF físico no PDV), aintegracaofcxregistravenda exige ECF; usa o serviço oficial de Pré-Venda SAT
+  if (/bluefocuscloud\/servlet\/aintegracaofcxregistravenda$/i.test(cleanedOrder)) {
+    cleanedOrder = cleanedOrder.replace(
+      /aintegracaofcxregistravenda$/i,
+      'aintegracaofcxregprevendasat'
     );
   }
 
   return cleanedOrder;
+}
+
+function resolveBlueFocusSoapContract(url: string): {
+  executeTag: string;
+  inputTag: string;
+  soapAction: string;
+  responseTag: string;
+} {
+  if (/aintegracaofcxregprevendasat/i.test(url)) {
+    return {
+      executeTag: 'IntegracaoFcxRegPreVendaSat.Execute',
+      inputTag: 'Sdtwebserviceentradaprevenda',
+      soapAction: 'Valimaction/AINTEGRACAOFCXREGPREVENDASAT.Execute',
+      responseTag: 'IntegracaoFcxRegPreVendaSat.ExecuteResponse',
+    };
+  }
+  if (/aintegracaofcxregistraprevenda/i.test(url)) {
+    return {
+      executeTag: 'IntegracaoFcxRegistraPreVenda.Execute',
+      inputTag: 'Sdtwebserviceentradavenda',
+      soapAction: 'Valimaction/AINTEGRACAOFCXREGISTRAPREVENDA.Execute',
+      responseTag: 'IntegracaoFcxRegistraPreVenda.ExecuteResponse',
+    };
+  }
+  return {
+    executeTag: 'IntegracaoFcxRegistraVenda.Execute',
+    inputTag: 'Sdtwebserviceentradavenda',
+    soapAction: 'Valimaction/AINTEGRACAOFCXREGISTRAVENDA.Execute',
+    responseTag: 'IntegracaoFcxRegistraVenda.ExecuteResponse',
+  };
 }
 
 export function parseBlueFocusExportConfig(
@@ -589,13 +627,7 @@ export async function exportOrderToBlueFocusSoap(params: {
     .join(' | ')
     .substring(0, 400);
 
-  // Estrutura conforme WSDL oficial IntegracaoFcxRegistraVenda (SdtWebServiceEntradaVenda: Venda + ProdutoItem[] + ParcelaItem[])
-  const soapEnvelope = `<?xml version="1.0" encoding="utf-8"?>
-<SOAP-ENV:Envelope xmlns:SOAP-ENV="http://schemas.xmlsoap.org/soap/envelope/" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
-<SOAP-ENV:Body>
-<IntegracaoFcxRegistraVenda.Execute xmlns="Valim">
-<Sdtwebserviceentradavenda>
-<Venda>
+  const innerVendaBodyXml = `<Venda>
 <TipoVenda>P</TipoVenda>
 <EmpresaId>${escapeXml(config.empresaId)}</EmpresaId>
 <UsuarioId>${escapeXml(config.usuarioId)}</UsuarioId>
@@ -613,11 +645,22 @@ export async function exportOrderToBlueFocusSoap(params: {
 <SaidaUsuarioCaixaId>${escapeXml(config.usuarioId)}</SaidaUsuarioCaixaId>
 <SaidaNumeroVendaFCX>${escapeXml(saleNumber)}</SaidaNumeroVendaFCX>
 <SaidaHora>${timeStr}</SaidaHora>
-</Venda>${itemsXml}${parcelasXml}
-</Sdtwebserviceentradavenda>
-</IntegracaoFcxRegistraVenda.Execute>
+</Venda>${itemsXml}${parcelasXml}`;
+
+  const buildEnvelopeForUrl = (url: string) => {
+    const contract = resolveBlueFocusSoapContract(url);
+    const envelopeXml = `<?xml version="1.0" encoding="utf-8"?>
+<SOAP-ENV:Envelope xmlns:SOAP-ENV="http://schemas.xmlsoap.org/soap/envelope/" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+<SOAP-ENV:Body>
+<${contract.executeTag} xmlns="Valim">
+<${contract.inputTag}>
+${innerVendaBodyXml}
+</${contract.inputTag}>
+</${contract.executeTag}>
 </SOAP-ENV:Body>
 </SOAP-ENV:Envelope>`;
+    return { contract, envelopeXml };
+  };
 
   const targetOrderUrl = sanitizeBlueFocusOrderUrl(config.orderUrl);
 
@@ -626,14 +669,6 @@ export async function exportOrderToBlueFocusSoap(params: {
     const clean = String(t).trim();
     return clean.length > 5 && !clean.includes('XXXX') && clean !== 'AGUARDANDO_CHAVE';
   };
-
-  const headers: Record<string, string> = {
-    'Content-Type': 'text/xml; charset=utf-8',
-    SOAPAction: 'Valimaction/AINTEGRACAOFCXREGISTRAVENDA.Execute',
-  };
-  if (isValidToken(config.authToken)) {
-    headers['autentica'] = config.authToken.trim();
-  }
 
   const getXmlVal = (obj: any, key: string) => {
     if (!obj || typeof obj !== 'object') return undefined;
@@ -651,11 +686,20 @@ export async function exportOrderToBlueFocusSoap(params: {
     return undefined;
   };
 
-  try {
+  const sendSoapOnce = async (endpointUrl: string): Promise<BlueFocusExportResult> => {
+    const { contract, envelopeXml } = buildEnvelopeForUrl(endpointUrl);
+    const headers: Record<string, string> = {
+      'Content-Type': 'text/xml; charset=utf-8',
+      SOAPAction: contract.soapAction,
+    };
+    if (isValidToken(config.authToken)) {
+      headers['autentica'] = config.authToken.trim();
+    }
+
     console.log(
-      `[BlueFocus Export] Enviando Pré-Venda #${saleNumber} (${lines.length} itens, R$ ${orderTotal.toFixed(2)}) para ${targetOrderUrl}`
+      `[BlueFocus Export] Enviando Pré-Venda #${saleNumber} (${lines.length} itens, R$ ${orderTotal.toFixed(2)}) para ${endpointUrl} (${contract.executeTag})`
     );
-    const response = await axios.post(targetOrderUrl, soapEnvelope, {
+    const response = await axios.post(endpointUrl, envelopeXml, {
       headers,
       timeout: 20000,
     });
@@ -680,8 +724,10 @@ export async function exportOrderToBlueFocusSoap(params: {
     }
 
     const executeResponse =
-      getXmlVal(body, 'IntegracaoFcxRegistraVenda.ExecuteResponse') ||
+      getXmlVal(body, contract.responseTag) ||
       getXmlVal(body, 'IntegracaoFcxRegPreVendaSat.ExecuteResponse') ||
+      getXmlVal(body, 'IntegracaoFcxRegistraPreVenda.ExecuteResponse') ||
+      getXmlVal(body, 'IntegracaoFcxRegistraVenda.ExecuteResponse') ||
       getXmlVal(body, 'ExecuteResponse');
 
     if (!executeResponse) {
@@ -689,7 +735,7 @@ export async function exportOrderToBlueFocusSoap(params: {
       return {
         success: false,
         saleNumber,
-        error: `Resposta inesperada do servidor BlueFocus em ${targetOrderUrl}${snippet ? `: ${snippet}` : ''}`,
+        error: `Resposta inesperada do servidor BlueFocus em ${endpointUrl}${snippet ? `: ${snippet}` : ''}`,
         details: rawResp.slice(0, 800),
       };
     }
@@ -717,6 +763,28 @@ export async function exportOrderToBlueFocusSoap(params: {
       success: true,
       saleNumber,
     };
+  };
+
+  try {
+    const firstResult = await sendSoapOnce(targetOrderUrl);
+
+    // Fallback automático: se um servidor customizado apontar para aintegracaofcxregistravenda (ECF) e retornar erro de ECF no PDV, tenta Pré-Venda SAT
+    if (
+      !firstResult.success &&
+      /ecf\s+n[aã]o\s+preenchido/i.test(firstResult.error || '') &&
+      /aintegracaofcxregistravenda$/i.test(targetOrderUrl)
+    ) {
+      const satUrl = targetOrderUrl.replace(
+        /aintegracaofcxregistravenda$/i,
+        'aintegracaofcxregprevendasat'
+      );
+      console.log(
+        `[BlueFocus Export] Endpoint ECF retornou "${firstResult.error}". Reenviando automaticamente via Pré-Venda SAT: ${satUrl}`
+      );
+      return await sendSoapOnce(satUrl);
+    }
+
+    return firstResult;
   } catch (error: any) {
     const errorDetail = error?.response?.data || error?.message || 'Erro de comunicação com o servidor BlueFocus';
     if (typeof errorDetail === 'string') {
