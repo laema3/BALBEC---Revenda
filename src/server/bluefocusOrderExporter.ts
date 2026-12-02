@@ -610,6 +610,7 @@ export async function exportOrderToBlueFocusSoap(params: {
 <SaidaObservacao>${escapeXml(obsSummary)}</SaidaObservacao>
 <SaidaDataHoraInclusao>${dateTimeStr}</SaidaDataHoraInclusao>
 <SaidaUsuarioInclusao>${escapeXml(config.usuarioId)}</SaidaUsuarioInclusao>
+<SaidaUsuarioCaixaId>${escapeXml(config.usuarioId)}</SaidaUsuarioCaixaId>
 <SaidaNumeroVendaFCX>${escapeXml(saleNumber)}</SaidaNumeroVendaFCX>
 <SaidaHora>${timeStr}</SaidaHora>
 </Venda>${itemsXml}${parcelasXml}
@@ -700,10 +701,14 @@ export async function exportOrderToBlueFocusSoap(params: {
     const msgErro = getXmlVal(saidaVenda, 'MsgErro');
 
     if (msgErro && String(msgErro).trim() !== '' && String(msgErro).trim().toUpperCase() !== 'OK') {
+      const cleanMsg = String(msgErro).trim();
+      const friendlyMsg = /usu[aá]rio\s+n[aã]o\s+cadastrado/i.test(cleanMsg)
+        ? `${cleanMsg}: o login "${config.usuarioId}" não existe na empresa "${config.empresaId}" do BlueFocus. Cadastre esse usuário no BlueFocus ou informe um login de usuário válido em Configurações → Integração BlueFocus → Usuário (UsuarioId).`
+        : cleanMsg;
       return {
         success: false,
         saleNumber,
-        error: String(msgErro).trim(),
+        error: friendlyMsg,
         details: saidaVenda,
       };
     }
