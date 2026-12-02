@@ -18,11 +18,14 @@ export interface BlueFocusExportConfig {
   formaCreditoId: string;
 }
 
+export const DEFAULT_BLUEFOCUS_ORDER_URL =
+  'https://www.app.bluefocus.com.br/BlueFocusCloud/servlet/aintegracaofcxregistravenda';
+
 export const DEFAULT_BLUEFOCUS_EXPORT_CONFIG: BlueFocusExportConfig = {
   empresaId: 'BALBEC',
   usuarioId: 'CONSULTA',
   pdvCodigo: '1000',
-  orderUrl: 'http://balbec.ddns.net:8082/valim/servlet/aintegracaofcxregistravenda',
+  orderUrl: DEFAULT_BLUEFOCUS_ORDER_URL,
   authToken: '',
   autoExportMode: 'manual',
   defaultClienteId: '100',
@@ -31,6 +34,37 @@ export const DEFAULT_BLUEFOCUS_EXPORT_CONFIG: BlueFocusExportConfig = {
   formaDebitoId: '1',
   formaCreditoId: '1',
 };
+
+export function sanitizeBlueFocusOrderUrl(rawOrderUrl?: string, rawSyncUrl?: string): string {
+  const stripWsdl = (url: string) =>
+    url.trim().replace(/\?wsdl$/i, '').replace(/&wsdl$/i, '').replace(/\/+$/, '');
+
+  const cleanedSync = rawSyncUrl ? stripWsdl(String(rawSyncUrl)) : '';
+  let cleanedOrder = rawOrderUrl ? stripWsdl(String(rawOrderUrl)) : '';
+
+  // Se orderUrl estiver vazio ou ainda no DDNS legado enquanto syncUrl aponta para outro host (ex.: BlueFocus Cloud), deriva do syncUrl
+  if (
+    (!cleanedOrder || /balbec\.ddns\.net/i.test(cleanedOrder)) &&
+    cleanedSync &&
+    !/balbec\.ddns\.net/i.test(cleanedSync)
+  ) {
+    cleanedOrder = cleanedSync;
+  }
+
+  if (!cleanedOrder) {
+    return DEFAULT_BLUEFOCUS_ORDER_URL;
+  }
+
+  // Se o usuário colou a URL do serviço de sincronização de cadastros no campo de vendas, corrige automaticamente para o servlet de registro de vendas
+  if (/aintegracaofcxexportacadsat/i.test(cleanedOrder)) {
+    cleanedOrder = cleanedOrder.replace(
+      /aintegracaofcxexportacadsat/i,
+      'aintegracaofcxregistravenda'
+    );
+  }
+
+  return cleanedOrder;
+}
 
 export function parseBlueFocusExportConfig(
   storeInfoOrRaw?: any,
@@ -80,6 +114,13 @@ export function parseBlueFocusExportConfig(
   const autoExportMode: BlueFocusAutoExportMode =
     rawMode === 'on_create' || rawMode === 'on_complete' ? rawMode : 'manual';
 
+  const rawOrderUrl = pick('orderUrl', process.env.BLUEFOCUS_ORDER_URL);
+  const rawSyncUrl =
+    (ov.syncUrl && String(ov.syncUrl).trim()) ||
+    (storedObj.syncUrl && String(storedObj.syncUrl).trim()) ||
+    (process.env.BLUEFOCUS_SYNC_URL && String(process.env.BLUEFOCUS_SYNC_URL).trim()) ||
+    '';
+
   return {
     empresaId: pick(
       'empresaId',
@@ -90,7 +131,7 @@ export function parseBlueFocusExportConfig(
       process.env.BLUEFOCUS_USUARIO_ID || process.env.BLUEFOCUS_USUARIO
     ),
     pdvCodigo: pick('pdvCodigo', process.env.BLUEFOCUS_PDV_CODIGO),
-    orderUrl: pick('orderUrl', process.env.BLUEFOCUS_ORDER_URL),
+    orderUrl: sanitizeBlueFocusOrderUrl(rawOrderUrl, rawSyncUrl),
     authToken:
       ov.authToken !== undefined && String(ov.authToken).trim() !== ''
         ? String(ov.authToken).trim()
@@ -314,8 +355,24 @@ export async function exportOrderToBlueFocusSoap(params: {
   }
 
   const now = new Date();
-  const dateStr = now.toISOString().split('T')[0];
-  const dateTimeStr = now.toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const spParts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Sao_Paulo',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    })
+      .formatToParts(now)
+      .map((p) => [p.type, p.value])
+  );
+  const spHour = spParts.hour === '24' ? '00' : spParts.hour || '00';
+  const dateStr = `${spParts.year}-${spParts.month}-${spParts.day}`;
+  const timeStr = `${spHour}:${spParts.minute || '00'}:${spParts.second || '00'}`;
+  const dateTimeStr = `${dateStr}T${timeStr}`;
   const numericOrderDigits = String(order.id || '').replace(/\D/g, '');
   const saleNumber =
     numericOrderDigits.substring(0, 9) || String(Math.floor(1000 + Math.random() * 90000));
@@ -432,23 +489,28 @@ export async function exportOrderToBlueFocusSoap(params: {
     };
   }
 
+  const customerNameClean = String(order.customerName || '').trim().substring(0, 100);
+  const customerCpfCnpj = normalizeDigits(order.customerCpf);
+
   const itemsXml = lines
-    .map(
-      (line, index) => `
-        <ProdutoItem>
-          <SaidaItemSeq>${index + 1}</SaidaItemSeq>
-          <SaidaItemLoteProdutoId>${escapeXml(line.code)}</SaidaItemLoteProdutoId>
-          <SaidaItemUnidadeId>UN</SaidaItemUnidadeId>
-          <SaidaItemCodigoBarras>${escapeXml(line.code)}</SaidaItemCodigoBarras>
-          <SaidaItemQuantidade>${line.quantity}</SaidaItemQuantidade>
-          <SaidaItemValorUnitario>${line.unitPrice.toFixed(2)}</SaidaItemValorUnitario>
-          <SaidaItemCancelado>N</SaidaItemCancelado>
-          <SaidaItemTotalizador>T1</SaidaItemTotalizador>
-          <SaidaItemTipoTributacao>T</SaidaItemTipoTributacao>${
-            line.obs ? `\n          <SaidaItemObservacao>${escapeXml(line.obs)}</SaidaItemObservacao>` : ''
-          }
-        </ProdutoItem>`
-    )
+    .map((line, index) => {
+      const numericProdCode = normalizeDigits(line.code) || '0';
+      return `
+<ProdutoItem>
+<SaidaItemSeq>${index + 1}</SaidaItemSeq>
+<SaidaItemLoteProdutoId>${escapeXml(numericProdCode)}</SaidaItemLoteProdutoId>
+<SaidaItemUnidadeId>UN</SaidaItemUnidadeId>
+<SaidaItemCodigoBarras>${escapeXml(numericProdCode)}</SaidaItemCodigoBarras>
+<SaidaItemCancelado>N</SaidaItemCancelado>
+<SaidaItemQuantidade>${line.quantity}</SaidaItemQuantidade>
+<SaidaItemValorUnitario>${line.unitPrice.toFixed(2)}</SaidaItemValorUnitario>
+<SaidaItemValorDesconto>0.00</SaidaItemValorDesconto>
+<SaidaItemOutrasDespesas>0.00</SaidaItemOutrasDespesas>
+<SaidaItemTotalizador>T1</SaidaItemTotalizador>
+<SaidaItemTipoTributacao>T</SaidaItemTipoTributacao>
+<SaidaItemAliquotaICMS>0.00</SaidaItemAliquotaICMS>
+</ProdutoItem>`;
+    })
     .join('');
 
   // Parcelas (suporta pagamento 50% parcial em 2 parcelas ou integral em 1 parcela)
@@ -459,6 +521,21 @@ export async function exportOrderToBlueFocusSoap(params: {
     /\[PARCIAL\s*50%\]/i.test(methodStr) ||
     /Pago\s*50%/i.test(methodStr) ||
     /Entrada\s*50%/i.test(methodStr);
+
+  const buildParcelaXml = (seq: number, formaIdRaw: string, valor: number, vencimento: string) => {
+    const formaNum = normalizeDigits(formaIdRaw) || '1';
+    return `
+<ParcelaItem>
+<SaidaPagtoParcelaSequencia>${seq}</SaidaPagtoParcelaSequencia>
+<SaidaPagtoParcelaFormaId>${escapeXml(formaNum)}</SaidaPagtoParcelaFormaId>
+<SaidaPagtoParcelaValor>${valor.toFixed(2)}</SaidaPagtoParcelaValor>
+<SaidaPagtoParcelaVencimento>${vencimento}</SaidaPagtoParcelaVencimento>${
+      customerCpfCnpj ? `\n<SaidaPagtoParcelaCPFCNPJ>${escapeXml(customerCpfCnpj)}</SaidaPagtoParcelaCPFCNPJ>` : ''
+    }${
+      customerNameClean ? `\n<SaidaPagtoParcelaNomeCliente>${escapeXml(customerNameClean)}</SaidaPagtoParcelaNomeCliente>` : ''
+    }
+</ParcelaItem>`;
+  };
 
   let parcelasXml = '';
   if (isPartial && orderTotal > 0) {
@@ -477,31 +554,11 @@ export async function exportOrderToBlueFocusSoap(params: {
     const remainingVal = Math.max(0, Math.round((orderTotal - paidVal) * 100) / 100);
     const due2 = formatScheduledDateForXml(order.scheduledDate || order.scheduledDay, dateStr);
 
-    parcelasXml = `
-        <ParcelaItem>
-          <SaidaPagtoParcelaSequencia>1</SaidaPagtoParcelaSequencia>
-          <SaidaPagtoParcelaFormaId>${escapeXml(resolveFormaId(methodStr, config))}</SaidaPagtoParcelaFormaId>
-          <SaidaPagtoParcelaValor>${paidVal.toFixed(2)}</SaidaPagtoParcelaValor>
-          <SaidaPagtoParcelaVencimento>${dateStr}</SaidaPagtoParcelaVencimento>
-        </ParcelaItem>${
-          remainingVal > 0
-            ? `
-        <ParcelaItem>
-          <SaidaPagtoParcelaSequencia>2</SaidaPagtoParcelaSequencia>
-          <SaidaPagtoParcelaFormaId>${escapeXml(config.formaDinheiroId || '1')}</SaidaPagtoParcelaFormaId>
-          <SaidaPagtoParcelaValor>${remainingVal.toFixed(2)}</SaidaPagtoParcelaValor>
-          <SaidaPagtoParcelaVencimento>${due2}</SaidaPagtoParcelaVencimento>
-        </ParcelaItem>`
-            : ''
-        }`;
+    parcelasXml =
+      buildParcelaXml(1, resolveFormaId(methodStr, config), paidVal, dateStr) +
+      (remainingVal > 0 ? buildParcelaXml(2, config.formaDinheiroId || '1', remainingVal, due2) : '');
   } else {
-    parcelasXml = `
-        <ParcelaItem>
-          <SaidaPagtoParcelaSequencia>1</SaidaPagtoParcelaSequencia>
-          <SaidaPagtoParcelaFormaId>${escapeXml(resolveFormaId(methodStr, config))}</SaidaPagtoParcelaFormaId>
-          <SaidaPagtoParcelaValor>${orderTotal.toFixed(2)}</SaidaPagtoParcelaValor>
-          <SaidaPagtoParcelaVencimento>${dateStr}</SaidaPagtoParcelaVencimento>
-        </ParcelaItem>`;
+    parcelasXml = buildParcelaXml(1, resolveFormaId(methodStr, config), orderTotal, dateStr);
   }
 
   const resolvedClienteId = resolveCustomerExternalId(
@@ -509,26 +566,32 @@ export async function exportOrderToBlueFocusSoap(params: {
     customersList,
     config.defaultClienteId
   );
+  const numericClienteId =
+    normalizeDigits(resolvedClienteId) || normalizeDigits(config.defaultClienteId) || '0';
+  const numericPdvCodigo = normalizeDigits(config.pdvCodigo) || '1000';
 
   const scheduleParts = [order.scheduledDay || order.scheduledDate, order.scheduledTime || order.scheduledPickupTime]
     .filter(Boolean)
     .join(' ');
+  const itemNotesSummary = lines
+    .map((l) => l.obs)
+    .filter(Boolean)
+    .join('; ');
   const obsSummary = [
     `Pedido #${String(order.id || saleNumber).slice(-4)}`,
-    order.customerName ? `Cliente: ${order.customerName}` : '',
+    customerNameClean ? `Cliente: ${customerNameClean}` : '',
     order.customerPhone ? `Tel: ${order.customerPhone}` : '',
     scheduleParts ? `Retirada: ${scheduleParts}` : '',
     methodStr ? `Pagto: ${methodStr}` : '',
+    itemNotesSummary ? `Obs: ${itemNotesSummary}` : '',
   ]
     .filter(Boolean)
     .join(' | ')
     .substring(0, 400);
 
+  // Estrutura conforme WSDL oficial IntegracaoFcxRegistraVenda (SdtWebServiceEntradaVenda: Venda + ProdutoItem[] + ParcelaItem[])
   const soapEnvelope = `<?xml version="1.0" encoding="utf-8"?>
-<SOAP-ENV:Envelope 
-xmlns:SOAP-ENV="http://schemas.xmlsoap.org/soap/envelope/" 
-xmlns:xsd="http://www.w3.org/2001/XMLSchema" 
-xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+<SOAP-ENV:Envelope xmlns:SOAP-ENV="http://schemas.xmlsoap.org/soap/envelope/" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
 <SOAP-ENV:Body>
 <IntegracaoFcxRegistraVenda.Execute xmlns="Valim">
 <Sdtwebserviceentradavenda>
@@ -536,21 +599,26 @@ xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
 <TipoVenda>P</TipoVenda>
 <EmpresaId>${escapeXml(config.empresaId)}</EmpresaId>
 <UsuarioId>${escapeXml(config.usuarioId)}</UsuarioId>
-<PDVCodigo>${escapeXml(config.pdvCodigo)}</PDVCodigo>
+<PDVCodigo>${escapeXml(numericPdvCodigo)}</PDVCodigo>
 <SaidaSNCancela>N</SaidaSNCancela>
 <SaidaDataEmissao>${dateStr}</SaidaDataEmissao>
-<SaidaClienteId>${escapeXml(resolvedClienteId)}</SaidaClienteId>
+<SaidaClienteId>${escapeXml(numericClienteId)}</SaidaClienteId>${
+    customerNameClean ? `\n<SaidaClienteNome>${escapeXml(customerNameClean)}</SaidaClienteNome>` : ''
+  }${
+    customerCpfCnpj ? `\n<SaidaClienteCPFCNPJ>${escapeXml(customerCpfCnpj)}</SaidaClienteCPFCNPJ>` : ''
+  }
+<SaidaObservacao>${escapeXml(obsSummary)}</SaidaObservacao>
 <SaidaDataHoraInclusao>${dateTimeStr}</SaidaDataHoraInclusao>
 <SaidaUsuarioInclusao>${escapeXml(config.usuarioId)}</SaidaUsuarioInclusao>
 <SaidaNumeroVendaFCX>${escapeXml(saleNumber)}</SaidaNumeroVendaFCX>
-<SaidaObservacao>${escapeXml(obsSummary)}</SaidaObservacao>
-${itemsXml}
-${parcelasXml}
-</Venda>
+<SaidaHora>${timeStr}</SaidaHora>
+</Venda>${itemsXml}${parcelasXml}
 </Sdtwebserviceentradavenda>
 </IntegracaoFcxRegistraVenda.Execute>
 </SOAP-ENV:Body>
 </SOAP-ENV:Envelope>`;
+
+  const targetOrderUrl = sanitizeBlueFocusOrderUrl(config.orderUrl);
 
   const isValidToken = (t?: string) => {
     if (!t) return false;
@@ -560,24 +628,48 @@ ${parcelasXml}
 
   const headers: Record<string, string> = {
     'Content-Type': 'text/xml; charset=utf-8',
+    SOAPAction: 'Valimaction/AINTEGRACAOFCXREGISTRAVENDA.Execute',
   };
   if (isValidToken(config.authToken)) {
     headers['autentica'] = config.authToken.trim();
   }
 
+  const getXmlVal = (obj: any, key: string) => {
+    if (!obj || typeof obj !== 'object') return undefined;
+    const lowerKey = key.toLowerCase();
+    for (const k of Object.keys(obj)) {
+      const cleanK = k.toLowerCase().split(':').pop();
+      if (cleanK === lowerKey) {
+        const val = obj[k];
+        if (val && typeof val === 'object' && val['#text'] !== undefined) {
+          return val['#text'];
+        }
+        return val;
+      }
+    }
+    return undefined;
+  };
+
   try {
-    const response = await axios.post(config.orderUrl, soapEnvelope, {
+    console.log(
+      `[BlueFocus Export] Enviando Pré-Venda #${saleNumber} (${lines.length} itens, R$ ${orderTotal.toFixed(2)}) para ${targetOrderUrl}`
+    );
+    const response = await axios.post(targetOrderUrl, soapEnvelope, {
       headers,
-      timeout: 15000,
+      timeout: 20000,
     });
 
     const rawResp = typeof response.data === 'string' ? response.data : String(response.data || '');
-    const parser = new XMLParser();
+    const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_' });
     const jsonObj = parser.parse(rawResp);
-    const body = jsonObj['SOAP-ENV:Envelope']?.['SOAP-ENV:Body'] || jsonObj['Envelope']?.['Body'];
-    const soapFault = body?.['SOAP-ENV:Fault'] || body?.['Fault'];
+    const envelope = getXmlVal(jsonObj, 'Envelope');
+    const body = getXmlVal(envelope, 'Body');
+    const soapFault = getXmlVal(body, 'Fault');
     if (soapFault) {
-      const faultMsg = soapFault.faultstring || soapFault.Reason || JSON.stringify(soapFault);
+      const faultMsg =
+        getXmlVal(soapFault, 'faultstring') ||
+        getXmlVal(soapFault, 'Reason') ||
+        JSON.stringify(soapFault);
       return {
         success: false,
         saleNumber,
@@ -587,22 +679,27 @@ ${parcelasXml}
     }
 
     const executeResponse =
-      body?.['IntegracaoFcxRegistraVenda.ExecuteResponse'] ||
-      body?.['IntegracaoFcxRegPreVendaSat.ExecuteResponse'];
+      getXmlVal(body, 'IntegracaoFcxRegistraVenda.ExecuteResponse') ||
+      getXmlVal(body, 'IntegracaoFcxRegPreVendaSat.ExecuteResponse') ||
+      getXmlVal(body, 'ExecuteResponse');
 
     if (!executeResponse) {
+      const snippet = rawResp.replace(/\s+/g, ' ').trim().slice(0, 160);
       return {
         success: false,
         saleNumber,
-        error: 'Resposta inesperada do servidor BlueFocus (verifique se a URL de Vendas aponta para aintegracaofcxregistravenda).',
-        details: rawResp.slice(0, 500),
+        error: `Resposta inesperada do servidor BlueFocus em ${targetOrderUrl}${snippet ? `: ${snippet}` : ''}`,
+        details: rawResp.slice(0, 800),
       };
     }
 
-    const saidaVenda = executeResponse?.['Sdtwebservicesaidavenda'];
-    const msgErro = saidaVenda?.['MsgErro'];
+    const saidaVenda =
+      getXmlVal(executeResponse, 'Sdtwebservicesaidavenda') ||
+      getXmlVal(executeResponse, 'SdtWebServiceSaidaVenda') ||
+      executeResponse;
+    const msgErro = getXmlVal(saidaVenda, 'MsgErro');
 
-    if (msgErro && String(msgErro).trim() !== '') {
+    if (msgErro && String(msgErro).trim() !== '' && String(msgErro).trim().toUpperCase() !== 'OK') {
       return {
         success: false,
         saleNumber,
@@ -617,6 +714,26 @@ ${parcelasXml}
     };
   } catch (error: any) {
     const errorDetail = error?.response?.data || error?.message || 'Erro de comunicação com o servidor BlueFocus';
+    if (typeof errorDetail === 'string') {
+      const faultMatch = errorDetail.match(/<faultstring[^>]*>([\s\S]*?)<\/faultstring>/i);
+      if (faultMatch?.[1]?.trim()) {
+        return {
+          success: false,
+          saleNumber,
+          error: `BlueFocus retornou erro SOAP: ${faultMatch[1].trim()}`,
+          details: errorDetail.slice(0, 800),
+        };
+      }
+      const msgErroMatch = errorDetail.match(/<MsgErro[^>]*>([\s\S]*?)<\/MsgErro>/i);
+      if (msgErroMatch?.[1]?.trim()) {
+        return {
+          success: false,
+          saleNumber,
+          error: msgErroMatch[1].trim(),
+          details: errorDetail.slice(0, 800),
+        };
+      }
+    }
     return {
       success: false,
       saleNumber,

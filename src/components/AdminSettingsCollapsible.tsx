@@ -3369,7 +3369,7 @@ export function AdminSettingsCollapsible(props: AdminSettingsCollapsibleProps) {
                 <div>
                   <h4 className="text-xs font-bold text-stone-500 uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
                     <Globe className="w-3.5 h-3.5 text-stone-600" />
-                    2. Endpoints SOAP do Servidor Local
+                    2. Endpoints SOAP do Servidor BlueFocus
                   </h4>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div>
@@ -3384,7 +3384,7 @@ export function AdminSettingsCollapsible(props: AdminSettingsCollapsibleProps) {
                           setBlueFocusConfig((prev: any) => ({ ...prev, syncUrl: val }));
                           localStorage.setItem('bluefocus_sync_url', val);
                         }}
-                        placeholder="http://balbec.ddns.net:8082/valim/servlet/aintegracaofcxexportacadsat"
+                        placeholder="https://www.app.bluefocus.com.br/BlueFocusCloud/servlet/aintegracaofcxexportacadsat"
                         className="w-full p-2.5 border rounded-xl focus:ring-2 focus:ring-orange-500 outline-none font-mono text-xs" 
                       />
                       <p className="text-[10px] text-stone-400 mt-0.5">Serviço: aintegracaofcxexportacadsat</p>
@@ -3396,16 +3396,16 @@ export function AdminSettingsCollapsible(props: AdminSettingsCollapsibleProps) {
                       </label>
                       <input 
                         type="text" 
-                        value={blueFocusConfig.orderUrl || 'http://balbec.ddns.net:8082/valim/servlet/aintegracaofcxregistravenda'} 
+                        value={blueFocusConfig.orderUrl || 'https://www.app.bluefocus.com.br/BlueFocusCloud/servlet/aintegracaofcxregistravenda'} 
                         onChange={(e) => {
                           const val = e.target.value;
                           setBlueFocusConfig((prev: any) => ({ ...prev, orderUrl: val }));
                           localStorage.setItem('bluefocus_order_url', val);
                         }}
-                        placeholder="http://balbec.ddns.net:8082/valim/servlet/aintegracaofcxregistravenda"
+                        placeholder="https://www.app.bluefocus.com.br/BlueFocusCloud/servlet/aintegracaofcxregistravenda"
                         className="w-full p-2.5 border rounded-xl focus:ring-2 focus:ring-orange-500 outline-none font-mono text-xs" 
                       />
-                      <p className="text-[10px] text-stone-400 mt-0.5">Serviço: aintegracaofcxregistravenda</p>
+                      <p className="text-[10px] text-stone-400 mt-0.5">Serviço: aintegracaofcxregistravenda (sem ?wsdl)</p>
                     </div>
                   </div>
                 </div>

@@ -28,8 +28,8 @@ export const DEFAULT_BLUEFOCUS_INTEGRATION_CONFIG: BlueFocusIntegrationConfig = 
   usuarioId: 'CONSULTA',
   pdvCodigo: '1000',
   pessoaId: '0',
-  syncUrl: 'http://balbec.ddns.net:8082/valim/servlet/aintegracaofcxexportacadsat',
-  orderUrl: 'http://balbec.ddns.net:8082/valim/servlet/aintegracaofcxregistravenda',
+  syncUrl: 'https://www.app.bluefocus.com.br/BlueFocusCloud/servlet/aintegracaofcxexportacadsat',
+  orderUrl: 'https://www.app.bluefocus.com.br/BlueFocusCloud/servlet/aintegracaofcxregistravenda',
   tipoAtualizacao: 'A',
   tipo: '4',
   dataInicial: '30/12/1899',
@@ -47,6 +47,34 @@ export const DEFAULT_BLUEFOCUS_INTEGRATION_CONFIG: BlueFocusIntegrationConfig = 
   formaCreditoId: '1',
   autoSyncEnabled: false,
 };
+
+export function sanitizeBlueFocusOrderUrlClient(rawOrderUrl?: string, rawSyncUrl?: string): string {
+  const stripWsdl = (url: string) =>
+    url.trim().replace(/\?wsdl$/i, '').replace(/&wsdl$/i, '').replace(/\/+$/, '');
+  const cleanedSync = rawSyncUrl ? stripWsdl(String(rawSyncUrl)) : '';
+  let cleanedOrder = rawOrderUrl ? stripWsdl(String(rawOrderUrl)) : '';
+
+  if (
+    (!cleanedOrder || /balbec\.ddns\.net/i.test(cleanedOrder)) &&
+    cleanedSync &&
+    !/balbec\.ddns\.net/i.test(cleanedSync)
+  ) {
+    cleanedOrder = cleanedSync;
+  }
+
+  if (!cleanedOrder) {
+    return DEFAULT_BLUEFOCUS_INTEGRATION_CONFIG.orderUrl;
+  }
+
+  if (/aintegracaofcxexportacadsat/i.test(cleanedOrder)) {
+    cleanedOrder = cleanedOrder.replace(
+      /aintegracaofcxexportacadsat/i,
+      'aintegracaofcxregistravenda'
+    );
+  }
+
+  return cleanedOrder;
+}
 
 export const BLUEFOCUS_LOCALSTORAGE_KEYS = [
   'bluefocus_empresa_id',
@@ -157,14 +185,19 @@ export function normalizeFullBlueFocusConfig(
   const rawMode = partial.autoExportMode;
   const autoExportMode: 'manual' | 'on_create' | 'on_complete' =
     rawMode === 'on_create' || rawMode === 'on_complete' ? rawMode : 'manual';
+  const resolvedSyncUrl = String(partial.syncUrl || d.syncUrl);
+  const resolvedOrderUrl = sanitizeBlueFocusOrderUrlClient(
+    partial.orderUrl ? String(partial.orderUrl) : '',
+    resolvedSyncUrl
+  );
 
   return {
     empresaId: String(partial.empresaId || d.empresaId),
     usuarioId: String(partial.usuarioId || d.usuarioId),
     pdvCodigo: String(partial.pdvCodigo || d.pdvCodigo),
     pessoaId: partial.pessoaId !== undefined && partial.pessoaId !== null && String(partial.pessoaId) !== '' ? String(partial.pessoaId) : d.pessoaId,
-    syncUrl: String(partial.syncUrl || d.syncUrl),
-    orderUrl: String(partial.orderUrl || d.orderUrl),
+    syncUrl: resolvedSyncUrl,
+    orderUrl: resolvedOrderUrl,
     tipoAtualizacao: String(partial.tipoAtualizacao || d.tipoAtualizacao),
     tipo: String(partial.tipo || d.tipo),
     dataInicial: String(partial.dataInicial || d.dataInicial),
