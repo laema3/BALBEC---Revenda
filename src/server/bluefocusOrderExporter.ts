@@ -484,10 +484,12 @@ export async function exportOrderToBlueFocusSoap(params: {
   const spHour = spParts.hour === '24' ? '00' : spParts.hour || '00';
   const dateStr = `${spParts.year}-${spParts.month}-${spParts.day}`;
   const timeStr = `${spHour}:${spParts.minute || '00'}:${spParts.second || '00'}`;
+  const shortTimeStr = `${spHour}:${spParts.minute || '00'}`;
   const dateTimeStr = `${dateStr}T${timeStr}`;
   const numericOrderDigits = String(order.id || '').replace(/\D/g, '');
   const saleNumber =
     numericOrderDigits.substring(0, 9) || String(Math.floor(1000 + Math.random() * 90000));
+  const saleNumberInt = String(parseInt(saleNumber, 10) || Math.floor(1000 + Math.random() * 90000));
 
   interface ExportLine {
     code: string;
@@ -601,8 +603,11 @@ export async function exportOrderToBlueFocusSoap(params: {
     };
   }
 
-  const customerNameClean = String(order.customerName || '').trim().substring(0, 100);
-  const customerCpfCnpj = normalizeDigits(order.customerCpf);
+  const customerNameClean = String(order.customerName || '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .trim()
+    .substring(0, 50);
+  const customerCpfCnpj = normalizeDigits(order.customerCpf).substring(0, 14);
   const targetOrderUrl = sanitizeBlueFocusOrderUrl(config.orderUrl, config.syncUrl);
 
   const isValidToken = (t?: string) => {
@@ -770,7 +775,7 @@ export async function exportOrderToBlueFocusSoap(params: {
         const numericProdCode = normalizeDigits(line.code) || '0';
         const fiscal = fiscalBucket!.items.get(numericProdCode);
         const unidadeId = (fiscal?.unidadeVenda || 'UN').trim().substring(0, 6) || 'UN';
-        const barcodeNum = normalizeDigits(fiscal?.barcode) || numericProdCode;
+        const barcodeNum = (normalizeDigits(fiscal?.barcode) || numericProdCode).substring(0, 18);
         const tipoTrib = (fiscal?.tipoTributacao || 'T').trim().toUpperCase().charAt(0) || 'T';
         const cstTipo = (fiscal?.cstIcmsTipo || '').trim();
         const cstCodigo = (fiscal?.cstIcmsCodigo || '').trim();
@@ -976,7 +981,7 @@ export async function exportOrderToBlueFocusSoap(params: {
     normalizeDigits(resolvedClienteId) || normalizeDigits(config.defaultClienteId) || '0';
   const numericPdvCodigo = normalizeDigits(config.pdvCodigo) || '1000';
 
-  const scheduleParts = [order.scheduledDay || order.scheduledDate, order.scheduledTime || order.scheduledPickupTime]
+  const scheduleParts = [order.scheduledDate || order.scheduledDay, order.scheduledTime || order.scheduledPickupTime]
     .filter(Boolean)
     .join(' ');
   const itemNotesSummary = lines
@@ -984,16 +989,16 @@ export async function exportOrderToBlueFocusSoap(params: {
     .filter(Boolean)
     .join('; ');
   const obsSummary = [
-    `Pedido #${String(order.id || saleNumber).slice(-4)}`,
-    customerNameClean ? `Cliente: ${customerNameClean}` : '',
-    order.customerPhone ? `Tel: ${order.customerPhone}` : '',
-    scheduleParts ? `Retirada: ${scheduleParts}` : '',
-    methodStr ? `Pagto: ${methodStr}` : '',
-    itemNotesSummary ? `Obs: ${itemNotesSummary}` : '',
+    `#${String(order.id || saleNumber).slice(-4)}`,
+    customerNameClean ? customerNameClean.substring(0, 24) : '',
+    scheduleParts ? scheduleParts.substring(0, 22) : '',
+    itemNotesSummary ? itemNotesSummary.substring(0, 24) : '',
   ]
     .filter(Boolean)
     .join(' | ')
-    .substring(0, 400);
+    .replace(/[\r\n\t]+/g, ' ')
+    .trim()
+    .substring(0, 80);
 
   const buildVendaHeaderXml = (effectiveUsuarioId: string) => `<Venda>
 <TipoVenda>P</TipoVenda>
@@ -1011,8 +1016,8 @@ export async function exportOrderToBlueFocusSoap(params: {
 <SaidaDataHoraInclusao>${dateTimeStr}</SaidaDataHoraInclusao>
 <SaidaUsuarioInclusao>${escapeXml(effectiveUsuarioId)}</SaidaUsuarioInclusao>
 <SaidaUsuarioCaixaId>${escapeXml(effectiveUsuarioId)}</SaidaUsuarioCaixaId>
-<SaidaNumeroVendaFCX>${escapeXml(saleNumber)}</SaidaNumeroVendaFCX>
-<SaidaHora>${timeStr}</SaidaHora>
+<SaidaNumeroVendaFCX>${escapeXml(saleNumberInt)}</SaidaNumeroVendaFCX>
+<SaidaHora>${shortTimeStr}</SaidaHora>
 </Venda>`;
 
   const buildEnvelopeForUrl = (
@@ -1168,27 +1173,72 @@ ${buildVendaHeaderXml(effectiveUser)}${buildItemsXml(includeCst)}${parcelasXml}$
 
     return result;
   } catch (error: any) {
+    const httpStatus = error?.response?.status;
     const errorDetail = error?.response?.data || error?.message || 'Erro de comunicação com o servidor BlueFocus';
+    const decodeHtmlText = (raw: string) =>
+      raw
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/&amp;/gi, '&')
+        .replace(/&lt;/gi, '<')
+        .replace(/&gt;/gi, '>')
+        .replace(/&quot;/gi, '"')
+        .replace(/&#39;|&apos;/gi, "'")
+        .replace(/&#47;/gi, '/')
+        .replace(/&nbsp;/gi, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
     if (typeof errorDetail === 'string') {
       const faultMatch = errorDetail.match(/<faultstring[^>]*>([\s\S]*?)<\/faultstring>/i);
       if (faultMatch?.[1]?.trim()) {
+        const cleanFault = decodeHtmlText(faultMatch[1]);
+        console.error(`[BlueFocus Export] SOAP Fault (HTTP ${httpStatus || '?'}):`, cleanFault);
         return {
           success: false,
           saleNumber,
-          error: `BlueFocus retornou erro SOAP: ${faultMatch[1].trim()}`,
-          details: errorDetail.slice(0, 800),
+          error: `BlueFocus retornou erro SOAP: ${cleanFault}`,
+          details: errorDetail.slice(0, 1200),
         };
       }
       const msgErroMatch = errorDetail.match(/<MsgErro[^>]*>([\s\S]*?)<\/MsgErro>/i);
       if (msgErroMatch?.[1]?.trim()) {
+        const cleanMsg = decodeHtmlText(msgErroMatch[1]);
+        console.error(`[BlueFocus Export] MsgErro (HTTP ${httpStatus || '?'}):`, cleanMsg);
         return {
           success: false,
           saleNumber,
-          error: msgErroMatch[1].trim(),
-          details: errorDetail.slice(0, 800),
+          error: cleanMsg,
+          details: errorDetail.slice(0, 1200),
+        };
+      }
+      // Páginas de erro HTTP 500 do Apache Tomcat (BlueFocus Cloud / GeneXus / PostgreSQL)
+      const tomcatMsgMatch = errorDetail.match(/<b>Message<\/b>\s*([\s\S]*?)<\/p>/i);
+      const tomcatRootMatch = errorDetail.match(/<b>Root Cause<\/b>[\s\S]*?<pre[^>]*>([\s\S]*?)<\/pre>/i);
+      const tomcatExcMatch = errorDetail.match(/<b>Exception<\/b>[\s\S]*?<pre[^>]*>([\s\S]*?)<\/pre>/i);
+      const rootFirstLine = tomcatRootMatch?.[1]
+        ? decodeHtmlText(tomcatRootMatch[1].split('\n')[0] || '')
+        : '';
+      const excFirstLine = tomcatExcMatch?.[1]
+        ? decodeHtmlText(tomcatExcMatch[1].split('\n')[0] || '')
+        : '';
+      const tomcatMessage = tomcatMsgMatch?.[1] ? decodeHtmlText(tomcatMsgMatch[1]) : '';
+      const bestServerError = rootFirstLine || tomcatMessage || excFirstLine;
+
+      if (bestServerError) {
+        console.error(
+          `[BlueFocus Export] Erro interno BlueFocus (HTTP ${httpStatus || 500}): ${bestServerError}`,
+          tomcatExcMatch?.[1]?.slice(0, 500) || ''
+        );
+        return {
+          success: false,
+          saleNumber,
+          error: `BlueFocus retornou erro interno (HTTP ${httpStatus || 500}): ${bestServerError.slice(0, 320)}`,
+          details: errorDetail.slice(0, 1500),
         };
       }
     }
+
+    console.error(`[BlueFocus Export] Falha de comunicação (HTTP ${httpStatus || '?'}):`, error?.message || errorDetail);
     return {
       success: false,
       saleNumber,
