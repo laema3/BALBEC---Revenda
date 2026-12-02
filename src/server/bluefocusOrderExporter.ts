@@ -571,12 +571,34 @@ ${parcelasXml}
       timeout: 15000,
     });
 
+    const rawResp = typeof response.data === 'string' ? response.data : String(response.data || '');
     const parser = new XMLParser();
-    const jsonObj = parser.parse(response.data);
+    const jsonObj = parser.parse(rawResp);
     const body = jsonObj['SOAP-ENV:Envelope']?.['SOAP-ENV:Body'] || jsonObj['Envelope']?.['Body'];
+    const soapFault = body?.['SOAP-ENV:Fault'] || body?.['Fault'];
+    if (soapFault) {
+      const faultMsg = soapFault.faultstring || soapFault.Reason || JSON.stringify(soapFault);
+      return {
+        success: false,
+        saleNumber,
+        error: `BlueFocus retornou erro SOAP: ${String(faultMsg).trim()}`,
+        details: soapFault,
+      };
+    }
+
     const executeResponse =
       body?.['IntegracaoFcxRegistraVenda.ExecuteResponse'] ||
       body?.['IntegracaoFcxRegPreVendaSat.ExecuteResponse'];
+
+    if (!executeResponse) {
+      return {
+        success: false,
+        saleNumber,
+        error: 'Resposta inesperada do servidor BlueFocus (verifique se a URL de Vendas aponta para aintegracaofcxregistravenda).',
+        details: rawResp.slice(0, 500),
+      };
+    }
+
     const saidaVenda = executeResponse?.['Sdtwebservicesaidavenda'];
     const msgErro = saidaVenda?.['MsgErro'];
 

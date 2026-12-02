@@ -2379,16 +2379,31 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
   });
 
   app.get('/api/events', (req: Request, res: Response) => {
-    res.setHeader('Content-Type', 'text/event-stream');
-    res.setHeader('Cache-Control', 'no-cache, no-transform');
-    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-store, no-transform');
     res.setHeader('X-Accel-Buffering', 'no');
+    // Note: Do NOT set "Connection: keep-alive" header — it is forbidden in HTTP/2 (RFC 9113) and causes ERR_HTTP2_PROTOCOL_ERROR on Railway/Envoy proxies
     res.flushHeaders?.();
 
     res.write(`data: ${JSON.stringify({ type: 'connected', time: Date.now() })}\n\n`);
     sseClients.add(res);
 
+    const heartbeat = setInterval(() => {
+      try {
+        if (!res.writableEnded) {
+          res.write(`: ping ${Date.now()}\n\n`);
+        } else {
+          clearInterval(heartbeat);
+          sseClients.delete(res);
+        }
+      } catch {
+        clearInterval(heartbeat);
+        sseClients.delete(res);
+      }
+    }, 25000);
+
     req.on('close', () => {
+      clearInterval(heartbeat);
       sseClients.delete(res);
     });
   });

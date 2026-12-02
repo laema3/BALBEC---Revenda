@@ -26,7 +26,15 @@ export const app = express();
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
 // Middleware registration (immediately available)
-app.use(compression());
+// Exclude SSE (/api/events) from gzip compression so streams flush immediately over HTTP/2
+app.use(compression({
+  filter: (req, res) => {
+    if (req.path === '/api/events' || req.headers.accept?.includes('text/event-stream')) {
+      return false;
+    }
+    return compression.filter(req, res);
+  }
+}));
 app.use(express.json({ limit: '100mb' }));
 app.use(express.urlencoded({ extended: true, limit: '100mb' }));
 
