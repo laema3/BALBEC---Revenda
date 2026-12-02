@@ -13928,12 +13928,12 @@
       "hasFrozenItems": false,
       "isFrozen": false,
       "createdAt": 1796237030815,
-      "updatedAt": 1796237782536,
+      "updatedAt": 1796239818519,
       "deliveredAt": 1796237056726,
       "deliveryCompletedAt": 1796237056726,
       "blueFocusExported": false,
       "blueFocusExportedAt": null,
-      "blueFocusExportError": "Usuário não cadastrado",
+      "blueFocusExportError": "Não existe Vendedor para o Usuário informado",
       "deliveryAddress": null,
       "deliveryCep": "",
       "deliveryNeighborhood": "",
@@ -14333,7 +14333,7 @@
       "isFrozen": false,
       "termPaymentSubCustomer": "SALGADINHO DO MARÃO",
       "createdAt": 1795601260798,
-      "updatedAt": 1795625536384,
+      "updatedAt": 1796239838213,
       "preparingAt": 1795624869289,
       "readyAt": 1795624883467,
       "deliveredAt": 1795625536280,
@@ -14357,7 +14357,7 @@
       "paymentConfirmedBy": null,
       "blueFocusExported": false,
       "blueFocusExportedAt": null,
-      "blueFocusExportError": null,
+      "blueFocusExportError": "Não existe Vendedor para o Usuário informado",
       "pixReceiptUrl": null,
       "notes": ""
     },
@@ -490366,7 +490366,7 @@
     },
     "totemBackups": {},
     "ordersClearedAt": 1795483549870,
-    "updatedAt": 1796238397689
+    "updatedAt": 1796240055995
   },
-  "savedAt": "2026-12-02T19:06:41.560Z"
+  "savedAt": "2026-12-02T19:34:21.175Z"
 }
