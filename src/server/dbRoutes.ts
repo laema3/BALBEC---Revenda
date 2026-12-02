@@ -1311,6 +1311,7 @@ export async function saveCustomersToPostgresBatch(customerList: any[]): Promise
                 status: item.status,
                 minOrderValue: item.minOrderValue,
                 monthlyGoal: item.monthlyGoal,
+                pagamentoAPrazo: item.pagamentoAPrazo,
               }
             });
         }
@@ -1340,6 +1341,7 @@ export async function saveCustomersToPostgresBatch(customerList: any[]): Promise
               notes: item.notes,
               status: item.status,
               monthlyGoal: item.monthlyGoal,
+              pagamentoAPrazo: item.pagamentoAPrazo,
             }
           });
           savedCount++;

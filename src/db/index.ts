@@ -179,6 +179,8 @@ export async function withDbRetry<T>(fn: () => Promise<T>, retries = 3): Promise
       const isTransient =
         msg.includes('ECONNRESET') ||
         msg.includes('EPIPE') ||
+        msg.includes('ECONNREFUSED') ||
+        (msg.includes('ENOENT') && (msg.includes('.s.PGSQL') || msg.includes('cloudsql'))) ||
         msg.includes('Connection terminated') ||
         msg.includes('socket closed') ||
         msg.includes('closed unexpectedly') ||
@@ -353,7 +355,8 @@ export async function ensureTablesExist() {
       default_address_id TEXT,
       status TEXT DEFAULT 'approved',
       min_order_value DOUBLE PRECISION DEFAULT 0,
-      monthly_goal DOUBLE PRECISION DEFAULT 0
+      monthly_goal DOUBLE PRECISION DEFAULT 0,
+      pagamento_a_prazo BOOLEAN DEFAULT FALSE
     );
 
     CREATE TABLE IF NOT EXISTS customer_addresses (
@@ -397,6 +400,8 @@ export async function ensureTablesExist() {
       delivery_completed_at BIGINT,
       scheduled_time TEXT,
       pix_receipt_url TEXT,
+      notes TEXT DEFAULT '',
+      term_payment_sub_customer TEXT DEFAULT '',
       updated_at BIGINT
     );
 
@@ -600,6 +605,8 @@ export async function ensureTablesExist() {
     ALTER TABLE orders ADD COLUMN IF NOT EXISTS bluefocus_exported_at BIGINT;
     ALTER TABLE orders ADD COLUMN IF NOT EXISTS bluefocus_export_error TEXT;
     ALTER TABLE orders ADD COLUMN IF NOT EXISTS pix_receipt_url TEXT;
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS notes TEXT DEFAULT '';
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS term_payment_sub_customer TEXT DEFAULT '';
     ALTER TABLE orders ADD COLUMN IF NOT EXISTS updated_at BIGINT;
 
     ALTER TABLE customers ADD COLUMN IF NOT EXISTS external_id TEXT;
@@ -622,6 +629,7 @@ export async function ensureTablesExist() {
     ALTER TABLE customers ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'approved';
     ALTER TABLE customers ADD COLUMN IF NOT EXISTS min_order_value DOUBLE PRECISION DEFAULT 0;
     ALTER TABLE customers ADD COLUMN IF NOT EXISTS monthly_goal DOUBLE PRECISION DEFAULT 0;
+    ALTER TABLE customers ADD COLUMN IF NOT EXISTS pagamento_a_prazo BOOLEAN DEFAULT FALSE;
 
     ALTER TABLE store_info ADD COLUMN IF NOT EXISTS min_order_value DOUBLE PRECISION DEFAULT 0;
     ALTER TABLE store_info ADD COLUMN IF NOT EXISTS delivery_schedule_enabled BOOLEAN DEFAULT FALSE;
