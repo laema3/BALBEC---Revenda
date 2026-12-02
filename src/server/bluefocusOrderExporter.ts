@@ -8,6 +8,7 @@ export interface BlueFocusExportConfig {
   empresaId: string;
   usuarioId: string;
   pdvCodigo: string;
+  syncUrl?: string;
   orderUrl: string;
   authToken: string;
   autoExportMode: BlueFocusAutoExportMode;
@@ -16,6 +17,50 @@ export interface BlueFocusExportConfig {
   formaPixId: string;
   formaDebitoId: string;
   formaCreditoId: string;
+}
+
+export interface BlueFocusProductFiscalInfo {
+  unidadeVenda: string;
+  tipoTributacao: string;
+  aliquotaIcms: number;
+  cstIcmsTipo: string;
+  cstIcmsCodigo: string;
+  barcode: string;
+}
+
+const FISCAL_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutos
+const productFiscalCache = new Map<
+  string,
+  { updatedAt: number; items: Map<string, BlueFocusProductFiscalInfo> }
+>();
+
+function buildFiscalCacheKey(empresaId: string, syncUrl: string): string {
+  const cleanSync = String(syncUrl || '')
+    .trim()
+    .replace(/\?wsdl$/i, '')
+    .replace(/&wsdl$/i, '')
+    .replace(/\/+$/, '')
+    .toLowerCase();
+  return `${String(empresaId || '').trim().toUpperCase()}::${cleanSync}`;
+}
+
+export function upsertBlueFocusProductFiscalCache(
+  empresaId: string,
+  syncUrl: string,
+  productId: string | number,
+  info: BlueFocusProductFiscalInfo
+): void {
+  const numericId = String(productId || '').replace(/\D/g, '');
+  if (!numericId || !empresaId || !syncUrl) return;
+  const key = buildFiscalCacheKey(empresaId, syncUrl);
+  const now = Date.now();
+  let bucket = productFiscalCache.get(key);
+  if (!bucket || now - bucket.updatedAt > FISCAL_CACHE_TTL_MS) {
+    bucket = { updatedAt: now, items: new Map() };
+    productFiscalCache.set(key, bucket);
+  }
+  bucket.updatedAt = now;
+  bucket.items.set(numericId, info);
 }
 
 export const DEFAULT_BLUEFOCUS_ORDER_URL =
@@ -169,6 +214,7 @@ export function parseBlueFocusExportConfig(
       process.env.BLUEFOCUS_USUARIO_ID || process.env.BLUEFOCUS_USUARIO
     ),
     pdvCodigo: pick('pdvCodigo', process.env.BLUEFOCUS_PDV_CODIGO),
+    syncUrl: rawSyncUrl || undefined,
     orderUrl: sanitizeBlueFocusOrderUrl(rawOrderUrl, rawSyncUrl),
     authToken:
       ov.authToken !== undefined && String(ov.authToken).trim() !== ''
@@ -529,27 +575,208 @@ export async function exportOrderToBlueFocusSoap(params: {
 
   const customerNameClean = String(order.customerName || '').trim().substring(0, 100);
   const customerCpfCnpj = normalizeDigits(order.customerCpf);
+  const targetOrderUrl = sanitizeBlueFocusOrderUrl(config.orderUrl, config.syncUrl);
 
-  const itemsXml = lines
-    .map((line, index) => {
-      const numericProdCode = normalizeDigits(line.code) || '0';
-      return `
+  const isValidToken = (t?: string) => {
+    if (!t) return false;
+    const clean = String(t).trim();
+    return clean.length > 5 && !clean.includes('XXXX') && clean !== 'AGUARDANDO_CHAVE';
+  };
+
+  const getXmlVal = (obj: any, key: string) => {
+    if (!obj || typeof obj !== 'object') return undefined;
+    const lowerKey = key.toLowerCase();
+    for (const k of Object.keys(obj)) {
+      const cleanK = k.toLowerCase().split(':').pop();
+      if (cleanK === lowerKey) {
+        const val = obj[k];
+        if (val && typeof val === 'object' && val['#text'] !== undefined) {
+          return val['#text'];
+        }
+        return val;
+      }
+    }
+    return undefined;
+  };
+
+  // Busca em cache (ou consulta ao vivo no aintegracaofcxexportacadsat) os dados fiscais reais (CST/CSOSN, Alíquota ICMS, Unidade, Código de Barras)
+  const resolvedSyncUrl = (
+    config.syncUrl ||
+    targetOrderUrl.replace(
+      /aintegracaofcx(regprevendasat|registraprevenda|registravenda)$/i,
+      'aintegracaofcxexportacadsat'
+    )
+  )
+    .trim()
+    .replace(/\?wsdl$/i, '')
+    .replace(/&wsdl$/i, '')
+    .replace(/\/+$/, '');
+
+  const fiscalCacheKey = buildFiscalCacheKey(config.empresaId, resolvedSyncUrl);
+  let fiscalBucket = productFiscalCache.get(fiscalCacheKey);
+  if (!fiscalBucket || Date.now() - fiscalBucket.updatedAt > FISCAL_CACHE_TTL_MS) {
+    fiscalBucket = { updatedAt: Date.now(), items: new Map() };
+    productFiscalCache.set(fiscalCacheKey, fiscalBucket);
+  }
+
+  const neededProductIds = Array.from(
+    new Set(lines.map((l) => normalizeDigits(l.code)).filter((c) => c && c !== '0'))
+  );
+  let missingIds = neededProductIds.filter((id) => !fiscalBucket!.items.has(id));
+
+  if (missingIds.length > 0 && /aintegracaofcxexportacadsat/i.test(resolvedSyncUrl)) {
+    const visitedCursors = new Set<number>();
+    const fiscalHeaders: Record<string, string> = {
+      'Content-Type': 'text/xml; charset=utf-8',
+    };
+    if (isValidToken(config.authToken)) {
+      fiscalHeaders['autentica'] = config.authToken.trim();
+    }
+    const fiscalParser = new XMLParser({
+      ignoreAttributes: false,
+      attributeNamePrefix: '@_',
+      isArray: (name) => ['ProdutoItem', 'CodigoBarrasItem'].includes(name),
+    });
+
+    for (let attempt = 0; attempt < 5 && missingIds.length > 0; attempt++) {
+      missingIds.sort((a, b) => Number(a) - Number(b));
+      const targetNum = Number(missingIds[0]) || 0;
+      const cursor = Math.max(0, targetNum - 1);
+      if (visitedCursors.has(cursor)) break;
+      visitedCursors.add(cursor);
+
+      const lookupEnvelope = `<?xml version="1.0" encoding="utf-8"?>
+<SOAP-ENV:Envelope xmlns:SOAP-ENV="http://schemas.xmlsoap.org/soap/envelope/" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+<SOAP-ENV:Body>
+<IntegracaoFcxExportaCadSAT.Execute xmlns="Valim">
+<Sdtwebserviceentradaexpcadastro>
+<EmpresaId>${escapeXml(config.empresaId)}</EmpresaId>
+<UsuarioId>${escapeXml(config.usuarioId)}</UsuarioId>
+<PDVCodigo>${escapeXml(normalizeDigits(config.pdvCodigo) || '1000')}</PDVCodigo>
+<TipoAtualizacao>C</TipoAtualizacao>
+<Tipo>4</Tipo>
+<PessoaId>0</PessoaId>
+<CargaPDVNumero>0</CargaPDVNumero>
+<CargaPDVSequencia>0</CargaPDVSequencia>
+<ProdutoId>${cursor}</ProdutoId>
+<DataHoraInicio>30/12/1899</DataHoraInicio>
+</Sdtwebserviceentradaexpcadastro>
+</IntegracaoFcxExportaCadSAT.Execute>
+</SOAP-ENV:Body>
+</SOAP-ENV:Envelope>`;
+
+      try {
+        const lookupRes = await axios.post(resolvedSyncUrl, lookupEnvelope, {
+          headers: fiscalHeaders,
+          timeout: 12000,
+        });
+        const lookupJson = fiscalParser.parse(String(lookupRes.data || ''));
+        const lEnv = getXmlVal(lookupJson, 'Envelope');
+        const lBody = getXmlVal(lEnv, 'Body');
+        const lExec =
+          getXmlVal(lBody, 'IntegracaoFcxExportaCadSAT.ExecuteResponse') ||
+          getXmlVal(lBody, 'ExecuteResponse');
+        const lOut = getXmlVal(lExec, 'Sdtwebservicesaidaexpcadastrosat') || lExec;
+        const rawItems = getXmlVal(lOut, 'ProdutoItem');
+        const itemArr = Array.isArray(rawItems) ? rawItems : rawItems ? [rawItems] : [];
+
+        let maxReturnedId = cursor;
+        for (const pItem of itemArr) {
+          const pId = normalizeDigits(getXmlVal(pItem, 'ProdutoId'));
+          if (!pId) continue;
+          const pNum = Number(pId) || 0;
+          if (pNum > maxReturnedId) maxReturnedId = pNum;
+
+          let barcode = pId;
+          const bcItems = getXmlVal(pItem, 'CodigoBarrasItem');
+          if (bcItems) {
+            const bcArr = Array.isArray(bcItems) ? bcItems : [bcItems];
+            const firstBc = normalizeDigits(getXmlVal(bcArr[0], 'CodigoBarras'));
+            if (firstBc) barcode = firstBc;
+          }
+
+          const rawAliq = parseFloat(
+            String(getXmlVal(pItem, 'ProdutoPCAliquota') ?? '0').replace(',', '.')
+          );
+          fiscalBucket.items.set(pId, {
+            unidadeVenda: String(getXmlVal(pItem, 'ProdutoUnidadeVendaId') || 'UN').trim() || 'UN',
+            tipoTributacao: String(getXmlVal(pItem, 'ProdutoTipoTributacao') || 'T').trim().toUpperCase(),
+            aliquotaIcms: isNaN(rawAliq) ? 0 : rawAliq,
+            cstIcmsTipo: String(getXmlVal(pItem, 'produtosittridensaitipoicms') || '').trim(),
+            cstIcmsCodigo: String(getXmlVal(pItem, 'produtosittridensaicodicms') || '').trim(),
+            barcode,
+          });
+        }
+        fiscalBucket.updatedAt = Date.now();
+        // Remove encontrados e também IDs <= maxReturnedId que não existiam no ERP para evitar loop
+        missingIds = missingIds.filter(
+          (id) => !fiscalBucket!.items.has(id) && (Number(id) || 0) > maxReturnedId
+        );
+      } catch (lookupErr: any) {
+        console.warn(
+          `[BlueFocus Export] Aviso ao consultar dados fiscais dos produtos no ERP: ${lookupErr?.message || lookupErr}`
+        );
+        break;
+      }
+    }
+  }
+
+  // Descobre uma alíquota tributada padrão da própria empresa (ex.: 8.40% na MARCOSFELI) como fallback seguro
+  let fallbackTaxedAliquota = 18.0;
+  for (const info of fiscalBucket.items.values()) {
+    if (info.tipoTributacao === 'T' && info.aliquotaIcms > 0) {
+      fallbackTaxedAliquota = info.aliquotaIcms;
+      break;
+    }
+  }
+
+  const buildItemsXml = (includeSatCstFields: boolean) =>
+    lines
+      .map((line, index) => {
+        const numericProdCode = normalizeDigits(line.code) || '0';
+        const fiscal = fiscalBucket!.items.get(numericProdCode);
+        const unidadeId = (fiscal?.unidadeVenda || 'UN').trim().substring(0, 6) || 'UN';
+        const barcodeNum = normalizeDigits(fiscal?.barcode) || numericProdCode;
+        const tipoTrib = (fiscal?.tipoTributacao || 'T').trim().toUpperCase().charAt(0) || 'T';
+        const cstTipo = (fiscal?.cstIcmsTipo || '').trim();
+        const cstCodigo = (fiscal?.cstIcmsCodigo || '').trim();
+
+        let aliquota =
+          typeof fiscal?.aliquotaIcms === 'number' && !isNaN(fiscal.aliquotaIcms)
+            ? fiscal.aliquotaIcms
+            : 0;
+        // Se for item tributado (CST regime normal) sem alíquota informada, aplica a alíquota tributada padrão da empresa
+        if (tipoTrib === 'T' && (cstTipo === '' || cstTipo === '1') && aliquota <= 0) {
+          aliquota = fallbackTaxedAliquota;
+        }
+
+        const totalizador =
+          tipoTrib === 'F' ? 'FF' : tipoTrib === 'I' ? 'II' : tipoTrib === 'N' ? 'NN' : 'T1';
+
+        const satCstXml =
+          includeSatCstFields && (cstTipo || cstCodigo)
+            ? `${cstTipo ? `\n<saidaitemcsticmstipo>${escapeXml(cstTipo)}</saidaitemcsticmstipo>` : ''}${
+                cstCodigo ? `\n<saidaitemcsticmscodigo>${escapeXml(cstCodigo)}</saidaitemcsticmscodigo>` : ''
+              }`
+            : '';
+
+        return `
 <ProdutoItem>
 <SaidaItemSeq>${index + 1}</SaidaItemSeq>
 <SaidaItemLoteProdutoId>${escapeXml(numericProdCode)}</SaidaItemLoteProdutoId>
-<SaidaItemUnidadeId>UN</SaidaItemUnidadeId>
-<SaidaItemCodigoBarras>${escapeXml(numericProdCode)}</SaidaItemCodigoBarras>
+<SaidaItemUnidadeId>${escapeXml(unidadeId)}</SaidaItemUnidadeId>
+<SaidaItemCodigoBarras>${escapeXml(barcodeNum)}</SaidaItemCodigoBarras>
 <SaidaItemCancelado>N</SaidaItemCancelado>
 <SaidaItemQuantidade>${line.quantity}</SaidaItemQuantidade>
 <SaidaItemValorUnitario>${line.unitPrice.toFixed(2)}</SaidaItemValorUnitario>
 <SaidaItemValorDesconto>0.00</SaidaItemValorDesconto>
 <SaidaItemOutrasDespesas>0.00</SaidaItemOutrasDespesas>
-<SaidaItemTotalizador>T1</SaidaItemTotalizador>
-<SaidaItemTipoTributacao>T</SaidaItemTipoTributacao>
-<SaidaItemAliquotaICMS>0.00</SaidaItemAliquotaICMS>
+<SaidaItemTotalizador>${escapeXml(totalizador)}</SaidaItemTotalizador>
+<SaidaItemTipoTributacao>${escapeXml(tipoTrib)}</SaidaItemTipoTributacao>
+<SaidaItemAliquotaICMS>${aliquota.toFixed(2)}</SaidaItemAliquotaICMS>${satCstXml}
 </ProdutoItem>`;
-    })
-    .join('');
+      })
+      .join('');
 
   // Parcelas (suporta pagamento 50% parcial em 2 parcelas ou integral em 1 parcela)
   const orderTotal = Math.max(0, Math.round((Number(order.total) || 0) * 100) / 100);
@@ -627,7 +854,7 @@ export async function exportOrderToBlueFocusSoap(params: {
     .join(' | ')
     .substring(0, 400);
 
-  const innerVendaBodyXml = `<Venda>
+  const vendaHeaderXml = `<Venda>
 <TipoVenda>P</TipoVenda>
 <EmpresaId>${escapeXml(config.empresaId)}</EmpresaId>
 <UsuarioId>${escapeXml(config.usuarioId)}</UsuarioId>
@@ -645,45 +872,22 @@ export async function exportOrderToBlueFocusSoap(params: {
 <SaidaUsuarioCaixaId>${escapeXml(config.usuarioId)}</SaidaUsuarioCaixaId>
 <SaidaNumeroVendaFCX>${escapeXml(saleNumber)}</SaidaNumeroVendaFCX>
 <SaidaHora>${timeStr}</SaidaHora>
-</Venda>${itemsXml}${parcelasXml}`;
+</Venda>`;
 
   const buildEnvelopeForUrl = (url: string) => {
     const contract = resolveBlueFocusSoapContract(url);
+    const isPreVendaSat = /aintegracaofcxregprevendasat/i.test(url);
     const envelopeXml = `<?xml version="1.0" encoding="utf-8"?>
 <SOAP-ENV:Envelope xmlns:SOAP-ENV="http://schemas.xmlsoap.org/soap/envelope/" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
 <SOAP-ENV:Body>
 <${contract.executeTag} xmlns="Valim">
 <${contract.inputTag}>
-${innerVendaBodyXml}
+${vendaHeaderXml}${buildItemsXml(isPreVendaSat)}${parcelasXml}
 </${contract.inputTag}>
 </${contract.executeTag}>
 </SOAP-ENV:Body>
 </SOAP-ENV:Envelope>`;
     return { contract, envelopeXml };
-  };
-
-  const targetOrderUrl = sanitizeBlueFocusOrderUrl(config.orderUrl);
-
-  const isValidToken = (t?: string) => {
-    if (!t) return false;
-    const clean = String(t).trim();
-    return clean.length > 5 && !clean.includes('XXXX') && clean !== 'AGUARDANDO_CHAVE';
-  };
-
-  const getXmlVal = (obj: any, key: string) => {
-    if (!obj || typeof obj !== 'object') return undefined;
-    const lowerKey = key.toLowerCase();
-    for (const k of Object.keys(obj)) {
-      const cleanK = k.toLowerCase().split(':').pop();
-      if (cleanK === lowerKey) {
-        const val = obj[k];
-        if (val && typeof val === 'object' && val['#text'] !== undefined) {
-          return val['#text'];
-        }
-        return val;
-      }
-    }
-    return undefined;
   };
 
   const sendSoapOnce = async (endpointUrl: string): Promise<BlueFocusExportResult> => {

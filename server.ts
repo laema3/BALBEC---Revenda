@@ -5,7 +5,7 @@ import { XMLParser, XMLBuilder } from "fast-xml-parser";
 import dotenv from "dotenv";
 import compression from "compression";
 import { setupDatabaseRoutes, hydrateFromPostgres, getMemStoreInfo, getMemOrderById, getMemProductsList, getMemCustomersList, broadcastSSE, markOrderAsPrintedOnServer, markOrderBlueFocusExportedOnServer } from "./src/server/dbRoutes";
-import { exportOrderToBlueFocusSoap, parseBlueFocusExportConfig } from "./src/server/bluefocusOrderExporter";
+import { exportOrderToBlueFocusSoap, parseBlueFocusExportConfig, upsertBlueFocusProductFiscalCache } from "./src/server/bluefocusOrderExporter";
 import { setupPrinterRoutes } from "./src/server/printerRoutes";
 import { setupPrinterAgentRoutes } from "./src/server/printerAgentRoutes";
 import { ensureTablesExist, testDatabaseConnection } from "./src/db/index";
@@ -477,6 +477,16 @@ xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
               } else if (!rawCatName) {
                 rawCatName = "Geral";
               }
+
+              const rawAliqIcms = parseFloat(String(getVal(item, "ProdutoPCAliquota") ?? "0").replace(",", "."));
+              upsertBlueFocusProductFiscalCache(empresaId, syncUrl, pId, {
+                unidadeVenda: String(getVal(item, "ProdutoUnidadeVendaId") || "UN").trim() || "UN",
+                tipoTributacao: String(getVal(item, "ProdutoTipoTributacao") || "T").trim().toUpperCase(),
+                aliquotaIcms: isNaN(rawAliqIcms) ? 0 : rawAliqIcms,
+                cstIcmsTipo: String(getVal(item, "produtosittridensaitipoicms") || "").trim(),
+                cstIcmsCodigo: String(getVal(item, "produtosittridensaicodicms") || "").trim(),
+                barcode: barcode || String(pId),
+              });
 
               allMappedProducts.push({
                 externalId: pId,
