@@ -1056,7 +1056,45 @@ export default function Menu() {
   const [isSavingAddress, setIsSavingAddress] = useState(false);
   const [addressSaveMsg, setAddressSaveMsg] = useState<string | null>(null);
   const [customerOrders, setCustomerOrders] = useState<any[]>([]);
+  const isOrderSubmittingRef = useRef(false);
   const [trackingOrderId, setTrackingOrderId] = useState<string | null>(null);
+
+  const deduplicateOrdersById = useCallback((list: any[]) => {
+    const map = new Map<string, any>();
+    for (const o of list || []) {
+      if (!o || !o.id) continue;
+      const key = String(o.id).trim();
+      const existing = map.get(key);
+      if (!existing) {
+        map.set(key, o);
+      } else {
+        const existingTs = Number(existing.updatedAt || existing.createdAt || 0);
+        const incomingTs = Number(o.updatedAt || o.createdAt || 0);
+        if (incomingTs >= existingTs) {
+          map.set(key, { ...existing, ...o });
+        }
+      }
+    }
+    return Array.from(map.values()).sort(
+      (a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0)
+    );
+  }, []);
+
+  const displayedCustomerOrders = useMemo(() => {
+    const liveMap = new Map<string, any>();
+    for (const o of orders || []) {
+      if (o && o.id) liveMap.set(String(o.id).trim(), o);
+    }
+    const merged = (customerOrders || []).map((o: any) => {
+      if (!o || !o.id) return o;
+      const live = liveMap.get(String(o.id).trim());
+      if (!live) return o;
+      const liveTs = Number(live.updatedAt || live.createdAt || 0);
+      const localTs = Number(o.updatedAt || o.createdAt || 0);
+      return liveTs >= localTs ? { ...o, ...live } : o;
+    });
+    return deduplicateOrdersById(merged);
+  }, [customerOrders, orders, deduplicateOrdersById]);
 
   // Pedido ativo mais recente deste cliente (Delivery ou Retirada) para acompanhar status
   const latestActiveOrder = useMemo(() => {
@@ -1304,7 +1342,12 @@ export default function Menu() {
             fetch(`/api/db/customers/${encodeURIComponent(activeCustomer.id)}/orders`, { cache: 'no-store' }),
             fetch(`/api/db/customer-profile/${encodeURIComponent(activeCustomer.id)}`, { cache: 'no-store' })
           ]);
-          if (ordRes.ok) setCustomerOrders(await ordRes.json());
+          if (ordRes.ok) {
+            const fetchedOrders = await ordRes.json();
+            if (Array.isArray(fetchedOrders)) {
+              setCustomerOrders(deduplicateOrdersById(fetchedOrders));
+            }
+          }
           if (profRes.ok) {
             const profData = await profRes.json();
             if (profData.success && profData.customer) {
@@ -1342,12 +1385,20 @@ export default function Menu() {
     }
   }, [activeCustomer?.id, fetchCustomerAddressesFromServer]);
 
-  // Recarrega endereços atualizados do servidor ao abrir o modal de Perfil
+  // Recarrega endereços e pedidos atualizados do servidor ao abrir o modal de Perfil
   useEffect(() => {
     if (isProfileModalOpen && activeCustomer?.id) {
       fetchCustomerAddressesFromServer(activeCustomer);
+      fetch(`/api/db/customers/${encodeURIComponent(activeCustomer.id)}/orders`, { cache: 'no-store' })
+        .then(r => (r.ok ? r.json() : null))
+        .then(data => {
+          if (Array.isArray(data)) {
+            setCustomerOrders(prev => deduplicateOrdersById([...data, ...prev]));
+          }
+        })
+        .catch(() => {});
     }
-  }, [isProfileModalOpen, activeCustomer?.id, fetchCustomerAddressesFromServer]);
+  }, [isProfileModalOpen, activeCustomer?.id, fetchCustomerAddressesFromServer, deduplicateOrdersById]);
 
   // Estado de Meta Mensal Customizada
   const [customMonthlyGoal, setCustomMonthlyGoal] = useState<number>(() => {
@@ -3333,6 +3384,7 @@ export default function Menu() {
     paymentId?: string,
     paymentDetails?: { plan?: 'integral' | 'parcial'; paidAmount?: number; remainingAmount?: number }
   ) => {
+    if (isOrderSubmittingRef.current) return;
     setActivePixPayment(null);
     setActiveCardPayment(null);
     await executeFinalOrderPlacement(method, paymentId, 'approved', paymentDetails);
@@ -3426,6 +3478,8 @@ export default function Menu() {
     confirmedPaymentStatus: 'approved' | 'pending' = 'approved',
     paymentDetails?: { plan?: 'integral' | 'parcial'; paidAmount?: number; remainingAmount?: number }
   ) => {
+    if (isOrderSubmittingRef.current) return;
+    isOrderSubmittingRef.current = true;
     setIsSendingOrder(true);
     
     // Obter o nome de identificação do cliente para imprimir no cupom
@@ -3502,7 +3556,7 @@ export default function Menu() {
 
       if (createdOrder) {
         setLastPlacedOrder(createdOrder);
-        setCustomerOrders(prev => [createdOrder, ...prev]);
+        setCustomerOrders(prev => deduplicateOrdersById([createdOrder, ...prev]));
         setCart([]);
         setFrozenPaymentPlan(null);
         setPaymentMode(null);
@@ -3595,12 +3649,13 @@ export default function Menu() {
       console.error('Erro ao finalizar pedido:', error);
       alert('Ocorreu um erro ao enviar seu pedido. Por favor, tente novamente.');
     } finally {
+      isOrderSubmittingRef.current = false;
       setIsSendingOrder(false);
     }
   };
 
   const handleCheckout = async () => {
-    if (cart.length === 0) return;
+    if (cart.length === 0 || isOrderSubmittingRef.current || isSendingOrder) return;
     
     if (!currentStatus.isOpenNow || !canBuy) {
       if ((salesChannel === 'kiosk' || salesChannel === 'instore') && !currentStatus.isOpenNow) {
@@ -7606,7 +7661,7 @@ export default function Menu() {
                 
                 <div className="p-4 bg-orange-50 border border-orange-200 rounded-2xl space-y-1">
                   <p className="text-xs font-bold text-orange-900">Total de Pedidos Realizados</p>
-                  <p className="text-2xl font-black text-orange-600">{activeCustomer.totalOrders || customerOrders.length || 0}</p>
+                  <p className="text-2xl font-black text-orange-600">{activeCustomer.totalOrders || displayedCustomerOrders.length || 0}</p>
                 </div>
 
                 <button 
@@ -7811,7 +7866,7 @@ export default function Menu() {
 
             {profileView === 'orders' && (
               <div className="space-y-4">
-                {customerOrders.length === 0 && !isLoadingCustomerData && (
+                {displayedCustomerOrders.length === 0 && !isLoadingCustomerData && (
                   <div className="text-center py-8">
                     <Clock className="w-10 h-10 text-stone-200 mx-auto mb-2" />
                     <p className="text-xs text-stone-400 font-medium">Você ainda não fez nenhum pedido.</p>
@@ -7819,13 +7874,13 @@ export default function Menu() {
                 )}
 
                 <div className="space-y-3">
-                  {customerOrders.map(order => (
+                  {displayedCustomerOrders.map(order => (
                     <div key={order.id} className="p-4 bg-stone-50 border border-stone-200 rounded-2xl space-y-3">
                       <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-black text-stone-400 uppercase tracking-widest">#{order.id.slice(-6)}</span>
+                        <span className="text-[10px] font-black text-stone-400 uppercase tracking-widest">#{String(order.id).slice(-6)}</span>
                         <span className={`text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-tighter ${
                           order.status === 'completed' ? 'bg-emerald-100 text-emerald-700' :
-                          order.status === 'canceled' ? 'bg-red-100 text-red-700' :
+                          (order.status === 'cancelled' || order.status === 'canceled') ? 'bg-red-100 text-red-700' :
                           'bg-orange-100 text-orange-700'
                         }`}>
                           {order.status === 'pending' ? 'Pendente' : 
@@ -8320,9 +8375,9 @@ export default function Menu() {
               >
                 <ShoppingBag className="w-3.5 h-3.5 text-orange-400 shrink-0" />
                 <span>📋 Pedidos Anteriores</span>
-                {customerOrders.length > 0 && (
+                {displayedCustomerOrders.length > 0 && (
                   <span className="text-[10px] bg-orange-600 text-white px-1.5 py-0.2 rounded-full font-black">
-                    {customerOrders.length}
+                    {displayedCustomerOrders.length}
                   </span>
                 )}
               </button>

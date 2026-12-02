@@ -2941,7 +2941,27 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
     }
   });
 
+  const recentOrderCreationMap = new Map<string, { promise: Promise<any>; ts: number }>();
+
   async function createOrderInternal(data: any) {
+    // Deduplicação contra duplo-clique / reenvio simultâneo com o mesmo ID + cliente + total em janela de 8s
+    const incomingClientId = data?.id && /^\d{4,6}$/.test(String(data.id).trim()) ? String(data.id).trim() : '';
+    const dedupKey = incomingClientId
+      ? `${incomingClientId}|${String(data?.customerId || data?.customerPhone || '')}|${Number(data?.total || 0).toFixed(2)}`
+      : '';
+    if (dedupKey) {
+      const nowDedup = Date.now();
+      for (const [k, v] of recentOrderCreationMap.entries()) {
+        if (nowDedup - v.ts > 8000) recentOrderCreationMap.delete(k);
+      }
+      const inFlight = recentOrderCreationMap.get(dedupKey);
+      if (inFlight && nowDedup - inFlight.ts <= 8000) {
+        console.log(`[DB Order Dedup] Requisição duplicada interceptada para pedido #${incomingClientId}, reutilizando criação em andamento.`);
+        return await inFlight.promise;
+      }
+    }
+
+    const executeCreation = async () => {
     // Obter lista atualizada de pedidos para calcular o próximo número sequencial garantido
     let currentOrders = [...memOrders];
     if (isDatabaseConfigured()) {
@@ -3129,7 +3149,9 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
       blueFocusExported: Boolean(newOrder.blueFocusExported),
       blueFocusExportedAt: newOrder.blueFocusExportedAt ? Number(newOrder.blueFocusExportedAt) : null,
       blueFocusExportError: newOrder.blueFocusExportError ? String(newOrder.blueFocusExportError) : null,
-      pixReceiptUrl: newOrder.pixReceiptUrl ? String(newOrder.pixReceiptUrl) : null
+      pixReceiptUrl: newOrder.pixReceiptUrl ? String(newOrder.pixReceiptUrl) : null,
+      notes: newOrder.notes ? String(newOrder.notes) : '',
+      termPaymentSubCustomer: newOrder.termPaymentSubCustomer ? String(newOrder.termPaymentSubCustomer) : ''
     };
 
     const createdSsePayload = {
@@ -3176,6 +3198,18 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
     broadcastSSE(createdSsePayload);
     void triggerServerAutoExportBlueFocus(newOrder, 'on_create');
     return newOrder;
+    };
+
+    const creationPromise = executeCreation();
+    if (dedupKey) {
+      recentOrderCreationMap.set(dedupKey, { promise: creationPromise, ts: Date.now() });
+    }
+    try {
+      return await creationPromise;
+    } catch (err) {
+      if (dedupKey) recentOrderCreationMap.delete(dedupKey);
+      throw err;
+    }
   }
 
   app.post('/api/db/orders', async (req: Request, res: Response) => {
@@ -5360,11 +5394,25 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
   app.get('/api/db/customers/:id/orders', async (req: Request, res: Response) => {
     try {
       const { id } = req.params;
+      const dedupeCustomerOrders = (list: any[]) => {
+        const byId = new Map<string, any>();
+        for (const o of list || []) {
+          if (!o || !o.id) continue;
+          const oid = String(o.id).trim();
+          const normalized = { ...o, items: safeParseJsonArray(o.items) };
+          const existing = byId.get(oid);
+          if (!existing || Number(normalized.updatedAt || normalized.createdAt || 0) >= Number(existing.updatedAt || existing.createdAt || 0)) {
+            byId.set(oid, normalized);
+          }
+        }
+        return Array.from(byId.values()).sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+      };
+
       if (isDatabaseConfigured()) {
         try {
           const customerOrders = await db.select().from(orders).where(eq(orders.customerId, id)).orderBy(desc(orders.createdAt));
           if (Array.isArray(customerOrders) && customerOrders.length > 0) {
-            return res.json(customerOrders);
+            return res.json(dedupeCustomerOrders(customerOrders));
           }
         } catch (dbErr) {
           console.warn('[DB] Fallback orders query:', dbErr);
@@ -5374,8 +5422,8 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
       const filtered = memOrders.filter(o => 
         (o.customerId && o.customerId === id) || 
         (o.customerPhone && id && id.includes(o.customerPhone.replace(/\D/g, '')))
-      ).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-      res.json(filtered);
+      );
+      res.json(dedupeCustomerOrders(filtered));
     } catch (err: any) {
       res.json([]);
     }
