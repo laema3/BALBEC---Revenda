@@ -44,6 +44,17 @@ function buildFiscalCacheKey(empresaId: string, syncUrl: string): string {
   return `${String(empresaId || '').trim().toUpperCase()}::${cleanSync}`;
 }
 
+function normalizeCstIcmsCode(cstTipo: string, cstCodigo: string): string {
+  const cleanTipo = String(cstTipo || '').trim();
+  const cleanCod = String(cstCodigo ?? '').trim();
+  if (!cleanCod) return '';
+  if (/^\d+$/.test(cleanCod)) {
+    if (cleanTipo === '1' && cleanCod.length < 3) return cleanCod.padStart(3, '0');
+    if (cleanTipo === '2' && cleanCod.length < 4) return cleanCod.padStart(4, '0');
+  }
+  return cleanCod;
+}
+
 export function upsertBlueFocusProductFiscalCache(
   empresaId: string,
   syncUrl: string,
@@ -60,7 +71,10 @@ export function upsertBlueFocusProductFiscalCache(
     productFiscalCache.set(key, bucket);
   }
   bucket.updatedAt = now;
-  bucket.items.set(numericId, info);
+  bucket.items.set(numericId, {
+    ...info,
+    cstIcmsCodigo: normalizeCstIcmsCode(info.cstIcmsTipo, info.cstIcmsCodigo),
+  });
 }
 
 export const DEFAULT_BLUEFOCUS_ORDER_URL =
@@ -635,6 +649,7 @@ export async function exportOrderToBlueFocusSoap(params: {
     const fiscalParser = new XMLParser({
       ignoreAttributes: false,
       attributeNamePrefix: '@_',
+      parseTagValue: false,
       isArray: (name) => ['ProdutoItem', 'CodigoBarrasItem'].includes(name),
     });
 
@@ -698,12 +713,17 @@ export async function exportOrderToBlueFocusSoap(params: {
           const rawAliq = parseFloat(
             String(getXmlVal(pItem, 'ProdutoPCAliquota') ?? '0').replace(',', '.')
           );
+          const cstTipoRaw = String(getXmlVal(pItem, 'produtosittridensaitipoicms') || '').trim();
+          const cstCodRaw = normalizeCstIcmsCode(
+            cstTipoRaw,
+            String(getXmlVal(pItem, 'produtosittridensaicodicms') ?? '').trim()
+          );
           fiscalBucket.items.set(pId, {
             unidadeVenda: String(getXmlVal(pItem, 'ProdutoUnidadeVendaId') || 'UN').trim() || 'UN',
             tipoTributacao: String(getXmlVal(pItem, 'ProdutoTipoTributacao') || 'T').trim().toUpperCase(),
             aliquotaIcms: isNaN(rawAliq) ? 0 : rawAliq,
-            cstIcmsTipo: String(getXmlVal(pItem, 'produtosittridensaitipoicms') || '').trim(),
-            cstIcmsCodigo: String(getXmlVal(pItem, 'produtosittridensaicodicms') || '').trim(),
+            cstIcmsTipo: cstTipoRaw,
+            cstIcmsCodigo: cstCodRaw,
             barcode,
           });
         }
@@ -874,15 +894,16 @@ export async function exportOrderToBlueFocusSoap(params: {
 <SaidaHora>${timeStr}</SaidaHora>
 </Venda>`;
 
-  const buildEnvelopeForUrl = (url: string) => {
+  const buildEnvelopeForUrl = (url: string, includeSatCstOverride?: boolean) => {
     const contract = resolveBlueFocusSoapContract(url);
     const isPreVendaSat = /aintegracaofcxregprevendasat/i.test(url);
+    const includeCst = includeSatCstOverride !== undefined ? includeSatCstOverride : isPreVendaSat;
     const envelopeXml = `<?xml version="1.0" encoding="utf-8"?>
 <SOAP-ENV:Envelope xmlns:SOAP-ENV="http://schemas.xmlsoap.org/soap/envelope/" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
 <SOAP-ENV:Body>
 <${contract.executeTag} xmlns="Valim">
 <${contract.inputTag}>
-${vendaHeaderXml}${buildItemsXml(isPreVendaSat)}${parcelasXml}
+${vendaHeaderXml}${buildItemsXml(includeCst)}${parcelasXml}
 </${contract.inputTag}>
 </${contract.executeTag}>
 </SOAP-ENV:Body>
@@ -890,8 +911,11 @@ ${vendaHeaderXml}${buildItemsXml(isPreVendaSat)}${parcelasXml}
     return { contract, envelopeXml };
   };
 
-  const sendSoapOnce = async (endpointUrl: string): Promise<BlueFocusExportResult> => {
-    const { contract, envelopeXml } = buildEnvelopeForUrl(endpointUrl);
+  const sendSoapOnce = async (
+    endpointUrl: string,
+    includeSatCstOverride?: boolean
+  ): Promise<BlueFocusExportResult> => {
+    const { contract, envelopeXml } = buildEnvelopeForUrl(endpointUrl, includeSatCstOverride);
     const headers: Record<string, string> = {
       'Content-Type': 'text/xml; charset=utf-8',
       SOAPAction: contract.soapAction,
@@ -970,22 +994,34 @@ ${vendaHeaderXml}${buildItemsXml(isPreVendaSat)}${parcelasXml}
   };
 
   try {
-    const firstResult = await sendSoapOnce(targetOrderUrl);
+    let activeUrl = targetOrderUrl;
+    let firstResult = await sendSoapOnce(activeUrl);
 
     // Fallback automático: se um servidor customizado apontar para aintegracaofcxregistravenda (ECF) e retornar erro de ECF no PDV, tenta Pré-Venda SAT
     if (
       !firstResult.success &&
       /ecf\s+n[aã]o\s+preenchido/i.test(firstResult.error || '') &&
-      /aintegracaofcxregistravenda$/i.test(targetOrderUrl)
+      /aintegracaofcxregistravenda$/i.test(activeUrl)
     ) {
-      const satUrl = targetOrderUrl.replace(
+      activeUrl = activeUrl.replace(
         /aintegracaofcxregistravenda$/i,
         'aintegracaofcxregprevendasat'
       );
       console.log(
-        `[BlueFocus Export] Endpoint ECF retornou "${firstResult.error}". Reenviando automaticamente via Pré-Venda SAT: ${satUrl}`
+        `[BlueFocus Export] Endpoint ECF retornou "${firstResult.error}". Reenviando automaticamente via Pré-Venda SAT: ${activeUrl}`
       );
-      return await sendSoapOnce(satUrl);
+      firstResult = await sendSoapOnce(activeUrl);
+    }
+
+    // Fallback automático: se o BlueFocus rejeitar o código CST explícito, reenvia omitindo as tags de override CST para que o ERP use o CST nativo do produto (mantendo a alíquota de ICMS real)
+    if (
+      !firstResult.success &&
+      /cst\s+do\s+icms.*n[aã]o\s+cadastrado/i.test(firstResult.error || '')
+    ) {
+      console.log(
+        `[BlueFocus Export] BlueFocus retornou "${firstResult.error}". Reenviando deixando o ERP aplicar o CST nativo do cadastro do produto (com alíquota ICMS real).`
+      );
+      return await sendSoapOnce(activeUrl, false);
     }
 
     return firstResult;
