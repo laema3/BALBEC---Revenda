@@ -563,6 +563,7 @@ export interface OrderDateInfo {
   isToday: boolean;
   isTomorrow: boolean;
   dayOfWeek: number;
+  dayName: string;
   dayShortName: string;
   dayFullName: string;
   formattedDate: string;
@@ -578,9 +579,11 @@ export function getOrderDateInfo(order: any): OrderDateInfo {
   const dateKey = `${y}-${m}-${dayNum}`;
   const formattedDate = `${dayNum}/${m}`;
 
+  const dayNames = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
   const dayShortNames = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
   const dayFullNames = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
   const dayOfWeek = d.getDay();
+  const dayName = dayNames[dayOfWeek];
 
   const now = new Date();
   const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -592,11 +595,11 @@ export function getOrderDateInfo(order: any): OrderDateInfo {
   const isToday = dateKey === todayKey;
   const isTomorrow = dateKey === tomorrowKey;
 
-  let label = `${dayShortNames[dayOfWeek]}, ${dayNum}/${m}`;
+  let label = `${dayName}, ${dayNum}/${m}`;
   if (isToday) {
-    label = `Hoje (${dayNum}/${m})`;
+    label = `Hoje • ${dayName} (${dayNum}/${m})`;
   } else if (isTomorrow) {
-    label = `Amanhã (${dayShortNames[dayOfWeek]}, ${dayNum}/${m})`;
+    label = `Amanhã • ${dayName} (${dayNum}/${m})`;
   }
 
   const theme = getDayTheme(dayOfWeek);
@@ -607,6 +610,7 @@ export function getOrderDateInfo(order: any): OrderDateInfo {
     isToday, 
     isTomorrow, 
     dayOfWeek, 
+    dayName,
     dayShortName: dayShortNames[dayOfWeek], 
     dayFullName: dayFullNames[dayOfWeek],
     formattedDate,

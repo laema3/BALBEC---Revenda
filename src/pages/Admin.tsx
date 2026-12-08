@@ -4989,7 +4989,8 @@ export default function Admin() {
       dayShortName: string;
     }
     const dateMap = new Map<string, DateTabItem>();
-    const todayKey = new Date().toISOString().slice(0, 10);
+    const nowLocal = new Date();
+    const todayKey = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`;
 
     allPendingOrders.forEach(o => {
       const info = getOrderDateInfo(o);
@@ -5459,14 +5460,14 @@ export default function Admin() {
                   <div className={`p-4 text-white font-bold flex justify-between items-center ${
                     order.type === 'kiosk' 
                       ? 'bg-blue-600' 
-                      : dayTheme.cardHeaderBg
+                      : 'bg-gradient-to-r from-stone-600 to-stone-700'
                   }`}>
                     <div>
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-base font-extrabold tracking-wide">Pedido #{String(order.id).slice(-4).padStart(4, '0')}</span>
                         <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-white/20 backdrop-blur-xs text-white border border-white/30 flex items-center gap-1 shadow-xs">
                           <span>{dayTheme.emoji}</span>
-                          <span>{dayInfo.isToday ? `Hoje (${dayInfo.formattedDate})` : dayInfo.isTomorrow ? `Amanhã (${dayInfo.formattedDate})` : `${dayInfo.dayShortName}, ${dayInfo.formattedDate}`}</span>
+                          <span>{dayInfo.formattedLabel}</span>
                         </span>
                         {order.tableNumber && (
                           <span className="text-xs bg-amber-400 text-stone-900 font-black px-2 py-0.5 rounded-full shadow-xs flex items-center gap-1">
