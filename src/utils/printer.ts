@@ -389,9 +389,9 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
       max-height: fit-content !important;
       background-color: #fff;
       color: #000;
-      font-family: 'Arial Black', Arial, 'Helvetica Neue', Helvetica, 'Courier New', monospace, sans-serif;
-      font-size: 14px;
-      font-weight: 700;
+      font-family: Arial, 'Helvetica Neue', Helvetica, sans-serif;
+      font-size: 13px;
+      font-weight: 400;
       line-height: 1.35;
       -webkit-font-smoothing: antialiased;
     }
@@ -421,11 +421,11 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
     .via-tag {
       text-align: center;
       font-size: 12px;
-      font-weight: 900;
+      font-weight: 600;
       letter-spacing: 0.5px;
       padding: 3px 4px;
       margin: 2px 0 6px 0;
-      border: 1.5px solid #000;
+      border: 1px solid #000;
       text-transform: uppercase;
       border-radius: 3px;
     }
@@ -449,44 +449,44 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
     }
     .cut-line-dashes {
       font-size: 11px;
-      font-weight: 900;
-      border-top: 2px dashed #000;
-      border-bottom: 2px dashed #000;
+      font-weight: 600;
+      border-top: 1px dashed #000;
+      border-bottom: 1px dashed #000;
       padding: 6px 0;
       letter-spacing: 0.5px;
     }
     .check-box {
       font-family: monospace;
-      font-weight: 900;
+      font-weight: 600;
       margin-right: 2px;
     }
     .box-modality {
       text-align: center;
       margin: 0 0 6px 0;
-      font-weight: 900;
-      font-size: 18px;
-      letter-spacing: 2px;
-      text-transform: uppercase;
-      background-color: #000 !important;
-      color: #fff !important;
-      -webkit-print-color-adjust: exact !important;
-      print-color-adjust: exact !important;
-      padding: 6px 4px;
-      border-radius: 4px;
-      line-height: 1.2;
-    }
-    .title {
-      text-align: center;
-      margin: 2px 0 6px 0;
-      font-weight: 900;
-      font-size: 20px;
+      font-weight: 600;
+      font-size: 16px;
       letter-spacing: 1px;
       text-transform: uppercase;
       background-color: #000 !important;
       color: #fff !important;
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
-      padding: 6px 4px;
+      padding: 5px 4px;
+      border-radius: 4px;
+      line-height: 1.2;
+    }
+    .title {
+      text-align: center;
+      margin: 2px 0 6px 0;
+      font-weight: 600;
+      font-size: 18px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      background-color: #000 !important;
+      color: #fff !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+      padding: 5px 4px;
       border-radius: 4px;
     }
     .customer-order-box {
@@ -494,8 +494,8 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
       text-align: center;
     }
     .box-client {
-      font-size: 15px;
-      font-weight: 900;
+      font-size: 14px;
+      font-weight: 600;
       line-height: 1.3;
       word-break: break-word;
       color: #fff !important;
@@ -503,13 +503,13 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
       text-transform: uppercase;
-      padding: 6px 4px;
+      padding: 5px 4px;
       border-radius: 4px;
       margin-bottom: 4px;
     }
     .box-order {
-      font-size: 19px;
-      font-weight: 900;
+      font-size: 18px;
+      font-weight: 600;
       line-height: 1.3;
       color: #fff !important;
       background-color: #000 !important;
@@ -517,7 +517,7 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
       print-color-adjust: exact !important;
       letter-spacing: 1px;
       text-transform: uppercase;
-      padding: 7px 4px;
+      padding: 6px 4px;
       border-radius: 4px;
       margin-bottom: 4px;
     }
@@ -525,25 +525,25 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 13px;
-      font-weight: 900;
+      font-size: 12px;
+      font-weight: 600;
       color: #fff !important;
       background-color: #000 !important;
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
       letter-spacing: 0.5px;
       text-transform: uppercase;
-      padding: 6px 8px;
+      padding: 5px 8px;
       border-radius: 4px;
       margin-top: 3px;
     }
     .divider {
-      border-top: 2px dashed #000;
+      border-top: 1px dashed #000;
       margin: 8px 0;
       width: 100%;
     }
     .divider-solid {
-      border-top: 3px solid #000;
+      border-top: 2px solid #000;
       margin: 8px 0;
       width: 100%;
     }
@@ -552,8 +552,8 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
       justify-content: space-between;
       align-items: flex-start;
       margin-bottom: 5px;
-      font-weight: 900;
-      font-size: 14px;
+      font-weight: 500;
+      font-size: 13px;
       gap: 6px;
       color: #000;
     }
@@ -561,12 +561,12 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
       flex: 1;
       word-break: break-word;
       text-align: left;
-      font-weight: 900;
+      font-weight: 500;
     }
     .item-price {
       white-space: nowrap;
       text-align: right;
-      font-weight: 900;
+      font-weight: 500;
     }
     .item-description {
       font-size: 11px;
@@ -586,18 +586,18 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
       font-family: monospace, Courier, monospace;
-      font-size: 11px;
-      font-weight: 900;
-      padding: 1px 6px;
+      font-size: 10px;
+      font-weight: 600;
+      padding: 1px 5px;
       border-radius: 3px;
       margin: 1px 0 2px 0;
       letter-spacing: 0.5px;
     }
     .addons {
-      font-size: 12px;
+      font-size: 11px;
       padding-left: 10px;
       color: #000;
-      font-weight: 700;
+      font-weight: 400;
       margin-bottom: 3px;
       word-break: break-word;
     }
@@ -605,8 +605,8 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-weight: 900;
-      font-size: 17px;
+      font-weight: 600;
+      font-size: 16px;
       margin-top: 4px;
       padding: 2px 0;
       color: #000;
@@ -616,11 +616,11 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
       word-break: break-word;
     }
     .text-sm {
-      font-size: 13px;
-      font-weight: 700;
+      font-size: 12px;
+      font-weight: 400;
     }
     .bold {
-      font-weight: 900;
+      font-weight: 600;
     }
     .other-products-box {
       margin-top: 10px;
@@ -802,12 +802,15 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
         </div>
 
         <div class="customer-order-box">
+          <div style="text-align: center; margin-bottom: 4px;">
+            <img src="${storeInfo?.logoUrl || '/logo.svg'}" alt="BALBEC" style="max-height: 38px; max-width: 110px; object-fit: contain; filter: grayscale(100%) contrast(200%); display: inline-block;" />
+          </div>
           <div class="box-order">PEDIDO #${orderNumber}</div>
           <div class="box-client">${customerDisplayText}</div>
           ${(() => {
             const subCust = order.termPaymentSubCustomer || (order as any).term_payment_sub_customer;
             if (!subCust) return '';
-            return `<div class="box-client" style="font-size: 13px; margin: 4px 0 2px 0; font-weight: 900; background: #000; color: #fff; padding: 3px 6px; border-radius: 4px; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;">SUB-CLIENTE / DEP: ${subCust.trim().toUpperCase()}</div>`;
+            return `<div class="box-client" style="font-size: 13px; margin: 4px 0 2px 0; font-weight: 600; background: #000; color: #fff; padding: 3px 6px; border-radius: 4px; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;">SUB-CLIENTE / DEP: ${subCust.trim().toUpperCase()}</div>`;
           })()}
           ${order.tableNumber ? `<div class="box-client" style="font-size: 14px; margin-bottom: 2px;">🍽️ MESA: ${order.tableNumber}</div>` : ''}
         </div>
