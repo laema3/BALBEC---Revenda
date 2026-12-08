@@ -10270,7 +10270,17 @@ export default function Admin() {
           </button>
 
           <div className="mt-4 p-3 bg-stone-50 border border-stone-200 rounded-xl text-center text-xs text-stone-600">
-            <span className="font-semibold text-stone-800">Acesso Administrativo:</span> Utilize <code className="bg-stone-200/70 px-1.5 py-0.5 rounded font-mono text-stone-900">admin@balbec.com.br</code> com senha <code className="bg-stone-200/70 px-1.5 py-0.5 rounded font-mono text-stone-900">admin123</code> ou seu e-mail cadastrado.
+            <div><span className="font-semibold text-stone-800">Acesso Administrativo:</span> Utilize <code className="bg-stone-200/70 px-1.5 py-0.5 rounded font-mono text-stone-900">admin@balbec.com.br</code> com senha <code className="bg-stone-200/70 px-1.5 py-0.5 rounded font-mono text-stone-900">admin123</code> ou seu e-mail cadastrado.</div>
+            <button
+              type="button"
+              onClick={() => {
+                setEmail('admin@balbec.com.br');
+                setPassword('admin123');
+              }}
+              className="mt-2.5 w-full py-1.5 px-3 bg-orange-100 hover:bg-orange-200 text-orange-800 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer border border-orange-300"
+            >
+              <span>✨ Preencher dados do Administrador</span>
+            </button>
           </div>
 
           <div className="mt-5 text-center">
