@@ -17,6 +17,7 @@ import { AiAssistantFloatingButton } from '../components/AiAssistantFloatingButt
 import { getStoreCurrentStatus, parseWeeklySchedule, formatWeeklyScheduleSummary, calculatePickupTime, parseSlotCapacities, getScheduleSlotsForDay, isSlotAllowedForDate, getBrazilNowDate, getMinFrozenScheduleDateKey, isDateAllowedForFrozenOrder, getAvailableScheduleDays } from '../utils/scheduleHelper';
 import { CustomerOrderTrackerModal } from '../components/CustomerOrderTrackerModal';
 import { BestSellersCarousel, BestSellerEntry } from '../components/BestSellersCarousel';
+import { PwaInstallNavButton } from '../components/PwaInstallNavButton';
 
 // Detecção de bandeiras de cartões de crédito e débito
 function detectCardBrand(num: string): string {
@@ -8383,14 +8384,17 @@ export default function Menu() {
               </button>
             </div>
 
-            {/* Informação do Balcão */}
-            <div className="hidden sm:flex items-center gap-3 text-[11px] text-stone-300">
-              <span className="flex items-center gap-1">
-                <Store className="w-3.5 h-3.5 text-amber-400" />
-                <span className="font-semibold">Balcão &amp; Retirada</span>
-              </span>
-              <span>•</span>
-              <span className="truncate max-w-[200px]">{storeInfo.headerPhrase || 'Salgados Especiais e Revenda'}</span>
+            {/* Botão Instalar App (balãozinho na navegação) + Informação do Balcão */}
+            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+              <PwaInstallNavButton />
+              <div className="hidden md:flex items-center gap-3 text-[11px] text-stone-300">
+                <span className="flex items-center gap-1">
+                  <Store className="w-3.5 h-3.5 text-amber-400" />
+                  <span className="font-semibold">Balcão &amp; Retirada</span>
+                </span>
+                <span>•</span>
+                <span className="truncate max-w-[200px]">{storeInfo.headerPhrase || 'Salgados Especiais e Revenda'}</span>
+              </div>
             </div>
           </div>
         </div>

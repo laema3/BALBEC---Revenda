@@ -1216,6 +1216,13 @@ xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
         res.sendFile(path.join(distPath, 'manifest-totem.json'));
       });
 
+      app.get('/sw.js', (req, res) => {
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate, max-age=0');
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        res.setHeader('Service-Worker-Allowed', '/');
+        res.sendFile(path.join(distPath, 'sw.js'));
+      });
+
       // Serve static files with long-term caching for assets
       app.use(express.static(distPath, {
         index: false,
