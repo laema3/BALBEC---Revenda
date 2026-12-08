@@ -917,7 +917,6 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
       <div class="receipt-container via-page-break" style="page-break-after: always !important; break-after: page !important;">
         ${renderSingleVia('cliente')}
       </div>
-      <div class="html-page-break" style="page-break-before: always !important; break-before: page !important; page-break-after: always !important; break-after: page !important; height: 1px; clear: both;"></div>
       <div class="receipt-container">
         ${renderSingleVia('balcao')}
       </div>
