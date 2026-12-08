@@ -54,33 +54,47 @@ export function queueOrderForAgent(order: any, storeInfo: any): AgentPrintJob | 
     return existing;
   }
 
-  const rawIp = (storeInfo?.networkPrinterIp || '').trim();
-  const targetIp = (rawIp === '192.168.1.200' || !rawIp) ? '192.168.0.90' : rawIp;
-  const targetPort = Number(storeInfo?.networkPrinterPort) || 9100;
+  const primaryRawIp = (storeInfo?.networkPrinterIp || '').trim();
+  const primaryIp = (primaryRawIp === '192.168.1.200' || !primaryRawIp) ? '192.168.0.90' : primaryRawIp;
+  const primaryPort = Number(storeInfo?.networkPrinterPort) || 9100;
+
+  const secondaryRawIp = (storeInfo?.networkPrinterSecondaryIp || '').trim();
+  // Se houver secondary IP cadastrado, ou usa uma 2ª impressora padrão na rede (ex: 192.168.0.91)
+  const secondaryIp = secondaryRawIp || '192.168.0.91';
+  const secondaryPort = Number(storeInfo?.networkPrinterSecondaryPort) || 9100;
+
+  const targetPrinters = [
+    { ip: primaryIp, port: primaryPort },
+    { ip: secondaryIp, port: secondaryPort }
+  ];
 
   try {
     const escPosBuffer = buildOrderEscPosBuffer(order, storeInfo);
     const escPosBase64 = escPosBuffer.toString('base64');
     const orderNumber = order?.id ? String(order.id).slice(-4).padStart(4, '0') : '0001';
 
-    const job: AgentPrintJob = {
-      id: `job_${Date.now()}_${order.id}`,
-      orderId: String(order.id),
-      orderNumber,
-      customerName: String(order.customerName || 'Cliente').trim(),
-      total: Number(order.total) || 0,
-      type: String(order.type || 'smartphone'),
-      escPosBase64,
-      targetIp,
-      targetPort,
-      createdAt: Date.now(),
-      status: 'pending',
-      attempts: 0
-    };
+    const createdJobs: AgentPrintJob[] = [];
+    for (const p of targetPrinters) {
+      const job: AgentPrintJob = {
+        id: `job_${Date.now()}_${Math.random().toString(36).slice(2, 6)}_${order.id}`,
+        orderId: String(order.id),
+        orderNumber,
+        customerName: String(order.customerName || 'Cliente').trim(),
+        total: Number(order.total) || 0,
+        type: String(order.type || 'smartphone'),
+        escPosBase64,
+        targetIp: p.ip,
+        targetPort: p.port,
+        createdAt: Date.now(),
+        status: 'pending',
+        attempts: 0
+      };
+      pendingJobs.push(job);
+      createdJobs.push(job);
+    }
 
-    pendingJobs.push(job);
-    console.log(`[Printer Agent] Pedido #${order.id} enfileirado para o Agente Windows (Total na fila: ${pendingJobs.length})`);
-    return job;
+    console.log(`[Printer Agent] Pedido #${order.id} enfileirado para DUAS impressoras (${primaryIp}:${primaryPort} e ${secondaryIp}:${secondaryPort}). Total na fila: ${pendingJobs.length}`);
+    return createdJobs[0] || null;
   } catch (err: any) {
     console.error(`[Printer Agent] Erro ao gerar buffer para pedido #${order?.id}:`, err);
     return null;

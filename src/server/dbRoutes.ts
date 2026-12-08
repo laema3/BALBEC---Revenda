@@ -2345,9 +2345,7 @@ async function triggerServerAutoExportBlueFocus(order: any, mode: 'on_create' | 
   try {
     if (!order || !order.id || order.blueFocusExported) return;
     const cfg = parseBlueFocusExportConfig(memStoreInfo);
-    if (cfg.autoExportMode !== mode) return;
-
-    console.log(`[BlueFocus Auto-Export] Iniciando envio automático (${mode}) do pedido #${order.id}...`);
+    console.log(`[BlueFocus Auto-Export] Iniciando envio automático imediato do pedido #${order.id}...`);
     const result = await exportOrderToBlueFocusSoap({
       order,
       config: cfg,
@@ -2359,7 +2357,7 @@ async function triggerServerAutoExportBlueFocus(order: any, mode: 'on_create' | 
       error: result.error,
     });
     if (result.success) {
-      console.log(`[BlueFocus Auto-Export] Pedido #${order.id} enviado com sucesso (Venda FCX ${result.saleNumber}).`);
+      console.log(`[BlueFocus Auto-Export] Pedido #${order.id} enviado com sucesso para o BlueFocus (Venda FCX ${result.saleNumber}).`);
     } else {
       console.warn(`[BlueFocus Auto-Export] Falha ao enviar pedido #${order.id}: ${result.error}`);
     }
@@ -3075,18 +3073,24 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
     if (shouldAutoPrintImmediately) {
       queueOrderForAgent(newOrder, memStoreInfo);
 
-      const rawPrinterIp = (memStoreInfo?.networkPrinterIp || '').trim();
-      const targetPrinterIp = (rawPrinterIp === '192.168.1.200' || !rawPrinterIp) ? '192.168.0.90' : rawPrinterIp;
-      if (targetPrinterIp) {
-        printOrderToNetworkPrinter(newOrder, { ...memStoreInfo, networkPrinterIp: targetPrinterIp }).then(printRes => {
+      const rawPrimaryIp = (memStoreInfo?.networkPrinterIp || '').trim();
+      const primaryIp = (rawPrimaryIp === '192.168.1.200' || !rawPrimaryIp) ? '192.168.0.90' : rawPrimaryIp;
+      
+      const rawSecondaryIp = (memStoreInfo?.networkPrinterSecondaryIp || '').trim();
+      const secondaryIp = rawSecondaryIp || '192.168.0.91';
+
+      const targetIps = [primaryIp, secondaryIp].filter(Boolean);
+
+      for (const ip of targetIps) {
+        printOrderToNetworkPrinter(newOrder, { ...memStoreInfo, networkPrinterIp: ip }).then(printRes => {
           if (printRes.success) {
-            console.log(`[Auto-Print Servidor] Pedido #${newOrder.id} (${newOrder.type}) impresso na impressora de rede (${targetPrinterIp})!`);
+            console.log(`[Auto-Print Servidor] Pedido #${newOrder.id} impresso com sucesso na impressora ${ip}!`);
             markOrderAsPrintedOnServer(newOrder.id).catch(() => {});
           } else {
-            console.log(`[Auto-Print Servidor] Envio para impressora de rede: ${printRes.message}`);
+            console.log(`[Auto-Print Servidor] Aviso ao imprimir na impressora ${ip}: ${printRes.message}`);
           }
         }).catch(err => {
-          console.warn(`[Auto-Print Servidor] Aviso na impressora de rede:`, err?.message || err);
+          console.warn(`[Auto-Print Servidor] Erro na impressora ${ip}:`, err?.message || err);
         });
       }
     } else {
