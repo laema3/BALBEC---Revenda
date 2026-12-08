@@ -1,6 +1,7 @@
 import { Order, StoreInfo, useStore } from '../store/useStore';
 import { formatDateBR } from '../lib/utils';
 import { getOrderPaymentBreakdown } from './paymentStatusHelper';
+import { getReceiptLogoSrc } from './receiptLogo';
 
 /**
  * Utilitário de impressão de cupom térmico (58mm e 80mm).
@@ -802,8 +803,8 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
         </div>
 
         <div class="customer-order-box" style="margin-top: 2px !important; margin-bottom: 4px !important;">
-          <div style="text-align: center; margin: -6px 0 !important; padding: 0 !important; line-height: 0; overflow: hidden; max-height: 140px;">
-            <img src="${storeInfo?.logoUrl || '/logo.svg'}" alt="BALBEC" style="max-height: 140px; max-width: 245px; object-fit: contain; filter: grayscale(100%) contrast(200%); display: inline-block; margin: 0 !important; padding: 0 !important;" />
+          <div style="text-align: center; margin: 2px 0 !important; padding: 0 !important; line-height: 1;">
+            <img src="${getReceiptLogoSrc(storeInfo?.logoUrl)}" alt="BALBEC" style="width: 175px; max-width: 230px; height: auto; max-height: 95px; object-fit: contain; display: inline-block; margin: 0 !important; padding: 0 !important;" />
           </div>
           <div class="box-order" style="margin-top: 2px !important;">PEDIDO #${orderNumber}</div>
           <div class="box-client">${customerDisplayText}</div>
