@@ -1,5 +1,5 @@
 // Service Worker for BALBEC PWA
-const CACHE_NAME = 'balbec-pwa-v5';
+const CACHE_NAME = 'balbec-pwa-v6';
 const PRECACHE_ASSETS = [
   '/',
   '/manifest.json?v=5',
