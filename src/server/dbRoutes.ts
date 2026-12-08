@@ -7086,17 +7086,19 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
                   const topic = String(memStoreInfo.ntfyTopic || 'balbecrevenda_pedidos').trim();
                   const cleanPhone = String(order.customerPhone || '').replace(/\D/g, '');
                   const cleanMsg = reminder.message;
-                  const slotLabel = slot === 'slot_1_09h' ? 'Manhã (09h)' : slot === 'slot_2_12h' ? 'Almoço (12h)' : 'Tarde (15h)';
+                  const slotLabel = slot === 'slot_1_09h' ? 'Manha (09h)' : slot === 'slot_2_12h' ? 'Almoco (12h)' : 'Tarde (15h)';
 
-                  fetch(`https://ntfy.sh/${topic}`, {
+                  fetch(`http://localhost:${process.env.PORT || 3000}/api/ntfy/send`, {
                     method: 'POST',
-                    headers: {
-                      'Title': `⏰ LEMBRETE BALBEC: Pedido #${String(order.id).slice(-4)} (${order.customerName})`,
-                      'Priority': 'urgent',
-                      'Tags': 'alarm_clock,warning,package',
-                      'Click': cleanPhone ? `https://wa.me/55${cleanPhone}?text=${encodeURIComponent(cleanMsg)}` : undefined
-                    },
-                    body: `Lembrete Automático [${slotLabel}]:\nPedido #${String(order.id).slice(-4)} para ${displayDateBR} às ${order.scheduledTime || '09:00'}.\nCliente: ${order.customerName}\nTelefone: ${order.customerPhone}`
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      topic,
+                      title: `Lembrete BALBEC: Pedido #${String(order.id).slice(-4)} (${order.customerName})`,
+                      priority: 4,
+                      tags: ['alarm_clock', 'warning', 'package'],
+                      clickUrl: cleanPhone ? `https://wa.me/55${cleanPhone}?text=${encodeURIComponent(cleanMsg)}` : undefined,
+                      message: `Lembrete Automatico [${slotLabel}]:\nPedido #${String(order.id).slice(-4)} para ${displayDateBR} às ${order.scheduledTime || '09:00'}.\nCliente: ${order.customerName}\nTelefone: ${order.customerPhone}`
+                    })
                   }).then(() => {
                     console.log(`[Auto NTFY Reminder] Alerta automático de lembrete enviado para ntfy.sh/${topic}`);
                   }).catch(err => {
@@ -7194,17 +7196,19 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
                   const topic = String(memStoreInfo.ntfyTopic || 'balbecrevenda_pedidos').trim();
                   const cleanPhone = String(order.customerPhone || '').replace(/\D/g, '');
                   const cleanMsg = reminder.message;
-                  const slotLabel = slot === 'slot_1_09h' ? 'Manhã (09h)' : slot === 'slot_2_12h' ? 'Almoço (12h)' : 'Tarde (15h)';
+                  const slotLabel = slot === 'slot_1_09h' ? 'Manha (09h)' : slot === 'slot_2_12h' ? 'Almoco (12h)' : 'Tarde (15h)';
 
-                  fetch(`https://ntfy.sh/${topic}`, {
+                  fetch(`http://localhost:${process.env.PORT || 3000}/api/ntfy/send`, {
                     method: 'POST',
-                    headers: {
-                      'Title': `❄️ [CONGELADOS 48H] Pedido #${String(order.id).slice(-4)} (${order.customerName})`,
-                      'Priority': 'urgent',
-                      'Tags': 'snowflake,alarm_clock,package',
-                      'Click': cleanPhone ? `https://wa.me/55${cleanPhone}?text=${encodeURIComponent(cleanMsg)}` : undefined
-                    },
-                    body: `Aviso Congelados 48h [${slotLabel}]:\nPedido #${String(order.id).slice(-4)} (${order.customerName} - ${order.customerPhone})\n\n${reminder.message}`
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      topic,
+                      title: `[CONGELADOS 48H] Pedido #${String(order.id).slice(-4)} (${order.customerName})`,
+                      priority: 4,
+                      tags: ['snowflake', 'alarm_clock', 'package'],
+                      clickUrl: cleanPhone ? `https://wa.me/55${cleanPhone}?text=${encodeURIComponent(cleanMsg)}` : undefined,
+                      message: `Aviso Congelados 48h [${slotLabel}]:\nPedido #${String(order.id).slice(-4)} (${order.customerName} - ${order.customerPhone})\n\n${reminder.message}`
+                    })
                   }).then(() => {
                     console.log(`[Auto NTFY Frozen Reminder] Enviado para ntfy.sh/${topic}`);
                   }).catch(err => {
