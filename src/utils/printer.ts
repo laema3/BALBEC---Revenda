@@ -796,10 +796,6 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
       const isClient = viaType === 'cliente';
       return `
       <div class="receipt-box ${!isClient ? 'receipt-box-attendant' : ''}">
-        ${activeOrderPrinterName ? `
-        <div style="text-align: center; font-size: 11px; font-weight: 900; background: #000; color: #fff; padding: 4px 6px; border-radius: 4px; margin-bottom: 6px; letter-spacing: 0.5px; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;">
-          🖨️ DESTINO: ${activeOrderPrinterName.toUpperCase()}
-        </div>` : ''}
         
         <div class="via-tag ${isClient ? 'via-tag-client' : 'via-tag-attendant'}">
           ${isSingleCopy ? '*** VIA ÚNICA ***' : (isClient ? '*** 1ª VIA - CLIENTE ***' : '*** 2ª VIA - BALCÃO (ATENDENTE) ***')}
@@ -838,13 +834,6 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
             : (order.tableNumber 
                 ? `Canal: Celular (Mesa ${order.tableNumber})` 
                 : 'Canal: Celular (QR Code Balcão)')}
-          ${(() => {
-            const sTime = (order.scheduledTime || (order as any).scheduled_time || (order as any).scheduleTime || '').toString().trim();
-            const rawDay = (order.scheduledDay || (order as any).scheduled_day || order.scheduledDate || (order as any).scheduled_date || '').toString().trim();
-            const sDay = formatDateBR(rawDay);
-            if (!sTime) return '';
-            return `<br><span style="font-size: 13px; font-weight: 900; background-color: #000; color: #fff; padding: 2px 6px; border-radius: 3px; display: inline-block; margin-top: 3px;">⏰ RETIRADA: ${sDay ? sDay + ' às ' : ''}${sTime}</span>`;
-          })()}
         </div>
 
         <div class="divider"></div>
