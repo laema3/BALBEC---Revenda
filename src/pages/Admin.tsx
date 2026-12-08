@@ -4937,6 +4937,10 @@ export default function Admin() {
   const [orderChannelFilter, setOrderChannelFilter] = useState<'all' | 'pickup'>('all');
   const todayKey = new Date().toISOString().slice(0, 10);
   const [selectedOrderDateTab, setSelectedOrderDateTab] = useState<string>('all');
+  const [expandedOrderIds, setExpandedOrderIds] = useState<Record<string, boolean>>({});
+  const toggleOrderCardExpanded = (orderId: string) => {
+    setExpandedOrderIds(prev => ({ ...prev, [orderId]: !prev[orderId] }));
+  };
 
     // Mantém 'all' (Todos os Dias) como posição inicial padrão conforme solicitado
     useEffect(() => {}, []);
@@ -5420,7 +5424,7 @@ export default function Admin() {
               </span>
             )}
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-start">
             {pendingOrders.length === 0 ? (
               <p className="text-stone-500 col-span-full py-6 text-center bg-stone-50 rounded-xl border border-dashed border-stone-200">
                 {orderSearchQuery || orderChannelFilter !== 'all' ? 'Nenhum pedido em andamento com estes filtros.' : 'Nenhum pedido em andamento.'}
@@ -5434,6 +5438,8 @@ export default function Admin() {
 
                 const dayInfo = getOrderDateInfo(order);
                 const dayTheme = dayInfo.theme;
+                const isExpanded = Boolean(expandedOrderIds[order.id]);
+                const orderItemsCount = Array.isArray(order.items) ? order.items.length : 0;
 
                 return (
                   <div 
@@ -5457,6 +5463,20 @@ export default function Admin() {
                         </span>
                       </div>
                     )}
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-expanded={isExpanded}
+                    onClick={() => toggleOrderCardExpanded(order.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        toggleOrderCardExpanded(order.id);
+                      }
+                    }}
+                    className="cursor-pointer select-none focus:outline-none group"
+                    title={isExpanded ? 'Clique para recolher os detalhes do pedido' : 'Clique para abrir os detalhes e ações do pedido'}
+                  >
                   <div className={`p-4 text-white font-bold flex justify-between items-center ${
                     order.type === 'kiosk' 
                       ? 'bg-blue-600' 
@@ -5477,16 +5497,21 @@ export default function Admin() {
                       </div>
                       <div className="text-xs opacity-95 font-medium mt-1">Cliente: {order.customerName}</div>
                     </div>
-                    <span className="text-xs bg-white/25 backdrop-blur-xs px-2.5 py-1 rounded-full font-bold shadow-xs">
-                      {order.status === 'pending' ? '🟡 Pendente' :
-                       order.status === 'preparing' ? '🟠 Preparando' :
-                       (order.status === 'ready' || order.status === 'ready_for_pickup' || order.status === 'ready_for_delivery' || order.status === 'out_for_delivery') ? '🟢 Pedido Pronto' :
-                       order.status === 'completed' ? '✅ Entregue' :
-                       order.status === 'cancelled' ? '🔴 Cancelado' :
-                       order.type === 'kiosk' ? '📱 Totem' : order.tableNumber ? '🍽️ Mesa' : '🏬 Retirada'}
-                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-xs bg-white/25 backdrop-blur-xs px-2.5 py-1 rounded-full font-bold shadow-xs">
+                        {order.status === 'pending' ? '🟡 Pendente' :
+                         order.status === 'preparing' ? '🟠 Preparando' :
+                         (order.status === 'ready' || order.status === 'ready_for_pickup' || order.status === 'ready_for_delivery' || order.status === 'out_for_delivery') ? '🟢 Pedido Pronto' :
+                         order.status === 'completed' ? '✅ Entregue' :
+                         order.status === 'cancelled' ? '🔴 Cancelado' :
+                         order.type === 'kiosk' ? '📱 Totem' : order.tableNumber ? '🍽️ Mesa' : '🏬 Retirada'}
+                      </span>
+                      <span className="p-1 rounded-full bg-white/15 group-hover:bg-white/25 transition-colors">
+                        <ChevronDown className={`w-4 h-4 text-white transition-transform duration-300 ${isExpanded ? 'rotate-180' : ''}`} />
+                      </span>
+                    </div>
                   </div>
-                  <div className="p-4 flex-1">
+                  <div className="p-4 pb-3">
                     <div className="text-sm text-stone-500 mb-2 flex items-center justify-between gap-2 flex-wrap">
                       <span>{(order.createdAt && !isNaN(new Date(order.createdAt).getTime())) ? new Date(order.createdAt).toLocaleTimeString() : '--:--'} • {order.paymentMethod}</span>
                       {(order.isPrinted || order.printedAt || order.autoPrinted90Min) && (
@@ -5551,12 +5576,15 @@ export default function Admin() {
                                   {order.pixReceiptUrl && (
                                     <button
                                       type="button"
-                                      onClick={() => setPixReceiptPreview({
-                                        url: order.pixReceiptUrl!,
-                                        orderId: order.id,
-                                        customerName: order.customerName,
-                                        confirmedBy: order.paymentConfirmedBy,
-                                      })}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setPixReceiptPreview({
+                                          url: order.pixReceiptUrl!,
+                                          orderId: order.id,
+                                          customerName: order.customerName,
+                                          confirmedBy: order.paymentConfirmedBy,
+                                        });
+                                      }}
                                       className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white text-[10px] font-black uppercase tracking-wide transition-colors cursor-pointer shadow-2xs"
                                       title="Visualizar comprovante de pagamento anexado"
                                     >
@@ -5567,7 +5595,10 @@ export default function Admin() {
                                   {order.paymentConfirmedByOperator === true && (
                                     <button
                                       type="button"
-                                      onClick={() => openPaymentAuditWithMaster(order.id)}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        openPaymentAuditWithMaster(order.id);
+                                      }}
                                       className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-stone-900 hover:bg-stone-800 text-amber-300 text-[10px] font-black uppercase tracking-wide transition-colors cursor-pointer shadow-2xs"
                                       title="Exige senha Master para consultar quem confirmou este pagamento"
                                     >
@@ -5599,7 +5630,10 @@ export default function Admin() {
                               </div>
                               <button
                                 type="button"
-                                onClick={() => openPaymentConfirmModal(order)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openPaymentConfirmModal(order);
+                                }}
                                 className="w-full py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
                               >
                                 <ShieldCheck className="w-4 h-4" />
@@ -5611,7 +5645,7 @@ export default function Admin() {
                       );
                     })()}
                     {(order.scheduledTime || (order as any).scheduled_time) && (
-                      <div className={`mb-3 px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-xs font-bold border ${dayTheme.cardScheduleBg}`}>
+                      <div className={`mb-2 px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-xs font-bold border ${dayTheme.cardScheduleBg}`}>
                         <div className="flex items-center gap-2">
                           <Clock className={`w-4 h-4 shrink-0 ${dayTheme.cardScheduleIcon}`} />
                           <span>Agendamento: <strong className="font-mono font-black">{formatDateBR(order.scheduledDay || order.scheduledDate) || 'Hoje'} às {order.scheduledTime || (order as any).scheduled_time}</strong></span>
@@ -5621,6 +5655,22 @@ export default function Admin() {
                         </span>
                       </div>
                     )}
+                    <div className="pt-1.5 mt-1 border-t border-stone-100 flex items-center justify-between text-[11px] font-bold text-stone-500 group-hover:text-stone-700 transition-colors">
+                      <span>{orderItemsCount} {orderItemsCount === 1 ? 'item' : 'itens'} • {formatCurrency(order.total)}</span>
+                      <span className="inline-flex items-center gap-1">
+                        <span>{isExpanded ? 'Recolher detalhes' : 'Ver itens e ações'}</span>
+                        <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-300 ${isExpanded ? 'rotate-180' : ''}`} />
+                      </span>
+                    </div>
+                  </div>
+                  </div>
+                  <div
+                    className={`grid transition-[grid-template-rows,opacity] duration-300 ease-in-out ${
+                      isExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                    }`}
+                  >
+                    <div className="overflow-hidden">
+                    <div className="px-4 pb-4 pt-1 border-t border-stone-100">
                     <ul className="space-y-2 mb-4">
                       {(Array.isArray(order.items) ? order.items : []).map((item, idx) => {
                         const itemCode = resolveItemCode(item);
@@ -5860,6 +5910,8 @@ export default function Admin() {
                         </>
                       );
                     })()}
+                  </div>
+                    </div>
                   </div>
                 </div>
               ); })
