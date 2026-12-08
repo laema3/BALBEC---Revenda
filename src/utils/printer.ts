@@ -424,7 +424,7 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
       font-weight: 600;
       letter-spacing: 0.5px;
       padding: 3px 4px;
-      margin: 2px 0 6px 0;
+      margin: 0 0 2px 0;
       border: 1px solid #000;
       text-transform: uppercase;
       border-radius: 3px;
@@ -801,11 +801,11 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
           ${isSingleCopy ? '*** VIA ÚNICA ***' : (isClient ? '*** 1ª VIA - CLIENTE ***' : '*** 2ª VIA - BALCÃO (ATENDENTE) ***')}
         </div>
 
-        <div class="customer-order-box">
-          <div style="text-align: center; margin: 2px 0 !important; padding: 0 !important; line-height: 1;">
-            <img src="${storeInfo?.logoUrl || '/logo.svg'}" alt="BALBEC" style="max-height: 190px; max-width: 245px; object-fit: contain; filter: grayscale(100%) contrast(200%); display: inline-block; margin: 0; padding: 0;" />
+        <div class="customer-order-box" style="margin-top: 2px !important; margin-bottom: 4px !important;">
+          <div style="text-align: center; margin: -6px 0 !important; padding: 0 !important; line-height: 0; overflow: hidden; max-height: 140px;">
+            <img src="${storeInfo?.logoUrl || '/logo.svg'}" alt="BALBEC" style="max-height: 140px; max-width: 245px; object-fit: contain; filter: grayscale(100%) contrast(200%); display: inline-block; margin: 0 !important; padding: 0 !important;" />
           </div>
-          <div class="box-order">PEDIDO #${orderNumber}</div>
+          <div class="box-order" style="margin-top: 2px !important;">PEDIDO #${orderNumber}</div>
           <div class="box-client">${customerDisplayText}</div>
           ${(() => {
             const subCust = order.termPaymentSubCustomer || (order as any).term_payment_sub_customer;
