@@ -802,8 +802,8 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
         </div>
 
         <div class="customer-order-box">
-          <div style="text-align: center; margin-bottom: 6px;">
-            <img src="${storeInfo?.logoUrl || '/logo.svg'}" alt="BALBEC" style="max-height: 95px; max-width: 230px; object-fit: contain; filter: grayscale(100%) contrast(200%); display: inline-block;" />
+          <div style="text-align: center; margin: 2px 0 !important; padding: 0 !important; line-height: 1;">
+            <img src="${storeInfo?.logoUrl || '/logo.svg'}" alt="BALBEC" style="max-height: 190px; max-width: 245px; object-fit: contain; filter: grayscale(100%) contrast(200%); display: inline-block; margin: 0; padding: 0;" />
           </div>
           <div class="box-order">PEDIDO #${orderNumber}</div>
           <div class="box-client">${customerDisplayText}</div>
@@ -1141,10 +1141,18 @@ export const getEscPosReceiptBase64 = (order: Order, storeInfo: StoreInfo): stri
   if (isSingleCopy) {
     allLines = buildViaLines('cliente', true);
   } else {
-    // 2 vias: Via 1 para o cliente (com corte) + Via 2 para a atendente do balcão (com corte)
+    // 2 vias: Via 1 para o cliente (com corte explícito) + Via 2 para a atendente do balcão
     const via1 = buildViaLines('cliente', false);
     const via2 = buildViaLines('balcao', false);
-    allLines = [...via1, '\n\n', ...via2];
+    allLines = [
+      ...via1,
+      '\n\n\n\n\n',
+      '\x1B\x64\x06',
+      '\x1D\x56\x42\x00',
+      '\x1D\x56\x01',
+      '\x1B\x40',
+      ...via2
+    ];
   }
 
   const fullText = allLines.join('');
