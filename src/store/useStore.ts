@@ -696,8 +696,8 @@ export const defaultStoreInfo: StoreInfo = {
     { id: 'p2', name: 'Elgin i9 (Balcão / Ignorada para Pedidos)', model: 'Térmica 80mm (Ignorada)', isOrderPrinter: false }
   ],
   caixaPrinterName: 'EPSON TM-T20X (Rede 192.168.0.90)',
-  autoPrintOrdersOnCaixa: false,
-  printerConnectionType: 'network',
+  autoPrintOrdersOnCaixa: true,
+  printerConnectionType: 'windows',
   networkPrinterIp: '192.168.0.90',
   networkPrinterPort: 9100,
   deliveryScheduleEnabled: true,

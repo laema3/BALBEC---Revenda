@@ -926,14 +926,23 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
   <script>
     window.onload = function() {
       setTimeout(function() {
-        try { window.print(); } catch(e) {}
-      }, 200);
+        try {
+          window.focus();
+          window.print();
+        } catch(e) {}
+      }, 150);
     };
-    // Fecha a janela pop-up automaticamente APÓS a impressão ser enviada ao spooler do Windows
     window.onafterprint = function() {
       setTimeout(function() {
-        try { window.close(); } catch(e) {}
-      }, 200);
+        try {
+          if (window.parent && window.parent !== window) {
+            var f = window.parent.document.getElementById('receipt-print-frame');
+            if (f) f.remove();
+          } else {
+            window.close();
+          }
+        } catch(e) {}
+      }, 300);
     };
   </script>` : ''}
 </body>
@@ -1193,7 +1202,36 @@ export const printNativeDialog = async (order: Order, storeInfo: StoreInfo): Pro
 
   return new Promise((resolve) => {
     try {
-      // 1. Tenta abrir janela popup dedicada (Essencial para o Windows e Chrome enviarem o trabalho ao spooler da impressora)
+      // 1. Usa IFRAME invisível em segundo plano para envio DIRETO e SILENCIOSO (Sem abrir popup ou tela no Windows)
+      const existingIframe = document.getElementById('receipt-print-frame');
+      if (existingIframe) {
+        try { existingIframe.remove(); } catch (e) {}
+      }
+
+      const iframe = document.createElement('iframe');
+      iframe.id = 'receipt-print-frame';
+      iframe.style.position = 'fixed';
+      iframe.style.top = '-9999px';
+      iframe.style.left = '-9999px';
+      iframe.style.width = '1px';
+      iframe.style.height = '1px';
+      iframe.style.opacity = '0';
+      iframe.style.pointerEvents = 'none';
+      iframe.style.border = 'none';
+      iframe.style.zIndex = '-999';
+
+      document.body.appendChild(iframe);
+
+      const frameDoc = iframe.contentWindow?.document || iframe.contentDocument;
+      if (frameDoc) {
+        frameDoc.open();
+        frameDoc.write(fullHtml);
+        frameDoc.close();
+        resolve('iframe-direct');
+        return;
+      }
+
+      // 2. Fallback caso criação de iframe falhe
       const printWin = window.open('', '_blank', 'width=380,height=520,top=100,left=100');
       if (printWin) {
         const activePrinter = getActiveOrderPrinter(storeInfo);
@@ -1207,57 +1245,10 @@ export const printNativeDialog = async (order: Order, storeInfo: StoreInfo): Pro
         return;
       }
 
-      // 2. Se popups estiverem bloqueados no navegador, usa o iframe como alternativa dentro da viewport
-      const existingIframe = document.getElementById('receipt-print-frame');
-      if (existingIframe) {
-        try { existingIframe.remove(); } catch (e) {}
-      }
-
-      const iframe = document.createElement('iframe');
-      iframe.id = 'receipt-print-frame';
-      iframe.style.position = 'fixed';
-      iframe.style.top = '0px';
-      iframe.style.left = '0px';
-      iframe.style.width = '1px';
-      iframe.style.height = '1px';
-      iframe.style.opacity = '0.01';
-      iframe.style.pointerEvents = 'none';
-      iframe.style.border = 'none';
-      iframe.style.zIndex = '-999';
-
-      document.body.appendChild(iframe);
-
-      const frameDoc = iframe.contentWindow?.document || iframe.contentDocument;
-      if (!frameDoc) {
-        fallbackToWindowPrint(fullHtml);
-        resolve('window-fallback');
-        return;
-      }
-
-      frameDoc.open();
-      frameDoc.write(fullHtml);
-      frameDoc.close();
-
-      setTimeout(() => {
-        try {
-          const frameWin = iframe.contentWindow;
-          if (frameWin) {
-            frameWin.focus();
-            frameWin.print();
-            resolve('iframe');
-          } else {
-            fallbackToWindowPrint(fullHtml);
-            resolve('window-fallback');
-          }
-        } catch (err) {
-          console.warn('[Impressão Desktop] Erro ao chamar print no iframe:', err);
-          fallbackToWindowPrint(fullHtml);
-          resolve('window-fallback');
-        }
-      }, 250);
-
+      fallbackToWindowPrint(fullHtml);
+      resolve('window-fallback');
     } catch (err) {
-      console.error('[Impressão Desktop] Falha no fluxo de impressão:', err);
+      console.warn('[Impressão Direta] Falha no iframe, recorrendo a fallback:', err);
       fallbackToWindowPrint(fullHtml);
       resolve('window-fallback');
     }
@@ -1364,7 +1355,10 @@ if not defined BROWSER_EXE if exist "%ProgramFiles(x86)%\\Microsoft\\Edge\\Appli
 if not defined BROWSER_EXE if exist "%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe" set "BROWSER_EXE=%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe"
 if not defined BROWSER_EXE set "BROWSER_EXE=chrome.exe"
 
-start "" "%BROWSER_EXE%" --user-data-dir="%LOCALAPPDATA%\\Google\\Chrome\\CaixaKioskData" --app="${currentUrl}" --kiosk-printing --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-features=CalculateNativeWinOcclusion --no-first-run --no-default-browser-check
+echo Criando atalho permanente na Area de Trabalho...
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$ws = New-Object -ComObject WScript.Shell; $d = [Environment]::GetFolderPath('Desktop'); $s = $ws.CreateShortcut($d + '\Balbec Caixa - Impressao Direta.lnk'); $s.TargetPath = '%BROWSER_EXE%'; $s.Arguments = '--user-data-dir=\"%LOCALAPPDATA%\\Google\\Chrome\\CaixaKioskData\" --app=\"${currentUrl}\" --kiosk-printing'; $s.Description = 'Balbec Caixa com Impressao Direta na Impressora Padrao'; $s.Save();"
+
+start "" "%BROWSER_EXE%" --user-data-dir="%LOCALAPPDATA%\Google\Chrome\CaixaKioskData" --app="${currentUrl}" --kiosk-printing --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-features=CalculateNativeWinOcclusion --no-first-run --no-default-browser-check
 exit
 `;
 

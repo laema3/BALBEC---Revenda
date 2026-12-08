@@ -70,10 +70,10 @@
   "windowsPrinterCopies": 2,
   "windowsPrinterBottomSpaceCm": 8,
   "configuredPrinters": "[{\"id\":\"p1\",\"name\":\"Elgin i9 (Ignorada para Pedidos)\",\"model\":\"Térmica 80mm\",\"isOrderPrinter\":false},{\"id\":\"p2\",\"name\":\"HP LaserJet / Epson Padrão\",\"model\":\"A4 / Documentos\",\"isOrderPrinter\":true,\"ip\":\"192.168.0.90\"}]",
-  "caixaPrinterName": "EPSON TM-T20X (Rede 192.168.0.90)",
-  "autoPrintOrdersOnCaixa": false,
-  "printerConnectionType": "network",
-  "networkPrinterIp": "192.168.0.90",
+  "caixaPrinterName": "EPSON TM-T20X (Rede 192.168.0.75)",
+  "autoPrintOrdersOnCaixa": true,
+  "printerConnectionType": "windows",
+  "networkPrinterIp": "192.168.0.75",
   "networkPrinterPort": 9100,
   "mercadoPagoEnabled": true,
   "mercadoPagoAccessToken": "",
@@ -89,7 +89,7 @@
   "smsRemindersEnabled": true,
   "autoSmsWebhookUrl": "",
   "autoSmsApiKey": "",
-  "blueFocusExportConfig": "{\"empresaId\":\"MARCOSFELI\",\"usuarioId\":\"APPBALBEC\",\"pdvCodigo\":\"1000\",\"pessoaId\":\"0\",\"syncUrl\":\"https://www.app.bluefocus.com.br/BlueFocusCloud/servlet/aintegracaofcxexportacadsat?wsdl\",\"orderUrl\":\"https://www.app.bluefocus.com.br/BlueFocusCloud/servlet/aintegracaofcxexportacadsat?wsdl\",\"tipoAtualizacao\":\"C\",\"tipo\":\"4\",\"dataInicial\":\"30/12/1899\",\"startCargaNumero\":\"15307\",\"startCargaSequencia\":\"1751\",\"startProdutoId\":\"2283\",\"authToken\":\"b022f872-e257-4453-beba-3e4f4bf5ab19\",\"batchSize\":\"4\",\"preserveManualPrices\":true,\"autoExportMode\":\"manual\",\"defaultClienteId\":\"100\",\"formaDinheiroId\":\"1\",\"formaPixId\":\"1\",\"formaDebitoId\":\"1\",\"formaCreditoId\":\"1\",\"autoSyncEnabled\":true,\"_fullSyncedAt\":1796237151528}",
+  "blueFocusExportConfig": "{\"empresaId\":\"MARCOSFELI\",\"usuarioId\":\"APPBALBEC\",\"pdvCodigo\":\"1000\",\"pessoaId\":\"0\",\"syncUrl\":\"https://www.app.bluefocus.com.br/BlueFocusCloud/servlet/aintegracaofcxexportacadsat?wsdl\",\"orderUrl\":\"https://www.app.bluefocus.com.br/BlueFocusCloud/servlet/aintegracaofcxregprevendasat\",\"tipoAtualizacao\":\"C\",\"tipo\":\"4\",\"dataInicial\":\"30/12/1899\",\"startCargaNumero\":\"17064\",\"startCargaSequencia\":\"1751\",\"startProdutoId\":\"2283\",\"authToken\":\"b022f872-e257-4453-beba-3e4f4bf5ab19\",\"batchSize\":\"4\",\"preserveManualPrices\":true,\"autoExportMode\":\"manual\",\"defaultClienteId\":\"100\",\"formaDinheiroId\":\"1\",\"formaPixId\":\"1\",\"formaDebitoId\":\"1\",\"formaCreditoId\":\"1\",\"autoSyncEnabled\":true,\"_fullSyncedAt\":1796240561086}",
   "onlinePaymentEnabled": false,
   "onlinePaymentOperator": "mercadopago",
   "onlinePaymentPublicKey": "",
@@ -97,5 +97,5 @@
   "orderSoundEnabled": true,
   "orderChimeEnabled": true,
   "_isSeed": false,
-  "updatedAt": 1796237151291
+  "updatedAt": 1796742883578
 }
