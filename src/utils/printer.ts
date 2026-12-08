@@ -802,8 +802,8 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
         </div>
 
         <div class="customer-order-box">
-          <div style="text-align: center; margin-bottom: 4px;">
-            <img src="${storeInfo?.logoUrl || '/logo.svg'}" alt="BALBEC" style="max-height: 38px; max-width: 110px; object-fit: contain; filter: grayscale(100%) contrast(200%); display: inline-block;" />
+          <div style="text-align: center; margin-bottom: 6px;">
+            <img src="${storeInfo?.logoUrl || '/logo.svg'}" alt="BALBEC" style="max-height: 95px; max-width: 230px; object-fit: contain; filter: grayscale(100%) contrast(200%); display: inline-block;" />
           </div>
           <div class="box-order">PEDIDO #${orderNumber}</div>
           <div class="box-client">${customerDisplayText}</div>
@@ -1122,9 +1122,9 @@ export const getEscPosReceiptBase64 = (order: Order, storeInfo: StoreInfo): stri
       lines.push('*** CONTROLE INTERNO / BALCAO ***\n');
     }
 
-    // Avanço mínimo antes do corte para economizar papel sem cortar a última linha
-    lines.push('\n\n\n');
-    lines.push('\x1B\x64\x02');
+    // Avanço adequado antes do corte para garantir separação física limpa entre as vias
+    lines.push('\n\n\n\n\n');
+    lines.push('\x1B\x64\x06');
     
     // Comando de corte universal (GS V 66 0 e GS V 1 para Elgin, Epson, Bematech, Daruma, etc.)
     if (cutMode === 'full') {
