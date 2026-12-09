@@ -2,10 +2,19 @@ import { Order, StoreInfo } from '../store/useStore';
 
 export type OrderPaymentKind = 'partial_50' | 'paid_full' | 'pay_on_pickup' | 'term_payment';
 
+export interface OrderPaymentSplit {
+  method: string;
+  amount: number;
+  isOnline: boolean;
+  paymentId?: string;
+}
+
 export interface OrderPaymentBreakdown {
   kind: OrderPaymentKind;
   isPix: boolean;
   isOnline: boolean;
+  isSplitPayment: boolean;
+  splits: OrderPaymentSplit[];
   totalAmount: number;
   paidAmount: number;
   remainingAmount: number;
@@ -23,6 +32,30 @@ export function formatBRL(value: number): string {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(value) || 0);
 }
 
+export function formatBRLPlain(value: number): string {
+  return `R$ ${(Number(value) || 0).toFixed(2).replace('.', ',')}`;
+}
+
+export function isPaymentMethodOnline(method: string): boolean {
+  const lower = String(method || '').toLowerCase();
+  return lower.includes('online') || lower.includes('pix mp');
+}
+
+export function formatPaymentSplitsLabel(
+  splits: Array<{ method: string; amount: number }>,
+  options?: { isFrozenPartial?: boolean; remainingFrozenAmount?: number }
+): string {
+  const parts = splits
+    .filter((s) => s && s.method && Number(s.amount) > 0)
+    .map((s) => `${s.method.trim()} (${formatBRLPlain(Number(s.amount))})`);
+  if (parts.length === 0) return '';
+  if (options?.isFrozenPartial) {
+    const rem = Number(options.remainingFrozenAmount || 0);
+    return `Misto [50% Entrada]: ${parts.join(' + ')} | Saldo na Retirada: ${formatBRLPlain(rem)}`;
+  }
+  return `Misto: ${parts.join(' + ')}`;
+}
+
 function parseBRLFragment(fragment?: string): number | null {
   if (!fragment) return null;
   const cleaned = fragment.replace(/\./g, '').replace(',', '.').trim();
@@ -30,15 +63,59 @@ function parseBRLFragment(fragment?: string): number | null {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
 }
 
+export function parseOrderPaymentSplits(order: Partial<Order> | null | undefined): OrderPaymentSplit[] {
+  if (!order) return [];
+  if (Array.isArray(order.paymentSplits) && order.paymentSplits.length > 0) {
+    return order.paymentSplits
+      .filter((s) => s && s.method && Number(s.amount) > 0)
+      .map((s) => ({
+        method: String(s.method).trim(),
+        amount: Math.round(Number(s.amount) * 100) / 100,
+        isOnline: typeof s.isOnline === 'boolean' ? s.isOnline : isPaymentMethodOnline(s.method),
+        paymentId: s.paymentId,
+      }));
+  }
+
+  const rawMethod = String(order.paymentMethod || '').trim();
+  if (!/^misto(?:\s*\[[^\]]+\])?:/i.test(rawMethod)) return [];
+
+  const body = rawMethod
+    .replace(/^misto(?:\s*\[[^\]]+\])?:\s*/i, '')
+    .split('|')[0]
+    .trim();
+  if (!body) return [];
+
+  const segments = body.split(/\s+\+\s+/);
+  const parsed: OrderPaymentSplit[] = [];
+  for (const seg of segments) {
+    const match = seg.trim().match(/^(.+?)\s*\(\s*R\$[\s\u00A0]*([\d.,]+)\s*\)\s*$/i);
+    if (match) {
+      const method = match[1].trim();
+      const amount = parseBRLFragment(match[2]);
+      if (method && amount !== null && amount > 0) {
+        parsed.push({
+          method,
+          amount: Math.round(amount * 100) / 100,
+          isOnline: isPaymentMethodOnline(method),
+        });
+      }
+    }
+  }
+  return parsed;
+}
+
 export function getOrderPaymentBreakdown(order: Partial<Order> | null | undefined): OrderPaymentBreakdown {
   const totalAmount = Number(order?.total) || 0;
   const rawMethod = (order?.paymentMethod || '').trim();
   const lowerMethod = rawMethod.toLowerCase();
+  const splits = parseOrderPaymentSplits(order);
+  const isSplitPayment = splits.length > 1;
 
   const isPix = lowerMethod.includes('pix');
   const isOnline =
     lowerMethod.includes('online') ||
     lowerMethod.includes('pix mp') ||
+    splits.some((s) => s.isOnline) ||
     (order?.paymentStatus === 'approved' && order?.type !== 'kiosk' && order?.type !== 'dine_in');
 
   const isTermPayment =
@@ -52,6 +129,8 @@ export function getOrderPaymentBreakdown(order: Partial<Order> | null | undefine
       kind: 'term_payment',
       isPix: false,
       isOnline: false,
+      isSplitPayment: false,
+      splits: [],
       totalAmount,
       paidAmount: 0,
       remainingAmount: 0,
@@ -66,6 +145,95 @@ export function getOrderPaymentBreakdown(order: Partial<Order> | null | undefine
     };
   }
 
+  // Tratamento dedicado para pagamentos divididos em múltiplas formas
+  if (isSplitPayment) {
+    const onlineSplits = splits.filter((s) => s.isOnline);
+    const balcaoSplits = splits.filter((s) => !s.isOnline);
+    const onlineSum = Math.round(onlineSplits.reduce((acc, s) => acc + s.amount, 0) * 100) / 100;
+    const balcaoSum = Math.round(balcaoSplits.reduce((acc, s) => acc + s.amount, 0) * 100) / 100;
+    const isFrozenPartialSplit =
+      order?.paymentPlan === 'parcial' ||
+      lowerMethod.includes('50%') ||
+      lowerMethod.includes('saldo na retirada');
+
+    const splitsSummary = splits.map((s) => `${s.method}: ${formatBRL(s.amount)}`).join(' + ');
+
+    if (isFrozenPartialSplit || (onlineSum > 0 && (balcaoSum > 0 || Number(order?.remainingAmount) > 0))) {
+      const saldoMatch = rawMethod.match(/Saldo(?:\s*na\s*Retirada)?:\s*R\$[\s\u00A0]*([\d.,]+)/i);
+      const parsedPaid = Number(order?.paidAmount) > 0 ? Number(order.paidAmount) : onlineSum;
+      const parsedRemaining =
+        Number(order?.remainingAmount) > 0
+          ? Number(order.remainingAmount)
+          : balcaoSum > 0
+          ? balcaoSum
+          : parseBRLFragment(saldoMatch?.[1]) ?? Math.max(0, Number((totalAmount - parsedPaid).toFixed(2)));
+      const balcaoSummary = balcaoSplits.map((s) => `${s.method} (${formatBRL(s.amount)})`).join(' + ');
+
+      return {
+        kind: 'partial_50',
+        isPix,
+        isOnline: true,
+        isSplitPayment: true,
+        splits,
+        totalAmount,
+        paidAmount: parsedPaid,
+        remainingAmount: parsedRemaining,
+        methodLabel: rawMethod,
+        customerBadge: isFrozenPartialSplit
+          ? '50% PAGO (MÚLTIPLAS FORMAS) • FALTA 50% NA RETIRADA'
+          : `PAGO ONLINE: ${formatBRL(parsedPaid)} • FALTA ${formatBRL(parsedRemaining)} NO BALCÃO`,
+        customerTitle: isFrozenPartialSplit
+          ? 'Pagamento Parcial em Múltiplas Formas (50% Antecipado)'
+          : 'Pagamento Misto (Parte Online + Parte no Balcão)',
+        customerMessage: `Você já pagou ${formatBRL(parsedPaid)} online. ATENÇÃO: O saldo restante de ${formatBRL(parsedRemaining)}${balcaoSummary ? ` (${balcaoSummary})` : ''} deverá ser pago na retirada no balcão.`,
+        operatorBadge: `⚠️ COBRAR RESTANTE NO BALCÃO: ${formatBRL(parsedRemaining)}`,
+        operatorTitle: `COBRAR RESTANTE NA RETIRADA: ${formatBRL(parsedRemaining)}`,
+        operatorMessage: `Pagamento em múltiplas formas (${splitsSummary}). Já pago online: ${formatBRL(parsedPaid)}. Cobrar ${formatBRL(parsedRemaining)}${balcaoSummary ? ` via ${balcaoSummary}` : ''} na retirada!`,
+        receiptLine: `PAGO ONLINE (${formatBRL(parsedPaid)}) | COBRAR NO BALCAO: ${formatBRL(parsedRemaining)}`,
+      };
+    }
+
+    if (onlineSum > 0 && balcaoSum === 0 && order?.type !== 'kiosk' && order?.type !== 'dine_in') {
+      return {
+        kind: 'paid_full',
+        isPix,
+        isOnline: true,
+        isSplitPayment: true,
+        splits,
+        totalAmount,
+        paidAmount: totalAmount,
+        remainingAmount: 0,
+        methodLabel: rawMethod,
+        customerBadge: '100% PAGO ONLINE (MÚLTIPLAS FORMAS)',
+        customerTitle: 'Pagamento Integral Confirmado em Múltiplas Formas',
+        customerMessage: `Seu pedido já foi pago integralmente (${formatBRL(totalAmount)}: ${splitsSummary}). Não há nenhum valor pendente na retirada.`,
+        operatorBadge: '✅ JÁ PAGO INTEGRALMENTE (100%)',
+        operatorTitle: 'PEDIDO JÁ PAGO INTEGRALMENTE (MÚLTIPLAS FORMAS)',
+        operatorMessage: `Pagamento integral de ${formatBRL(totalAmount)} confirmado online (${splitsSummary}). Entregar pedido sem nova cobrança.`,
+        receiptLine: `PEDIDO JA PAGO INTEGRALMENTE (100% QUITADO - ${formatBRL(totalAmount)})`,
+      };
+    }
+
+    return {
+      kind: 'pay_on_pickup',
+      isPix,
+      isOnline: false,
+      isSplitPayment: true,
+      splits,
+      totalAmount,
+      paidAmount: 0,
+      remainingAmount: totalAmount,
+      methodLabel: rawMethod,
+      customerBadge: 'PAGAR NA RETIRADA (MÚLTIPLAS FORMAS)',
+      customerTitle: 'Pagamento na Retirada em Múltiplas Formas',
+      customerMessage: `Você dividiu o pagamento para a retirada (${splitsSummary}). O valor total de ${formatBRL(totalAmount)} deverá ser pago no balcão ao retirar o pedido.`,
+      operatorBadge: `💰 COBRAR INTEGRAL (MISTO): ${formatBRL(totalAmount)}`,
+      operatorTitle: `COBRAR INTEGRAL NA RETIRADA: ${formatBRL(totalAmount)}`,
+      operatorMessage: `Pedido NÃO pago antecipadamente. Cobrar ${formatBRL(totalAmount)} dividido em: ${splitsSummary}.`,
+      receiptLine: `COBRAR NA RETIRADA (${splits.length} FORMAS): ${formatBRL(totalAmount)}`,
+    };
+  }
+
   const isExplicitPartial =
     order?.paymentPlan === 'parcial' ||
     lowerMethod.includes('50%') ||
@@ -74,8 +242,8 @@ export function getOrderPaymentBreakdown(order: Partial<Order> | null | undefine
     (Number(order?.remainingAmount) > 0 && Number(order?.paidAmount) > 0);
 
   if (isExplicitPartial) {
-    const entradaMatch = rawMethod.match(/50%\s*(?:Entrada|Pago)?:\s*R\$\s*([\d.,]+)/i);
-    const saldoMatch = rawMethod.match(/Saldo(?:\s*na\s*Retirada)?:\s*R\$\s*([\d.,]+)/i);
+    const entradaMatch = rawMethod.match(/50%\s*(?:Entrada|Pago)?:\s*R\$[\s\u00A0]*([\d.,]+)/i);
+    const saldoMatch = rawMethod.match(/Saldo(?:\s*na\s*Retirada)?:\s*R\$[\s\u00A0]*([\d.,]+)/i);
 
     const parsedPaid =
       Number(order?.paidAmount) > 0
@@ -96,6 +264,8 @@ export function getOrderPaymentBreakdown(order: Partial<Order> | null | undefine
       kind: 'partial_50',
       isPix,
       isOnline: true,
+      isSplitPayment: false,
+      splits: [],
       totalAmount,
       paidAmount: parsedPaid,
       remainingAmount: parsedRemaining,
@@ -116,6 +286,8 @@ export function getOrderPaymentBreakdown(order: Partial<Order> | null | undefine
       kind: 'paid_full',
       isPix,
       isOnline: true,
+      isSplitPayment: false,
+      splits: [],
       totalAmount,
       paidAmount: totalAmount,
       remainingAmount: 0,
@@ -142,6 +314,8 @@ export function getOrderPaymentBreakdown(order: Partial<Order> | null | undefine
     kind: 'pay_on_pickup',
     isPix,
     isOnline: false,
+    isSplitPayment: false,
+    splits: [],
     totalAmount,
     paidAmount: 0,
     remainingAmount: totalAmount,

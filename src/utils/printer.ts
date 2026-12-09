@@ -877,12 +877,15 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
           <span>${formatCurrency(order.total || 0)}</span>
         </div>
 
-        <div class="center text-sm bold" style="margin-top: 4px;">
-          Pagamento: ${order.paymentMethod || 'Não informado'}
-        </div>
         ${(() => {
           const pb = getOrderPaymentBreakdown(order);
-          return `<div class="center" style="margin-top: 5px; padding: 4px 6px; border: 1.5px solid #000; font-size: 11px; font-weight: 900; text-transform: uppercase;">${pb.receiptLine}</div>`;
+          const paymentBlock = pb.splits.length > 1
+            ? `<div style="margin-top: 4px; padding-top: 3px; border-top: 1px dashed #000; text-align: left; font-size: 11px;">
+                <div class="center bold" style="margin-bottom: 2px;">FORMAS DE PAGAMENTO:</div>
+                ${pb.splits.map(s => `<div style="display: flex; justify-content: space-between; gap: 6px;"><span>• ${s.method}</span><span class="bold">${formatCurrency(s.amount)}</span></div>`).join('')}
+              </div>`
+            : `<div class="center text-sm bold" style="margin-top: 4px;">Pagamento: ${order.paymentMethod || 'Não informado'}</div>`;
+          return `${paymentBlock}<div class="center" style="margin-top: 5px; padding: 4px 6px; border: 1.5px solid #000; font-size: 11px; font-weight: 900; text-transform: uppercase;">${pb.receiptLine}</div>`;
         })()}
 
         ${order.notes && order.notes.trim() !== '' ? `
@@ -1112,9 +1115,19 @@ export const getEscPosReceiptBase64 = (order: Order, storeInfo: StoreInfo): stri
     lines.push(`TOTAL: ${formatCurrency(order.total || 0)}\n`);
     lines.push('\x1D\x21\x00\x1B\x45\x00'); // Normal font
 
-    lines.push('\x1B\x61\x01'); // Center alignment
-    lines.push(`Pagamento: ${normalizeEscPosText(order.paymentMethod || 'Balcao / Dinheiro')}\n`);
     const pbEsc = getOrderPaymentBreakdown(order);
+    if (pbEsc.splits.length > 1) {
+      lines.push('\x1B\x61\x01'); // Center alignment
+      lines.push('\x1B\x45\x01FORMAS DE PAGAMENTO:\x1B\x45\x00\n');
+      lines.push('\x1B\x61\x00'); // Left alignment
+      pbEsc.splits.forEach(s => {
+        lines.push(` - ${normalizeEscPosText(s.method)}: ${formatCurrency(s.amount)}\n`);
+      });
+      lines.push('\x1B\x61\x01'); // Center alignment
+    } else {
+      lines.push('\x1B\x61\x01'); // Center alignment
+      lines.push(`Pagamento: ${normalizeEscPosText(order.paymentMethod || 'Balcao / Dinheiro')}\n`);
+    }
     lines.push('\x1D\x42\x01\x1B\x45\x01');
     lines.push(` ${normalizeEscPosText(pbEsc.receiptLine)} \n`);
     lines.push('\x1B\x45\x00\x1D\x42\x00');

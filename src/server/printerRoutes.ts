@@ -311,9 +311,40 @@ export function buildOrderEscPosBuffer(order: any, storeInfo: any): Buffer {
     lines.push(Buffer.from(`TOTAL: ${formatCurrency(order?.total || 0)}\n`, 'latin1'));
     lines.push(Buffer.from('\x1D\x21\x00\x1B\x45\x00', 'ascii'));
 
-    // Alinhamento centralizado
-    lines.push(Buffer.from('\x1B\x61\x01', 'ascii'));
-    lines.push(Buffer.from(`Pagamento: ${normalizeText(order?.paymentMethod || 'Balcao')}\n`, 'latin1'));
+    // Alinhamento centralizado / formas de pagamento (suporta múltiplas formas)
+    const rawPayMethod = String(order?.paymentMethod || 'Balcao').trim();
+    const parsedServerSplits: Array<{ method: string; amount: number }> = [];
+    if (Array.isArray(order?.paymentSplits) && order.paymentSplits.length > 1) {
+      for (const s of order.paymentSplits) {
+        if (s && s.method && Number(s.amount) > 0) {
+          parsedServerSplits.push({ method: String(s.method).trim(), amount: Number(s.amount) });
+        }
+      }
+    } else if (/^misto(?:\s*\[[^\]]+\])?:/i.test(rawPayMethod)) {
+      const body = rawPayMethod.replace(/^misto(?:\s*\[[^\]]+\])?:\s*/i, '').split('|')[0].trim();
+      for (const seg of body.split(/\s+\+\s+/)) {
+        const m = seg.trim().match(/^(.+?)\s*\(\s*R\$[\s\u00A0]*([\d.,]+)\s*\)\s*$/i);
+        if (m) {
+          const val = parseFloat(m[2].replace(/\./g, '').replace(',', '.'));
+          if (Number.isFinite(val) && val > 0) {
+            parsedServerSplits.push({ method: m[1].trim(), amount: val });
+          }
+        }
+      }
+    }
+
+    if (parsedServerSplits.length > 1) {
+      lines.push(Buffer.from('\x1B\x61\x01', 'ascii'));
+      lines.push(Buffer.from('\x1B\x45\x01FORMAS DE PAGAMENTO:\x1B\x45\x00\n', 'latin1'));
+      lines.push(Buffer.from('\x1B\x61\x00', 'ascii'));
+      for (const sp of parsedServerSplits) {
+        lines.push(Buffer.from(` - ${normalizeText(sp.method)}: ${formatCurrency(sp.amount)}\n`, 'latin1'));
+      }
+      lines.push(Buffer.from('\x1B\x61\x01', 'ascii'));
+    } else {
+      lines.push(Buffer.from('\x1B\x61\x01', 'ascii'));
+      lines.push(Buffer.from(`Pagamento: ${normalizeText(rawPayMethod)}\n`, 'latin1'));
+    }
     lines.push(Buffer.from('--------------------------------\n', 'ascii'));
 
     if (isClient) {

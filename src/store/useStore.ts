@@ -327,6 +327,12 @@ export interface Order {
   paymentPlan?: 'integral' | 'parcial';
   paidAmount?: number;
   remainingAmount?: number;
+  paymentSplits?: Array<{
+    method: string;
+    amount: number;
+    isOnline?: boolean;
+    paymentId?: string;
+  }>;
   paymentConfirmedByOperator?: boolean | null;
   paymentConfirmedAt?: number | null;
   paymentConfirmedBy?: string | null;

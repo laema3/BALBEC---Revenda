@@ -118,7 +118,9 @@ ${items.map(item => {
 }).join('\n')}
 ------------------------------
 *TOTAL : ${formatCurrency(order.total || 0)}*
-Pagamento: ${order.paymentMethod || 'Não informado'}
+${paymentBreakdown.splits.length > 1
+  ? `Formas de Pagamento:\n${paymentBreakdown.splits.map(s => `  • ${s.method}: ${formatCurrency(s.amount)}`).join('\n')}`
+  : `Pagamento: ${order.paymentMethod || 'Não informado'}`}
 Status Cobrança: ${paymentBreakdown.receiptLine}
 ------------------------------
     `.trim();
@@ -267,9 +269,21 @@ Status Cobrança: ${paymentBreakdown.receiptLine}
               <span>{formatCurrency(order.total || 0)}</span>
             </div>
 
-            <div className="text-center text-[11px] font-bold mt-1">
-              Pagamento: {order.paymentMethod || 'Não informado'}
-            </div>
+            {paymentBreakdown.splits.length > 1 ? (
+              <div className="mt-1.5 border-t border-dashed border-stone-400 pt-1 text-[11px] space-y-0.5">
+                <div className="text-center font-black uppercase text-[10px]">Formas de Pagamento:</div>
+                {paymentBreakdown.splits.map((s, sIdx) => (
+                  <div key={sIdx} className="flex justify-between items-center gap-2">
+                    <span className="truncate">• {s.method}</span>
+                    <span className="font-bold whitespace-nowrap">{formatCurrency(s.amount)}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-center text-[11px] font-bold mt-1">
+                Pagamento: {order.paymentMethod || 'Não informado'}
+              </div>
+            )}
             <div className="mt-1.5 border border-black p-1.5 text-center text-[10px] font-black uppercase bg-stone-50">
               {paymentBreakdown.receiptLine}
             </div>

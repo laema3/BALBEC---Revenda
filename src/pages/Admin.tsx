@@ -10274,7 +10274,7 @@ export default function Admin() {
             <button
               type="button"
               onClick={() => {
-                setEmail('admin@balbec.com.br');
+                setUsername('admin@balbec.com.br');
                 setPassword('admin123');
               }}
               className="mt-2.5 w-full py-1.5 px-3 bg-orange-100 hover:bg-orange-200 text-orange-800 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer border border-orange-300"

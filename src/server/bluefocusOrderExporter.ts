@@ -940,8 +940,57 @@ export async function exportOrderToBlueFocusSoap(params: {
 </ParcelaItem>`;
   };
 
+  // Extrair múltiplas formas de pagamento (se o cliente dividiu o pagamento)
+  const parsedExportSplits: Array<{ method: string; amount: number }> = [];
+  if (Array.isArray(order.paymentSplits) && order.paymentSplits.length > 1) {
+    for (const s of order.paymentSplits) {
+      if (s && s.method && Number(s.amount) > 0) {
+        parsedExportSplits.push({
+          method: String(s.method).trim(),
+          amount: Math.round(Number(s.amount) * 100) / 100,
+        });
+      }
+    }
+  } else if (/^misto(?:\s*\[[^\]]+\])?:/i.test(methodStr.trim())) {
+    const body = methodStr.trim().replace(/^misto(?:\s*\[[^\]]+\])?:\s*/i, '').split('|')[0].trim();
+    for (const seg of body.split(/\s+\+\s+/)) {
+      const m = seg.trim().match(/^(.+?)\s*\(\s*R\$[\s\u00A0]*([\d.,]+)\s*\)\s*$/i);
+      if (m) {
+        const val = parseFloat(m[2].replace(/\./g, '').replace(',', '.'));
+        if (Number.isFinite(val) && val > 0) {
+          parsedExportSplits.push({
+            method: m[1].trim(),
+            amount: Math.round(val * 100) / 100,
+          });
+        }
+      }
+    }
+  }
+
   let parcelasXml = '';
-  if (isPartial && orderTotal > 0) {
+  if (parsedExportSplits.length > 1 && orderTotal > 0) {
+    const splitsSum = Math.round(parsedExportSplits.reduce((acc, s) => acc + s.amount, 0) * 100) / 100;
+    const due2 = formatScheduledDateForXml(order.scheduledDate || order.scheduledDay, dateStr);
+    const hasRemainingAfterSplits = isPartial && splitsSum < orderTotal - 0.01;
+    let seq = 1;
+    let accumulated = 0;
+
+    parsedExportSplits.forEach((sp, idx) => {
+      let legVal = sp.amount;
+      if (!hasRemainingAfterSplits && idx === parsedExportSplits.length - 1) {
+        legVal = Math.max(0.01, Math.round((orderTotal - accumulated) * 100) / 100);
+      }
+      accumulated = Math.round((accumulated + legVal) * 100) / 100;
+      parcelasXml += buildParcelaXml(seq++, resolveFormaId(sp.method, config), legVal, dateStr);
+    });
+
+    if (hasRemainingAfterSplits) {
+      const remainingVal = Math.max(0, Math.round((orderTotal - accumulated) * 100) / 100);
+      if (remainingVal > 0) {
+        parcelasXml += buildParcelaXml(seq++, config.formaDinheiroId || '1', remainingVal, due2);
+      }
+    }
+  } else if (isPartial && orderTotal > 0) {
     let paidVal = Number(order.paidAmount) || 0;
     if (paidVal <= 0) {
       const mPaid = methodStr.match(/Pago\s*50%\s*\(?R\$\s*([\d.,]+)\)?/i);

@@ -10,7 +10,7 @@ import { MaintenancePage } from '../components/MaintenancePage';
 import { shouldExcludeProduct, isExcludedCategory, isAddonCategory, isAddonItem, EXCLUDED_CATEGORIES, normalizeText, cleanProductDescription, formatProductDescriptionWithCode, isSalgadoProduct, isCategoryFrozenModality, getProductMinQuantity, resolveProductSaleRule, isBatchCodeProduct } from '../constants';
 import { getSmartProductImage } from '../utils/imageHelper';
 import { printReceipt, printViaNetworkIp, getNetworkPrinterConfig, resolveItemCode, resolveAddonCode } from '../utils/printer';
-import { getOrderPaymentBreakdown, requiresOperatorPaymentConfirmation, sharePixReceipt, buildPixReceiptShareText } from '../utils/paymentStatusHelper';
+import { getOrderPaymentBreakdown, requiresOperatorPaymentConfirmation, sharePixReceipt, buildPixReceiptShareText, formatPaymentSplitsLabel, isPaymentMethodOnline, OrderPaymentSplit } from '../utils/paymentStatusHelper';
 import { sendNtfyNotification } from '../utils/ntfy';
 import { safeStorage } from '../utils/storage';
 import { AiAssistantFloatingButton } from '../components/AiAssistantFloatingButton';
@@ -209,6 +209,23 @@ export default function Menu() {
   const [paymentMethod, setPaymentMethod] = useState('');
   const [pixReceiptFile, setPixReceiptFile] = useState<string | null>(null);
   const [frozenPaymentPlan, setFrozenPaymentPlan] = useState<'integral' | 'parcial' | null>(null);
+  const [isSplitPayment, setIsSplitPayment] = useState(false);
+  const [paymentSplits, setPaymentSplits] = useState<Array<{ id: string; method: string; amountStr: string }>>([]);
+  const [splitOnlineSession, setSplitOnlineSession] = useState<{
+    allSplits: Array<{
+      id: string;
+      method: string;
+      amount: number;
+      isOnline: boolean;
+      paymentId?: string;
+      resolvedMethod?: string;
+    }>;
+    onlineIndices: number[];
+    currentStepIdx: number;
+    isFrozenPartial: boolean;
+    remainingFrozenAmount: number;
+  } | null>(null);
+  const splitOnlineSessionRef = useRef<typeof splitOnlineSession>(null);
   const [deliveryType, setDeliveryType] = useState<'pickup' | 'delivery'>('pickup');
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [selectedScheduleTime, setSelectedScheduleTime] = useState<string>(() => safeStorage.getItem('balbec_selected_schedule_time') || '');
@@ -311,19 +328,19 @@ export default function Menu() {
         }, 300);
       }
       // 3. Rolagem para pagamento se identificação concluída mas método não escolhido
-      else if (customerName.length > 3 && customerPhone.length >= 14 && !paymentMethod) {
+      else if (customerName.length > 3 && customerPhone.length >= 14 && !paymentMethod && !isSplitPayment) {
         setTimeout(() => {
           checkoutPaymentRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }, 300);
       }
       // 4. Rolagem final para o botão de finalizar
-      else if (paymentMethod) {
+      else if (paymentMethod && !isSplitPayment) {
         setTimeout(() => {
           checkoutFinalizeRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }, 300);
       }
     }
-  }, [isCheckout, selectedScheduleTime, customerName, customerPhone, paymentMethod, storeInfo.deliveryScheduleEnabled]);
+  }, [isCheckout, selectedScheduleTime, customerName, customerPhone, paymentMethod, isSplitPayment, storeInfo.deliveryScheduleEnabled]);
 
   // Auto-scroll suave para as etapas de agendamento de data e horário (início do pedido / checkout)
   useEffect(() => {
@@ -983,6 +1000,7 @@ export default function Menu() {
     isPartialPayment?: boolean;
     remainingAmount?: number;
     copied?: boolean;
+    splitStepLabel?: string;
   } | null>(null);
   const [isVerifyingPix, setIsVerifyingPix] = useState(false);
   const [pixTimeRemaining, setPixTimeRemaining] = useState(900);
@@ -995,6 +1013,7 @@ export default function Menu() {
     totalOrderAmount?: number;
     isPartialPayment?: boolean;
     remainingAmount?: number;
+    splitStepLabel?: string;
   } | null>(null);
   const [cardFormData, setCardFormData] = useState({
     number: '',
@@ -3279,12 +3298,331 @@ export default function Menu() {
   const total = subtotal;
   const partialFrozenAmount = Number((total * 0.5).toFixed(2));
   const remainingFrozenAmount = Number((total - partialFrozenAmount).toFixed(2));
+  const splitTargetTotal = hasFrozenInCart && frozenPaymentPlan === 'parcial' ? partialFrozenAmount : total;
+
+  const parseSplitAmount = (raw: string): number => {
+    if (!raw) return 0;
+    const normalized = String(raw).replace(/[^\d.,]/g, '').replace(',', '.');
+    const parsed = parseFloat(normalized);
+    if (!Number.isFinite(parsed) || parsed <= 0) return 0;
+    return Math.round(parsed * 100) / 100;
+  };
+
+  const formatSplitAmountInput = (value: number): string => {
+    const safe = Math.max(0, Math.round((Number(value) || 0) * 100) / 100);
+    return safe.toFixed(2).replace('.', ',');
+  };
+
+  const splitSummary = useMemo(() => {
+    const rows = paymentSplits.map((row) => {
+      const amount = parseSplitAmount(row.amountStr);
+      const isOnline = isPaymentMethodOnline(row.method);
+      return { ...row, amount, isOnline };
+    });
+    const sum = Math.round(rows.reduce((acc, r) => acc + r.amount, 0) * 100) / 100;
+    const diff = Math.round((splitTargetTotal - sum) * 100) / 100;
+    const onlineSum = Math.round(rows.filter((r) => r.isOnline).reduce((acc, r) => acc + r.amount, 0) * 100) / 100;
+    const balcaoSum = Math.round(rows.filter((r) => !r.isOnline).reduce((acc, r) => acc + r.amount, 0) * 100) / 100;
+    const allPositive = rows.length >= 2 && rows.every((r) => Boolean(r.method) && r.amount > 0);
+    const isValid = allPositive && Math.abs(diff) < 0.01 && splitTargetTotal > 0;
+    return {
+      rows,
+      sum,
+      diff,
+      onlineSum,
+      balcaoSum,
+      hasOnline: onlineSum > 0,
+      hasBalcao: balcaoSum > 0,
+      isValid,
+    };
+  }, [paymentSplits, splitTargetTotal]);
+
+  const enableSplitPayment = (frozenOnly: boolean) => {
+    const target = frozenOnly && frozenPaymentPlan === 'parcial' ? partialFrozenAmount : total;
+    const half1 = Math.round((target / 2) * 100) / 100;
+    const half2 = Math.max(0, Math.round((target - half1) * 100) / 100);
+    setIsSplitPayment(true);
+    setPaymentMode(null);
+    setPaymentMethod('');
+    setSplitOnlineSession(null);
+    splitOnlineSessionRef.current = null;
+    setPaymentSplits([
+      {
+        id: `split_${Date.now()}_1`,
+        method: frozenOnly ? 'Pix (Online)' : 'Dinheiro',
+        amountStr: formatSplitAmountInput(half1),
+      },
+      {
+        id: `split_${Date.now()}_2`,
+        method: frozenOnly ? 'Cartão de Débito (Online)' : 'Cartão de Crédito',
+        amountStr: formatSplitAmountInput(half2),
+      },
+    ]);
+  };
+
+  const disableSplitPayment = () => {
+    setIsSplitPayment(false);
+    setPaymentSplits([]);
+    setSplitOnlineSession(null);
+    splitOnlineSessionRef.current = null;
+  };
+
+  const distributeSplitsEqually = () => {
+    if (paymentSplits.length < 2) return;
+    const count = paymentSplits.length;
+    const basePart = Math.floor((splitTargetTotal / count) * 100) / 100;
+    let accumulated = 0;
+    setPaymentSplits((prev) =>
+      prev.map((row, idx) => {
+        if (idx === prev.length - 1) {
+          const lastVal = Math.max(0, Math.round((splitTargetTotal - accumulated) * 100) / 100);
+          return { ...row, amountStr: formatSplitAmountInput(lastVal) };
+        }
+        accumulated = Math.round((accumulated + basePart) * 100) / 100;
+        return { ...row, amountStr: formatSplitAmountInput(basePart) };
+      })
+    );
+  };
+
+  const handleSplitMethodChange = (id: string, nextMethod: string) => {
+    setPaymentSplits((prev) => prev.map((row) => (row.id === id ? { ...row, method: nextMethod } : row)));
+  };
+
+  const handleSplitAmountChange = (id: string, nextRaw: string) => {
+    const cleaned = nextRaw.replace(/[^\d.,]/g, '');
+    setPaymentSplits((prev) => {
+      const idx = prev.findIndex((r) => r.id === id);
+      if (idx === -1) return prev;
+      const updated = prev.map((r) => (r.id === id ? { ...r, amountStr: cleaned } : r));
+      // Quando há exatamente 2 formas e o cliente digita na 1ª, preenche automaticamente o restante na 2ª
+      if (updated.length === 2 && idx === 0) {
+        const val0 = parseSplitAmount(cleaned);
+        if (val0 >= 0 && val0 <= splitTargetTotal) {
+          const rem = Math.max(0, Math.round((splitTargetTotal - val0) * 100) / 100);
+          updated[1] = { ...updated[1], amountStr: formatSplitAmountInput(rem) };
+        }
+      }
+      return updated;
+    });
+  };
+
+  const fillRemainingIntoSplit = (id: string) => {
+    setPaymentSplits((prev) => {
+      const otherSum = prev
+        .filter((r) => r.id !== id)
+        .reduce((acc, r) => acc + parseSplitAmount(r.amountStr), 0);
+      const remaining = Math.max(0, Math.round((splitTargetTotal - otherSum) * 100) / 100);
+      return prev.map((r) => (r.id === id ? { ...r, amountStr: formatSplitAmountInput(remaining) } : r));
+    });
+  };
+
+  const addSplitRow = (frozenOnly: boolean) => {
+    const suggestedPool = frozenOnly
+      ? ['Pix (Online)', 'Cartão de Débito (Online)', 'Cartão de Crédito (Online)']
+      : ['Pix', 'Cartão de Débito', 'Cartão de Crédito', 'Dinheiro'];
+    setPaymentSplits((prev) => {
+      const used = new Set(prev.map((r) => r.method));
+      const nextMethod = suggestedPool.find((m) => !used.has(m)) || suggestedPool[prev.length % suggestedPool.length];
+      const currentSum = prev.reduce((acc, r) => acc + parseSplitAmount(r.amountStr), 0);
+      const rem = Math.max(0, Math.round((splitTargetTotal - currentSum) * 100) / 100);
+      return [
+        ...prev,
+        {
+          id: `split_${Date.now()}_${prev.length + 1}`,
+          method: nextMethod,
+          amountStr: rem > 0 ? formatSplitAmountInput(rem) : '',
+        },
+      ];
+    });
+  };
+
+  const removeSplitRow = (id: string) => {
+    setPaymentSplits((prev) => (prev.length > 2 ? prev.filter((r) => r.id !== id) : prev));
+  };
 
   useEffect(() => {
     if (!hasFrozenInCart) {
       setFrozenPaymentPlan(null);
     }
   }, [hasFrozenInCart]);
+
+  useEffect(() => {
+    if (cart.length === 0 && isSplitPayment) {
+      disableSplitPayment();
+    }
+  }, [cart.length]);
+
+  const launchSplitOnlineLeg = async (
+    session: NonNullable<typeof splitOnlineSession>,
+    stepIdx: number
+  ) => {
+    const targetSplitIndex = session.onlineIndices[stepIdx];
+    const leg = session.allSplits[targetSplitIndex];
+    if (!leg) return;
+
+    const totalOnlineSteps = session.onlineIndices.length;
+    const stepLabel =
+      totalOnlineSteps > 1
+        ? `Pagamento Online ${stepIdx + 1} de ${totalOnlineSteps}`
+        : 'Parte Online do Pagamento Dividido';
+
+    const isPixLeg = leg.method.toLowerCase().includes('pix');
+    if (isPixLeg) {
+      setIsSendingOrder(true);
+      try {
+        const pixRes = await fetch('/api/mercadopago/create-pix', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            amount: leg.amount,
+            description: `Parcela ${stepIdx + 1}/${totalOnlineSteps} Pedido BALBEC #${Date.now().toString().slice(-4)}`,
+            payer: {
+              email: customerEmail.trim(),
+              first_name: customerName.split(' ')[0],
+              identification: { type: 'CPF', number: customerCpf.replace(/\D/g, '') }
+            }
+          })
+        });
+        const pixData = await pixRes.json();
+        if (pixData.error || !pixData.success) {
+          throw new Error(pixData.error || 'Não foi possível gerar a cobrança Pix.');
+        }
+
+        const otherBalcaoSum = session.allSplits
+          .filter((s) => !s.isOnline)
+          .reduce((acc, s) => acc + s.amount, 0);
+        const remForBanner = session.isFrozenPartial
+          ? session.remainingFrozenAmount
+          : Math.round(otherBalcaoSum * 100) / 100;
+
+        setActivePixPayment({
+          paymentId: pixData.paymentId,
+          qrCode: pixData.qrCodeBase64 ? `data:image/png;base64,${pixData.qrCodeBase64}` : pixData.qrCode,
+          brCode: pixData.qrCode,
+          amount: leg.amount,
+          totalOrderAmount: total,
+          isPartialPayment: session.isFrozenPartial || remForBanner > 0,
+          remainingAmount: remForBanner,
+          copied: false,
+          splitStepLabel: stepLabel,
+        });
+        setPixTimeRemaining(900);
+      } catch (pixErr: any) {
+        alert(pixErr.message || 'Erro ao gerar Pix online. Tente novamente ou selecione outra opção.');
+        setSplitOnlineSession(null);
+        splitOnlineSessionRef.current = null;
+      } finally {
+        setIsSendingOrder(false);
+      }
+      return;
+    }
+
+    const isCreditLeg = leg.method.toLowerCase().includes('créd') || leg.method.toLowerCase().includes('cred');
+    const otherBalcaoSum = session.allSplits
+      .filter((s) => !s.isOnline)
+      .reduce((acc, s) => acc + s.amount, 0);
+    const remForBanner = session.isFrozenPartial
+      ? session.remainingFrozenAmount
+      : Math.round(otherBalcaoSum * 100) / 100;
+
+    setActiveCardPayment({
+      type: isCreditLeg ? 'credit' : 'debit',
+      amount: leg.amount,
+      totalOrderAmount: total,
+      isPartialPayment: session.isFrozenPartial || remForBanner > 0,
+      remainingAmount: remForBanner,
+      splitStepLabel: stepLabel,
+    });
+    setCardFormData({
+      number: '',
+      holderName: customerName.trim().toUpperCase(),
+      expiry: '',
+      cvv: '',
+      cpf: customerCpf.replace(/\D/g, ''),
+      installments: 1,
+    });
+    setCardPaymentError(null);
+  };
+
+  const advanceSplitOnlineSession = async (
+    approvedPaymentId?: string,
+    resolvedMethodLabel?: string
+  ) => {
+    const currentSession = splitOnlineSessionRef.current;
+    if (!currentSession) return false;
+
+    const targetSplitIndex = currentSession.onlineIndices[currentSession.currentStepIdx];
+    const updatedSplits = currentSession.allSplits.map((s, idx) =>
+      idx === targetSplitIndex
+        ? {
+            ...s,
+            paymentId: approvedPaymentId || s.paymentId,
+            resolvedMethod: resolvedMethodLabel || s.method,
+          }
+        : s
+    );
+
+    const nextStepIdx = currentSession.currentStepIdx + 1;
+    setActivePixPayment(null);
+    setActiveCardPayment(null);
+
+    if (nextStepIdx < currentSession.onlineIndices.length) {
+      const nextSession = {
+        ...currentSession,
+        allSplits: updatedSplits,
+        currentStepIdx: nextStepIdx,
+      };
+      splitOnlineSessionRef.current = nextSession;
+      setSplitOnlineSession(nextSession);
+      await launchSplitOnlineLeg(nextSession, nextStepIdx);
+      return true;
+    }
+
+    // Todas as parcelas online foram aprovadas: finalizar o pedido!
+    splitOnlineSessionRef.current = null;
+    setSplitOnlineSession(null);
+
+    const finalSplits: OrderPaymentSplit[] = updatedSplits.map((s) => ({
+      method: s.resolvedMethod || s.method,
+      amount: s.amount,
+      isOnline: s.isOnline,
+      paymentId: s.paymentId,
+    }));
+
+    const onlinePaidTotal = Math.round(
+      finalSplits.filter((s) => s.isOnline).reduce((acc, s) => acc + s.amount, 0) * 100
+    ) / 100;
+    const balcaoRemainingTotal = currentSession.isFrozenPartial
+      ? currentSession.remainingFrozenAmount
+      : Math.round(
+          finalSplits.filter((s) => !s.isOnline).reduce((acc, s) => acc + s.amount, 0) * 100
+        ) / 100;
+
+    const combinedPaymentIds = finalSplits
+      .map((s) => s.paymentId)
+      .filter(Boolean)
+      .join(', ') || undefined;
+
+    const formattedLabel = formatPaymentSplitsLabel(finalSplits, {
+      isFrozenPartial: currentSession.isFrozenPartial,
+      remainingFrozenAmount: currentSession.remainingFrozenAmount,
+    });
+
+    const plan: 'integral' | 'parcial' | undefined =
+      currentSession.isFrozenPartial || balcaoRemainingTotal > 0
+        ? 'parcial'
+        : hasFrozenInCart
+        ? 'integral'
+        : undefined;
+
+    await executeFinalOrderPlacement(formattedLabel, combinedPaymentIds, 'approved', {
+      plan,
+      paidAmount: onlinePaidTotal,
+      remainingAmount: balcaoRemainingTotal,
+      splits: finalSplits,
+    });
+    return true;
+  };
 
   // Validação de CEP para Delivery (Desabilitado)
   const isCustomerWithSavedAddress = Boolean(activeCustomer?.address || customerAddresses.length > 0);
@@ -3310,6 +3648,10 @@ export default function Menu() {
         const data = await res.json();
         if (data && data.approved) {
           clearInterval(interval);
+          if (splitOnlineSessionRef.current) {
+            await advanceSplitOnlineSession(activePixPayment.paymentId, 'Pix (Online)');
+            return;
+          }
           const pixLabel = activePixPayment.isPartialPayment
             ? `Pix (Online - 50% Entrada: ${formatCurrency(activePixPayment.amount)} | Saldo na Retirada: ${formatCurrency(activePixPayment.remainingAmount || 0)})`
             : 'Pix (Online)';
@@ -3331,6 +3673,8 @@ export default function Menu() {
           clearInterval(timer);
           alert('Tempo limite para o pagamento Pix expirou. Por favor, gere um novo pedido.');
           setActivePixPayment(null);
+          setSplitOnlineSession(null);
+          splitOnlineSessionRef.current = null;
           return 0;
         }
         return prev - 1;
@@ -3360,6 +3704,10 @@ export default function Menu() {
       const checkRes = await fetch(`/api/mercadopago/check-status/${activePixPayment.paymentId}`);
       const checkData = await checkRes.json();
       if (checkData && checkData.approved) {
+        if (splitOnlineSessionRef.current) {
+          await advanceSplitOnlineSession(activePixPayment.paymentId, 'Pix (Online)');
+          return;
+        }
         handlePaymentApproved(pixLabel, activePixPayment.paymentId, pixDetails);
         return;
       }
@@ -3369,6 +3717,10 @@ export default function Menu() {
       });
       const confData = await confRes.json();
       if (confData && confData.approved) {
+        if (splitOnlineSessionRef.current) {
+          await advanceSplitOnlineSession(activePixPayment.paymentId, 'Pix (Online)');
+          return;
+        }
         handlePaymentApproved(pixLabel, activePixPayment.paymentId, pixDetails);
       } else {
         alert('Aguardando compensação do Pix pelo sistema bancário. Se você já transferiu, aguarde alguns instantes que a confirmação é automática.');
@@ -3383,7 +3735,7 @@ export default function Menu() {
   const handlePaymentApproved = async (
     method: string,
     paymentId?: string,
-    paymentDetails?: { plan?: 'integral' | 'parcial'; paidAmount?: number; remainingAmount?: number }
+    paymentDetails?: { plan?: 'integral' | 'parcial'; paidAmount?: number; remainingAmount?: number; splits?: OrderPaymentSplit[] }
   ) => {
     if (isOrderSubmittingRef.current) return;
     setActivePixPayment(null);
@@ -3453,6 +3805,13 @@ export default function Menu() {
       const baseMethodName = activeCardPayment.type === 'credit'
         ? `Cartão de Crédito (Online - ${brandName})`
         : `Cartão de Débito (Online - ${brandName})`;
+
+      if (splitOnlineSessionRef.current) {
+        setIsProcessingCard(false);
+        await advanceSplitOnlineSession(data.paymentId, baseMethodName);
+        return;
+      }
+
       const methodName = activeCardPayment.isPartialPayment
         ? `Cartão de Débito (Online - ${brandName} | 50% Entrada: ${formatCurrency(activeCardPayment.amount)} • Saldo na Retirada: ${formatCurrency(activeCardPayment.remainingAmount || 0)})`
         : baseMethodName;
@@ -3477,7 +3836,7 @@ export default function Menu() {
     confirmedPaymentMethod: string,
     confirmedPaymentId?: string,
     confirmedPaymentStatus: 'approved' | 'pending' = 'approved',
-    paymentDetails?: { plan?: 'integral' | 'parcial'; paidAmount?: number; remainingAmount?: number }
+    paymentDetails?: { plan?: 'integral' | 'parcial'; paidAmount?: number; remainingAmount?: number; splits?: OrderPaymentSplit[] }
   ) => {
     if (isOrderSubmittingRef.current) return;
     isOrderSubmittingRef.current = true;
@@ -3541,6 +3900,7 @@ export default function Menu() {
         paymentPlan: paymentDetails?.plan,
         paidAmount: paymentDetails?.paidAmount,
         remainingAmount: paymentDetails?.remainingAmount,
+        paymentSplits: paymentDetails?.splits,
         paymentConfirmedByOperator:
           !isTermPaymentAllowed &&
           !isTotemOrDineIn &&
@@ -3562,6 +3922,10 @@ export default function Menu() {
         setFrozenPaymentPlan(null);
         setPaymentMode(null);
         setPaymentMethod('');
+        setIsSplitPayment(false);
+        setPaymentSplits([]);
+        setSplitOnlineSession(null);
+        splitOnlineSessionRef.current = null;
         setPixReceiptFile(null);
         setOrderNotes('');
         setShowTermSubCustomerModal(false);
@@ -3744,15 +4108,84 @@ export default function Menu() {
       return;
     }
 
+    const isPartialFrozenPlan = hasFrozenInCart && frozenPaymentPlan === 'parcial';
+
+    // Fluxo de Múltiplas Formas de Pagamento (Dividir Pagamento)
+    if (isSplitPayment) {
+      if (paymentSplits.length < 2) {
+        alert('Selecione pelo menos 2 formas de pagamento para dividir o valor.');
+        checkoutPaymentRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+      if (splitSummary.rows.some((r) => !r.method || r.amount <= 0)) {
+        alert('Preencha um valor maior que R$ 0,00 em todas as formas de pagamento selecionadas.');
+        checkoutPaymentRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+      if (Math.abs(splitSummary.diff) >= 0.01) {
+        alert(
+          splitSummary.diff > 0
+            ? `Ainda faltam ${formatCurrency(splitSummary.diff)} para fechar o valor de ${formatCurrency(splitTargetTotal)}. Ajuste os valores antes de finalizar.`
+            : `A soma das formas de pagamento excedeu o valor em ${formatCurrency(Math.abs(splitSummary.diff))}. Ajuste os valores para fechar exatamente ${formatCurrency(splitTargetTotal)}.`
+        );
+        checkoutPaymentRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+
+      if (hasFrozenInCart && splitSummary.rows.some((r) => !r.isOnline)) {
+        alert('❄️ Para pedidos com congelados, todas as formas escolhidas para o pagamento agora devem ser Online (Pix ou Cartão Online).');
+        checkoutPaymentRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+
+      const sessionSplits = splitSummary.rows.map((r) => ({
+        id: r.id,
+        method: r.method,
+        amount: r.amount,
+        isOnline: r.isOnline,
+      }));
+      const onlineIndices = sessionSplits
+        .map((s, idx) => (s.isOnline ? idx : -1))
+        .filter((idx) => idx >= 0);
+
+      if (onlineIndices.length === 0) {
+        const formattedLabel = formatPaymentSplitsLabel(sessionSplits);
+        await executeFinalOrderPlacement(formattedLabel, undefined, 'pending', {
+          splits: sessionSplits.map((s) => ({
+            method: s.method,
+            amount: s.amount,
+            isOnline: false,
+          })),
+        });
+        return;
+      }
+
+      if (!storeInfo.mercadoPagoEnabled && !hasFrozenInCart) {
+        alert('O módulo de pagamento online está desativado no momento. Use formas presenciais (no balcão) para dividir o pagamento.');
+        return;
+      }
+
+      const newSession = {
+        allSplits: sessionSplits,
+        onlineIndices,
+        currentStepIdx: 0,
+        isFrozenPartial: isPartialFrozenPlan,
+        remainingFrozenAmount: isPartialFrozenPlan ? remainingFrozenAmount : 0,
+      };
+      splitOnlineSessionRef.current = newSession;
+      setSplitOnlineSession(newSession);
+      await launchSplitOnlineLeg(newSession, 0);
+      return;
+    }
+
     if (!paymentMethod) {
       alert(hasFrozenInCart
         ? 'Por favor, selecione Pix ou Cartão de Débito para concluir o pagamento do seu pedido com congelados.'
-        : 'Por favor, selecione uma forma de pagamento (Online ou na Entrega) para continuar.');
+        : 'Por favor, selecione uma forma de pagamento (Online, Balcão ou Múltiplas Formas) para continuar.');
       checkoutPaymentRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
 
-    const isPartialFrozenPlan = hasFrozenInCart && frozenPaymentPlan === 'parcial';
     const chargeAmount = isPartialFrozenPlan ? partialFrozenAmount : total;
     const remainingBalance = isPartialFrozenPlan ? remainingFrozenAmount : 0;
 
@@ -6475,13 +6908,14 @@ export default function Menu() {
                         <CreditCard className="w-5 h-5 text-orange-600" />
                         Forma de Pagamento
                       </h2>
-                      {(paymentMode !== null || frozenPaymentPlan !== null) && (
+                      {(paymentMode !== null || frozenPaymentPlan !== null || isSplitPayment) && (
                         <button
                           type="button"
                           onClick={() => {
                             setFrozenPaymentPlan(null);
                             setPaymentMode(null);
                             setPaymentMethod('');
+                            disableSplitPayment();
                           }}
                           className="text-[10px] font-black text-orange-600 hover:text-orange-700 bg-orange-50 hover:bg-orange-100 px-2.5 py-1.5 rounded-xl border border-orange-200 transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs uppercase tracking-wider shrink-0"
                         >
@@ -6616,6 +7050,7 @@ export default function Menu() {
                                       setFrozenPaymentPlan(null);
                                       setPaymentMode(null);
                                       setPaymentMethod('');
+                                      disableSplitPayment();
                                     }}
                                     className="text-[11px] font-black text-emerald-900 bg-white hover:bg-emerald-100 px-2.5 py-1 rounded-lg border border-emerald-300 flex items-center gap-1 cursor-pointer transition-colors"
                                   >
@@ -6654,6 +7089,7 @@ export default function Menu() {
                                     setFrozenPaymentPlan(null);
                                     setPaymentMode(null);
                                     setPaymentMethod('');
+                                    disableSplitPayment();
                                   }}
                                   className="text-[11px] font-black text-blue-900 bg-white hover:bg-blue-100 px-3 py-1.5 rounded-xl border border-blue-300 flex items-center gap-1.5 cursor-pointer transition-colors self-start sm:self-center shrink-0"
                                 >
@@ -6663,309 +7099,655 @@ export default function Menu() {
                               </div>
                             )}
 
-                            {/* Escolha entre PIX ou Cartão de Débito para o valor calculado (100% ou 50%) */}
-                            <div className={`p-4 rounded-2xl border-2 transition-all ${
-                              paymentMethod
-                                ? (frozenPaymentPlan === 'parcial' ? 'border-emerald-600 bg-emerald-50/30 shadow-sm' : 'border-blue-600 bg-blue-50/30 shadow-sm')
-                                : 'border-stone-200 bg-white'
-                            }`}>
-                              <div className="flex items-center justify-between pl-1 mb-2.5">
-                                <span className={`text-[10px] font-black uppercase tracking-widest ${
-                                  frozenPaymentPlan === 'parcial' ? 'text-emerald-700' : 'text-blue-700'
-                                }`}>
-                                  {frozenPaymentPlan === 'parcial'
-                                    ? `Escolha como pagar a entrada de 50% (${formatCurrency(partialFrozenAmount)})`
-                                    : `Escolha como pagar o valor integral (${formatCurrency(total)})`}
-                                </span>
-                              </div>
-
-                              <div className="grid grid-cols-1 gap-2.5">
-                                {/* Pix */}
-                                <label
-                                  className={`flex items-start p-3.5 sm:p-4 border-2 rounded-2xl cursor-pointer transition-all ${
-                                    paymentMethod === 'Pix (Online)'
-                                      ? 'border-emerald-600 bg-emerald-50/90 shadow-md scale-[1.01]'
-                                      : 'border-stone-200 bg-white hover:bg-stone-50'
-                                  }`}
-                                >
-                                  <input
-                                    type="radio"
-                                    name="payment"
-                                    value="Pix (Online)"
-                                    checked={paymentMethod === 'Pix (Online)'}
-                                    onChange={(e) => {
-                                      setPaymentMode('online');
-                                      setPaymentMethod(e.target.value);
-                                    }}
-                                    className="w-5 h-5 text-emerald-600 focus:ring-emerald-500 mt-0.5"
-                                  />
-                                  <div className="ml-3 flex flex-col flex-1">
-                                    <div className="flex items-center justify-between gap-2">
-                                      <span className="font-black text-stone-900 flex items-center gap-1.5 uppercase tracking-tight text-sm">
-                                        <QrCode className="w-4 h-4 text-emerald-600" />
-                                        <span>{frozenPaymentPlan === 'parcial' ? 'Pix (50% Entrada)' : 'Pix'}</span>
-                                      </span>
-                                      <span className="bg-emerald-600 text-white text-[10px] px-2.5 py-0.5 rounded-full font-black tabular-nums">
-                                        {formatCurrency(frozenPaymentPlan === 'parcial' ? partialFrozenAmount : total)}
-                                      </span>
-                                    </div>
-                                    <span className="text-[11px] text-stone-500 font-medium leading-tight mt-0.5">
-                                      {frozenPaymentPlan === 'parcial'
-                                        ? `QR Code e Copia e Cola de 50% agora + ${formatCurrency(remainingFrozenAmount)} na retirada.`
-                                        : 'QR Code e Copia e Cola com aprovação imediata.'}
-                                    </span>
-                                  </div>
-                                </label>
-
-                                {/* Cartão de Débito */}
-                                <label
-                                  className={`flex items-start p-3.5 sm:p-4 border-2 rounded-2xl cursor-pointer transition-all ${
-                                    paymentMethod === 'Cartão de Débito (Online)'
-                                      ? 'border-purple-600 bg-purple-50/90 shadow-md scale-[1.01]'
-                                      : 'border-stone-200 bg-white hover:bg-stone-50'
-                                  }`}
-                                >
-                                  <input
-                                    type="radio"
-                                    name="payment"
-                                    value="Cartão de Débito (Online)"
-                                    checked={paymentMethod === 'Cartão de Débito (Online)'}
-                                    onChange={(e) => {
-                                      setPaymentMode('online');
-                                      setPaymentMethod(e.target.value);
-                                    }}
-                                    className="w-5 h-5 text-purple-600 focus:ring-purple-500 mt-0.5"
-                                  />
-                                  <div className="ml-3 flex flex-col flex-1">
-                                    <div className="flex items-center justify-between gap-2">
-                                      <span className="font-black text-stone-900 flex items-center gap-1.5 uppercase tracking-tight text-sm">
-                                        <CreditCard className="w-4 h-4 text-purple-600" />
-                                        <span>{frozenPaymentPlan === 'parcial' ? 'Cartão de Débito (50% Entrada)' : 'Cartão de Débito'}</span>
-                                      </span>
-                                      <span className="bg-purple-600 text-white text-[10px] px-2.5 py-0.5 rounded-full font-black tabular-nums">
-                                        {formatCurrency(frozenPaymentPlan === 'parcial' ? partialFrozenAmount : total)}
-                                      </span>
-                                    </div>
-                                    <span className="text-[11px] text-stone-500 font-medium leading-tight mt-0.5">
-                                      {frozenPaymentPlan === 'parcial'
-                                        ? `Débito de 50% agora + ${formatCurrency(remainingFrozenAmount)} na retirada no balcão.`
-                                        : 'Débito virtual seguro com aprovação imediata.'}
-                                    </span>
-                                  </div>
-                                </label>
-                              </div>
+                            {/* Escolha entre 1 forma ou dividir em múltiplas formas para congelados */}
+                            <div className="grid grid-cols-2 gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  disableSplitPayment();
+                                  setPaymentMode('online');
+                                }}
+                                className={`py-2.5 px-3 rounded-xl border-2 text-xs font-black uppercase tracking-tight transition-all cursor-pointer ${
+                                  !isSplitPayment
+                                    ? 'border-blue-600 bg-blue-600 text-white shadow-sm'
+                                    : 'border-stone-200 bg-white text-stone-700 hover:border-blue-300'
+                                }`}
+                              >
+                                1 Forma de Pagamento
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => enableSplitPayment(true)}
+                                className={`py-2.5 px-3 rounded-xl border-2 text-xs font-black uppercase tracking-tight transition-all cursor-pointer ${
+                                  isSplitPayment
+                                    ? 'border-orange-600 bg-orange-600 text-white shadow-sm'
+                                    : 'border-stone-200 bg-white text-stone-700 hover:border-orange-300'
+                                }`}
+                              >
+                                Dividir (2+ Formas)
+                              </button>
                             </div>
+
+                            {isSplitPayment ? (
+                              <div className="p-4 rounded-2xl border-2 border-orange-500 bg-orange-50/40 space-y-3 shadow-sm">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div>
+                                    <span className="text-[10px] font-black uppercase tracking-widest text-orange-700 block">
+                                      Múltiplas Formas Online ({frozenPaymentPlan === 'parcial' ? '50% Entrada' : '100% Integral'})
+                                    </span>
+                                    <p className="text-[11px] text-stone-600 font-medium">
+                                      Combine Pix e Cartões (ou 2 cartões) para fechar {formatCurrency(splitTargetTotal)}.
+                                    </p>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={distributeSplitsEqually}
+                                    className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-orange-100 border border-orange-300 text-[11px] font-black text-orange-800 cursor-pointer transition-colors"
+                                  >
+                                    Dividir Igualmente
+                                  </button>
+                                </div>
+
+                                <div className="space-y-2.5">
+                                  {paymentSplits.map((split, idx) => (
+                                    <div key={split.id} className="bg-white border border-stone-200 rounded-xl p-3 space-y-2 shadow-2xs">
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span className="text-[10px] font-black uppercase tracking-wider text-stone-500">
+                                          Forma {idx + 1}
+                                        </span>
+                                        <div className="flex items-center gap-1.5">
+                                          {Math.abs(splitSummary.diff) >= 0.01 && (
+                                            <button
+                                              type="button"
+                                              onClick={() => fillRemainingIntoSplit(split.id)}
+                                              className="text-[10px] font-black text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2 py-0.5 rounded-lg cursor-pointer"
+                                            >
+                                              Completar Restante
+                                            </button>
+                                          )}
+                                          {paymentSplits.length > 2 && (
+                                            <button
+                                              type="button"
+                                              onClick={() => removeSplitRow(split.id)}
+                                              className="p-1 text-red-500 hover:bg-red-50 rounded-lg cursor-pointer"
+                                              title="Remover forma"
+                                            >
+                                              <Trash2 className="w-3.5 h-3.5" />
+                                            </button>
+                                          )}
+                                        </div>
+                                      </div>
+                                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                                        <select
+                                          value={split.method}
+                                          onChange={(e) => handleSplitMethodChange(split.id, e.target.value)}
+                                          className="sm:col-span-7 w-full px-3 py-2.5 bg-stone-50 border border-stone-300 rounded-xl text-xs font-bold text-stone-900 focus:ring-2 focus:ring-orange-500 outline-none"
+                                        >
+                                          <option value="Pix (Online)">Pix (Online)</option>
+                                          <option value="Cartão de Débito (Online)">Cartão de Débito (Online)</option>
+                                          <option value="Cartão de Crédito (Online)">Cartão de Crédito (Online)</option>
+                                        </select>
+                                        <div className="sm:col-span-5 relative">
+                                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-black text-stone-500">R$</span>
+                                          <input
+                                            type="text"
+                                            inputMode="decimal"
+                                            value={split.amountStr}
+                                            onChange={(e) => handleSplitAmountChange(split.id, e.target.value)}
+                                            placeholder="0,00"
+                                            className="w-full pl-9 pr-3 py-2.5 bg-white border border-stone-300 rounded-xl text-sm font-black text-stone-900 tabular-nums focus:ring-2 focus:ring-orange-500 outline-none"
+                                          />
+                                        </div>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={() => addSplitRow(true)}
+                                  className="w-full py-2.5 px-3 rounded-xl border-2 border-dashed border-orange-300 bg-white hover:bg-orange-50 text-orange-700 font-black text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                                >
+                                  <Plus className="w-4 h-4" />
+                                  <span>Adicionar Outra Forma de Pagamento</span>
+                                </button>
+
+                                <div className={`rounded-xl p-3 border text-xs font-bold space-y-1 ${
+                                  splitSummary.isValid
+                                    ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                                    : splitSummary.diff > 0
+                                    ? 'bg-amber-50 border-amber-300 text-amber-900'
+                                    : 'bg-red-50 border-red-300 text-red-900'
+                                }`}>
+                                  <div className="flex items-center justify-between">
+                                    <span>Valor a Distribuir:</span>
+                                    <span className="font-black tabular-nums">{formatCurrency(splitTargetTotal)}</span>
+                                  </div>
+                                  <div className="flex items-center justify-between">
+                                    <span>Soma Escolhida:</span>
+                                    <span className="font-black tabular-nums">{formatCurrency(splitSummary.sum)}</span>
+                                  </div>
+                                  <div className="pt-1 border-t border-current/15 flex items-center justify-between font-black">
+                                    {splitSummary.isValid ? (
+                                      <span className="text-emerald-700">✓ Valor fechado! Pronto para finalizar.</span>
+                                    ) : splitSummary.diff > 0 ? (
+                                      <span>Falta distribuir: {formatCurrency(splitSummary.diff)}</span>
+                                    ) : (
+                                      <span>Passou {formatCurrency(Math.abs(splitSummary.diff))} do total</span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            ) : (
+                              /* Escolha entre PIX ou Cartão de Débito para o valor calculado (100% ou 50%) */
+                              <div className={`p-4 rounded-2xl border-2 transition-all ${
+                                paymentMethod
+                                  ? (frozenPaymentPlan === 'parcial' ? 'border-emerald-600 bg-emerald-50/30 shadow-sm' : 'border-blue-600 bg-blue-50/30 shadow-sm')
+                                  : 'border-stone-200 bg-white'
+                              }`}>
+                                <div className="flex items-center justify-between pl-1 mb-2.5">
+                                  <span className={`text-[10px] font-black uppercase tracking-widest ${
+                                    frozenPaymentPlan === 'parcial' ? 'text-emerald-700' : 'text-blue-700'
+                                  }`}>
+                                    {frozenPaymentPlan === 'parcial'
+                                      ? `Escolha como pagar a entrada de 50% (${formatCurrency(partialFrozenAmount)})`
+                                      : `Escolha como pagar o valor integral (${formatCurrency(total)})`}
+                                  </span>
+                                </div>
+
+                                <div className="grid grid-cols-1 gap-2.5">
+                                  {/* Pix */}
+                                  <label
+                                    className={`flex items-start p-3.5 sm:p-4 border-2 rounded-2xl cursor-pointer transition-all ${
+                                      paymentMethod === 'Pix (Online)'
+                                        ? 'border-emerald-600 bg-emerald-50/90 shadow-md scale-[1.01]'
+                                        : 'border-stone-200 bg-white hover:bg-stone-50'
+                                    }`}
+                                  >
+                                    <input
+                                      type="radio"
+                                      name="payment"
+                                      value="Pix (Online)"
+                                      checked={paymentMethod === 'Pix (Online)'}
+                                      onChange={(e) => {
+                                        setPaymentMode('online');
+                                        setPaymentMethod(e.target.value);
+                                      }}
+                                      className="w-5 h-5 text-emerald-600 focus:ring-emerald-500 mt-0.5"
+                                    />
+                                    <div className="ml-3 flex flex-col flex-1">
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span className="font-black text-stone-900 flex items-center gap-1.5 uppercase tracking-tight text-sm">
+                                          <QrCode className="w-4 h-4 text-emerald-600" />
+                                          <span>{frozenPaymentPlan === 'parcial' ? 'Pix (50% Entrada)' : 'Pix'}</span>
+                                        </span>
+                                        <span className="bg-emerald-600 text-white text-[10px] px-2.5 py-0.5 rounded-full font-black tabular-nums">
+                                          {formatCurrency(frozenPaymentPlan === 'parcial' ? partialFrozenAmount : total)}
+                                        </span>
+                                      </div>
+                                      <span className="text-[11px] text-stone-500 font-medium leading-tight mt-0.5">
+                                        {frozenPaymentPlan === 'parcial'
+                                          ? `QR Code e Copia e Cola de 50% agora + ${formatCurrency(remainingFrozenAmount)} na retirada.`
+                                          : 'QR Code e Copia e Cola com aprovação imediata.'}
+                                      </span>
+                                    </div>
+                                  </label>
+
+                                  {/* Cartão de Débito */}
+                                  <label
+                                    className={`flex items-start p-3.5 sm:p-4 border-2 rounded-2xl cursor-pointer transition-all ${
+                                      paymentMethod === 'Cartão de Débito (Online)'
+                                        ? 'border-purple-600 bg-purple-50/90 shadow-md scale-[1.01]'
+                                        : 'border-stone-200 bg-white hover:bg-stone-50'
+                                    }`}
+                                  >
+                                    <input
+                                      type="radio"
+                                      name="payment"
+                                      value="Cartão de Débito (Online)"
+                                      checked={paymentMethod === 'Cartão de Débito (Online)'}
+                                      onChange={(e) => {
+                                        setPaymentMode('online');
+                                        setPaymentMethod(e.target.value);
+                                      }}
+                                      className="w-5 h-5 text-purple-600 focus:ring-purple-500 mt-0.5"
+                                    />
+                                    <div className="ml-3 flex flex-col flex-1">
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span className="font-black text-stone-900 flex items-center gap-1.5 uppercase tracking-tight text-sm">
+                                          <CreditCard className="w-4 h-4 text-purple-600" />
+                                          <span>{frozenPaymentPlan === 'parcial' ? 'Cartão de Débito (50% Entrada)' : 'Cartão de Débito'}</span>
+                                        </span>
+                                        <span className="bg-purple-600 text-white text-[10px] px-2.5 py-0.5 rounded-full font-black tabular-nums">
+                                          {formatCurrency(frozenPaymentPlan === 'parcial' ? partialFrozenAmount : total)}
+                                        </span>
+                                      </div>
+                                      <span className="text-[11px] text-stone-500 font-medium leading-tight mt-0.5">
+                                        {frozenPaymentPlan === 'parcial'
+                                          ? `Débito de 50% agora + ${formatCurrency(remainingFrozenAmount)} na retirada no balcão.`
+                                          : 'Débito virtual seguro com aprovação imediata.'}
+                                      </span>
+                                    </div>
+                                  </label>
+                                </div>
+                              </div>
+                            )}
                           </div>
                         )}
                       </div>
                     ) : (
                       <>
-                        <p className="text-[10px] text-stone-500 mb-4 -mt-3 italic">Escolha uma modalidade abaixo para habilitar as opções específicas.</p>
+                        {/* Seletor rápido: 1 forma vs Múltiplas formas (Dividir Pagamento) */}
+                        <div className="grid grid-cols-2 gap-2.5 mb-4">
+                          <button
+                            type="button"
+                            onClick={() => disableSplitPayment()}
+                            className={`p-3 rounded-2xl border-2 text-left transition-all cursor-pointer ${
+                              !isSplitPayment
+                                ? 'border-orange-600 bg-orange-50/80 shadow-xs'
+                                : 'border-stone-200 bg-white hover:border-stone-300'
+                            }`}
+                          >
+                            <span className={`block text-xs font-black uppercase tracking-tight ${!isSplitPayment ? 'text-orange-700' : 'text-stone-800'}`}>
+                              1 Forma de Pagamento
+                            </span>
+                            <span className="block text-[10px] text-stone-500 font-medium mt-0.5">
+                              Pagar todo o valor em uma única forma
+                            </span>
+                          </button>
 
-                        <div className="space-y-4">
-                          {/* Seção 1: Pagamento Online (Mercado Pago: Pix, Crédito e Débito) */}
-                          {paymentMode === 'delivery' ? (
-                            /* Se o cliente escolheu Pagamento na Entrega, a seção online fica desabilitada e travada */
-                            <div className="p-4 bg-stone-100/80 border-2 border-dashed border-stone-300 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-3 text-stone-500 opacity-60">
-                              <div className="flex items-center gap-2.5 text-center sm:text-left">
-                                <div className="w-8 h-8 rounded-full bg-stone-200 text-stone-500 flex items-center justify-center shrink-0">
-                                  <Lock className="w-4 h-4" />
-                                </div>
-                                <div>
-                                  <p className="text-xs font-black uppercase tracking-wider text-stone-600">
-                                    Pagamento Online Desabilitado
-                                  </p>
-                                  <p className="text-[11px] text-stone-500 font-medium">
-                                    Você selecionou pagamento no balcão ({paymentMethod}).
-                                  </p>
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setPaymentMode(null);
-                                  setPaymentMethod('');
-                                }}
-                                className="px-3.5 py-2 bg-white hover:bg-stone-50 border border-stone-300 text-stone-700 hover:text-orange-600 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer shrink-0"
-                              >
-                                <RefreshCw className="w-3.5 h-3.5 text-blue-600" />
-                                <span>Mudar para Online</span>
-                              </button>
-                            </div>
-                          ) : storeInfo.mercadoPagoEnabled ? (
-                            <div className={`p-4 rounded-2xl border-2 transition-all ${
-                              paymentMode === 'online' 
-                                ? 'border-blue-600 bg-blue-50/40 shadow-sm' 
-                                : 'border-stone-200 bg-white hover:border-blue-200'
-                            }`}>
-                              <div className="flex items-center justify-between pl-1 mb-2.5">
-                                <span className="text-[10px] font-black text-blue-600 uppercase tracking-widest flex items-center gap-1.5">
-                                  Pagamento Online (Liberação Imediata)
-                                  {paymentMode === 'online' && (
-                                    <span className="bg-blue-600 text-white text-[9px] px-2 py-0.5 rounded-full font-black">
-                                      Ativo
-                                    </span>
-                                  )}
-                                </span>
-                                <span className="text-[10px] bg-blue-100 text-blue-700 font-bold px-2 py-0.5 rounded-full">
-                                  Mercado Pago
-                                </span>
-                              </div>
-                              
-                              <div className="grid grid-cols-1 gap-2.5">
-                                {/* Pix Online */}
-                                <label 
-                                  className={`flex items-start p-3.5 sm:p-4 border-2 rounded-2xl cursor-pointer transition-all ${
-                                    paymentMethod === 'Pix (Online)' 
-                                      ? 'border-blue-600 bg-blue-50/90 shadow-md scale-[1.01]' 
-                                      : 'border-stone-200 bg-white hover:bg-stone-50'
-                                  }`}
-                                >
-                                  <input 
-                                    type="radio" 
-                                    name="payment" 
-                                    value="Pix (Online)"
-                                    checked={paymentMethod === 'Pix (Online)'}
-                                    onChange={(e) => {
-                                      setPaymentMode('online');
-                                      setPaymentMethod(e.target.value);
-                                    }}
-                                    className="w-5 h-5 text-blue-600 focus:ring-blue-500 mt-0.5"
-                                  />
-                                  <div className="ml-3 flex flex-col flex-1">
-                                    <div className="flex items-center justify-between">
-                                      <span className="font-black text-stone-900 flex items-center gap-1.5 uppercase tracking-tight text-sm">
-                                        <QrCode className="w-4 h-4 text-emerald-600" />
-                                        Pix
-                                      </span>
-                                      <span className="bg-emerald-600 text-white text-[9px] px-2 py-0.5 rounded-full font-black">
-                                        Aprovação Imediata
-                                      </span>
-                                    </div>
-                                    <span className="text-[11px] text-stone-500 font-medium leading-tight mt-0.5">
-                                      QR Code e Copia e Cola.
-                                    </span>
-                                  </div>
-                                </label>
-
-                                {/* Cartão de Débito Online */}
-                                <label 
-                                  className={`flex items-start p-3.5 sm:p-4 border-2 rounded-2xl cursor-pointer transition-all ${
-                                    paymentMethod === 'Cartão de Débito (Online)'
-                                      ? 'border-blue-600 bg-blue-50/90 shadow-md scale-[1.01]' 
-                                      : 'border-stone-200 bg-white hover:bg-stone-50'
-                                  }`}
-                                >
-                                  <input 
-                                    type="radio" 
-                                    name="payment" 
-                                    value="Cartão de Débito (Online)"
-                                    checked={paymentMethod === 'Cartão de Débito (Online)'}
-                                    onChange={(e) => {
-                                      setPaymentMode('online');
-                                      setPaymentMethod(e.target.value);
-                                    }}
-                                    className="w-5 h-5 text-blue-600 focus:ring-blue-500 mt-0.5"
-                                  />
-                                  <div className="ml-3 flex flex-col flex-1">
-                                    <div className="flex items-center justify-between">
-                                      <span className="font-black text-stone-900 flex items-center gap-1.5 uppercase tracking-tight text-sm">
-                                        <CreditCard className="w-4 h-4 text-purple-600" />
-                                        Cartão de Débito
-                                      </span>
-                                      <span className="bg-purple-600 text-white text-[9px] px-2 py-0.5 rounded-full font-black">
-                                        Débito Imediato
-                                      </span>
-                                    </div>
-                                    <span className="text-[11px] text-stone-500 font-medium leading-tight mt-0.5">
-                                      Débito virtual seguro.
-                                    </span>
-                                  </div>
-                                </label>
-                              </div>
-                            </div>
-                          ) : (
-                            <div className="bg-stone-100 p-3.5 rounded-2xl border border-stone-200 text-stone-600 text-xs flex items-center gap-2.5">
-                              <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
-                              <span>Pagamento Online desativado no momento. Escolha uma opção de pagamento no balcão.</span>
-                            </div>
-                          )}
-
-                          {/* Seção 2: Pagamento no Balcão */}
-                          {paymentMode === 'online' ? (
-                            /* Se o cliente escolheu Pagamento Online, a seção no balcão fica desabilitada e travada */
-                            <div className="p-4 bg-stone-100/80 border-2 border-dashed border-stone-300 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-3 text-stone-500 opacity-60">
-                              <div className="flex items-center gap-2.5 text-center sm:text-left">
-                                <div className="w-8 h-8 rounded-full bg-stone-200 text-stone-500 flex items-center justify-center shrink-0">
-                                  <Lock className="w-4 h-4" />
-                                </div>
-                                <div>
-                                  <p className="text-xs font-black uppercase tracking-wider text-stone-600">
-                                    Pagamento no Balcão Desabilitado
-                                  </p>
-                                  <p className="text-[11px] text-stone-500 font-medium">
-                                    Você selecionou pagamento online ({paymentMethod}).
-                                  </p>
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setPaymentMode(null);
-                                  setPaymentMethod('');
-                                }}
-                                className="px-3.5 py-2 bg-white hover:bg-stone-50 border border-stone-300 text-stone-700 hover:text-orange-600 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer shrink-0"
-                              >
-                                <RefreshCw className="w-3.5 h-3.5 text-orange-600" />
-                                <span>Mudar para Pagamento na Retirada</span>
-                              </button>
-                            </div>
-                          ) : (
-                            <div className={`p-4 rounded-2xl border-2 transition-all ${
-                              paymentMode === 'delivery' 
-                                ? 'border-orange-600 bg-orange-50/40 shadow-sm' 
-                                : 'border-stone-200 bg-white hover:border-orange-200'
-                            }`}>
-                              <div className="flex items-center justify-between pl-1 mb-2.5">
-                                <span className="text-[10px] font-black text-orange-600 uppercase tracking-widest flex items-center gap-1.5">
-                                  Pagamento no Balcão
-                                  {paymentMode === 'delivery' && (
-                                    <span className="bg-orange-600 text-white text-[9px] px-2 py-0.5 rounded-full font-black">
-                                      Ativo
-                                    </span>
-                                  )}
-                                </span>
-                                <span className="text-[10px] bg-orange-100 text-orange-700 font-bold px-2 py-0.5 rounded-full">
-                                  Presencial
-                                </span>
-                              </div>
-
-                              <div className="grid grid-cols-1 gap-2.5">
-                                {['Pix', 'Dinheiro', 'Débito'].map(method => (
-                                  <label 
-                                    key={method} 
-                                    className={`flex items-center p-3.5 sm:p-4 border-2 rounded-2xl cursor-pointer transition-all ${
-                                      paymentMethod === method ? 'border-orange-600 bg-orange-50/90 shadow-sm' : 'border-stone-200 bg-white hover:bg-stone-50'
-                                    }`}
-                                  >
-                                    <input 
-                                      type="radio" 
-                                      name="payment" 
-                                      value={method}
-                                      checked={paymentMethod === method}
-                                      onChange={(e) => {
-                                        setPaymentMode('delivery');
-                                        setPaymentMethod(e.target.value);
-                                      }}
-                                      className="w-5 h-5 text-orange-600 focus:ring-orange-500"
-                                    />
-                                    <span className="ml-3 font-black text-stone-800 uppercase tracking-tight text-sm">{method}</span>
-                                  </label>
-                                ))}
-                              </div>
-                            </div>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => enableSplitPayment(false)}
+                            className={`p-3 rounded-2xl border-2 text-left transition-all cursor-pointer ${
+                              isSplitPayment
+                                ? 'border-orange-600 bg-orange-50/80 shadow-xs'
+                                : 'border-stone-200 bg-white hover:border-orange-300'
+                            }`}
+                          >
+                            <span className={`block text-xs font-black uppercase tracking-tight ${isSplitPayment ? 'text-orange-700' : 'text-stone-800'}`}>
+                              Dividir em Várias Formas
+                            </span>
+                            <span className="block text-[10px] text-stone-500 font-medium mt-0.5">
+                              Ex: Dinheiro + Cartão, 2 Cartões, Pix...
+                            </span>
+                          </button>
                         </div>
+
+                        {isSplitPayment ? (
+                          <div className="p-4 rounded-2xl border-2 border-orange-500 bg-orange-50/35 space-y-3.5 shadow-sm animate-in fade-in duration-150">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <span className="text-[11px] font-black text-orange-700 uppercase tracking-wider block">
+                                  Escolha as Formas e Valores
+                                </span>
+                                <p className="text-[11px] text-stone-600 font-medium">
+                                  Combine quantas formas quiser (dinheiro, cartões, Pix) até fechar {formatCurrency(total)}.
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={distributeSplitsEqually}
+                                className="px-3 py-1.5 rounded-xl bg-white hover:bg-orange-100 border border-orange-300 text-[11px] font-black text-orange-800 cursor-pointer transition-colors shrink-0"
+                              >
+                                Dividir Igualmente
+                              </button>
+                            </div>
+
+                            <div className="space-y-2.5">
+                              {paymentSplits.map((split, idx) => (
+                                <div key={split.id} className="bg-white border border-stone-200 rounded-xl p-3 space-y-2 shadow-2xs">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[10px] font-black uppercase tracking-wider text-stone-500">
+                                      Forma {idx + 1}
+                                    </span>
+                                    <div className="flex items-center gap-1.5">
+                                      {Math.abs(splitSummary.diff) >= 0.01 && (
+                                        <button
+                                          type="button"
+                                          onClick={() => fillRemainingIntoSplit(split.id)}
+                                          className="text-[10px] font-black text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2 py-0.5 rounded-lg cursor-pointer"
+                                        >
+                                          Completar Restante
+                                        </button>
+                                      )}
+                                      {paymentSplits.length > 2 && (
+                                        <button
+                                          type="button"
+                                          onClick={() => removeSplitRow(split.id)}
+                                          className="p-1 text-red-500 hover:bg-red-50 rounded-lg cursor-pointer"
+                                          title="Remover forma"
+                                        >
+                                          <Trash2 className="w-3.5 h-3.5" />
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                                    <select
+                                      value={split.method}
+                                      onChange={(e) => handleSplitMethodChange(split.id, e.target.value)}
+                                      className="sm:col-span-7 w-full px-3 py-2.5 bg-stone-50 border border-stone-300 rounded-xl text-xs font-bold text-stone-900 focus:ring-2 focus:ring-orange-500 outline-none"
+                                    >
+                                      <optgroup label="No Balcão (Na Retirada)">
+                                        <option value="Dinheiro">Dinheiro (Balcão)</option>
+                                        <option value="Pix">Pix (Balcão)</option>
+                                        <option value="Cartão de Débito">Cartão de Débito (Balcão)</option>
+                                        <option value="Cartão de Crédito">Cartão de Crédito (Balcão)</option>
+                                      </optgroup>
+                                      {storeInfo.mercadoPagoEnabled && (
+                                        <optgroup label="Online (Pagar Agora)">
+                                          <option value="Pix (Online)">Pix (Online - Agora)</option>
+                                          <option value="Cartão de Débito (Online)">Cartão de Débito (Online - Agora)</option>
+                                          <option value="Cartão de Crédito (Online)">Cartão de Crédito (Online - Agora)</option>
+                                        </optgroup>
+                                      )}
+                                    </select>
+
+                                    <div className="sm:col-span-5 relative">
+                                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-black text-stone-500">R$</span>
+                                      <input
+                                        type="text"
+                                        inputMode="decimal"
+                                        value={split.amountStr}
+                                        onChange={(e) => handleSplitAmountChange(split.id, e.target.value)}
+                                        placeholder="0,00"
+                                        className="w-full pl-9 pr-3 py-2.5 bg-white border border-stone-300 rounded-xl text-sm font-black text-stone-900 tabular-nums focus:ring-2 focus:ring-orange-500 outline-none"
+                                      />
+                                    </div>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => addSplitRow(false)}
+                              className="w-full py-2.5 px-3 rounded-xl border-2 border-dashed border-orange-300 bg-white hover:bg-orange-50 text-orange-700 font-black text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                            >
+                              <Plus className="w-4 h-4" />
+                              <span>Adicionar Mais Uma Forma (3ª, 4ª...)</span>
+                            </button>
+
+                            {/* Resumo ao vivo da soma das formas */}
+                            <div className={`rounded-xl p-3.5 border text-xs font-bold space-y-1.5 ${
+                              splitSummary.isValid
+                                ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                                : splitSummary.diff > 0
+                                ? 'bg-amber-50 border-amber-300 text-amber-950'
+                                : 'bg-red-50 border-red-300 text-red-950'
+                            }`}>
+                              <div className="flex items-center justify-between">
+                                <span>Total do Pedido:</span>
+                                <span className="font-black tabular-nums">{formatCurrency(total)}</span>
+                              </div>
+                              <div className="flex items-center justify-between">
+                                <span>Soma das Formas:</span>
+                                <span className="font-black tabular-nums">{formatCurrency(splitSummary.sum)}</span>
+                              </div>
+                              {splitSummary.hasOnline && splitSummary.hasBalcao && (
+                                <div className="text-[11px] bg-white/80 rounded-lg px-2.5 py-1.5 border border-current/15 flex flex-wrap justify-between gap-1">
+                                  <span>Paga agora online: <strong>{formatCurrency(splitSummary.onlineSum)}</strong></span>
+                                  <span>Paga no balcão: <strong>{formatCurrency(splitSummary.balcaoSum)}</strong></span>
+                                </div>
+                              )}
+                              <div className="pt-1 border-t border-current/15 font-black">
+                                {splitSummary.isValid ? (
+                                  <span className="text-emerald-700">✓ Valor fechado corretamente! Pode finalizar o pedido.</span>
+                                ) : splitSummary.diff > 0 ? (
+                                  <span>Falta distribuir: {formatCurrency(splitSummary.diff)}</span>
+                                ) : (
+                                  <span>Passou {formatCurrency(Math.abs(splitSummary.diff))} do valor total</span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            <p className="text-[10px] text-stone-500 mb-4 -mt-1 italic">Escolha uma modalidade abaixo para habilitar as opções específicas.</p>
+
+                            <div className="space-y-4">
+                              {/* Seção 1: Pagamento Online (Mercado Pago: Pix, Crédito e Débito) */}
+                              {paymentMode === 'delivery' ? (
+                                /* Se o cliente escolheu Pagamento na Entrega, a seção online fica desabilitada e travada */
+                                <div className="p-4 bg-stone-100/80 border-2 border-dashed border-stone-300 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-3 text-stone-500 opacity-60">
+                                  <div className="flex items-center gap-2.5 text-center sm:text-left">
+                                    <div className="w-8 h-8 rounded-full bg-stone-200 text-stone-500 flex items-center justify-center shrink-0">
+                                      <Lock className="w-4 h-4" />
+                                    </div>
+                                    <div>
+                                      <p className="text-xs font-black uppercase tracking-wider text-stone-600">
+                                        Pagamento Online Desabilitado
+                                      </p>
+                                      <p className="text-[11px] text-stone-500 font-medium">
+                                        Você selecionou pagamento no balcão ({paymentMethod}).
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setPaymentMode(null);
+                                      setPaymentMethod('');
+                                    }}
+                                    className="px-3.5 py-2 bg-white hover:bg-stone-50 border border-stone-300 text-stone-700 hover:text-orange-600 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer shrink-0"
+                                  >
+                                    <RefreshCw className="w-3.5 h-3.5 text-blue-600" />
+                                    <span>Mudar para Online</span>
+                                  </button>
+                                </div>
+                              ) : storeInfo.mercadoPagoEnabled ? (
+                                <div className={`p-4 rounded-2xl border-2 transition-all ${
+                                  paymentMode === 'online' 
+                                    ? 'border-blue-600 bg-blue-50/40 shadow-sm' 
+                                    : 'border-stone-200 bg-white hover:border-blue-200'
+                                }`}>
+                                  <div className="flex items-center justify-between pl-1 mb-2.5">
+                                    <span className="text-[10px] font-black text-blue-600 uppercase tracking-widest flex items-center gap-1.5">
+                                      Pagamento Online (Liberação Imediata)
+                                      {paymentMode === 'online' && (
+                                        <span className="bg-blue-600 text-white text-[9px] px-2 py-0.5 rounded-full font-black">
+                                          Ativo
+                                        </span>
+                                      )}
+                                    </span>
+                                    <span className="text-[10px] bg-blue-100 text-blue-700 font-bold px-2 py-0.5 rounded-full">
+                                      Mercado Pago
+                                    </span>
+                                  </div>
+                                  
+                                  <div className="grid grid-cols-1 gap-2.5">
+                                    {/* Pix Online */}
+                                    <label 
+                                      className={`flex items-start p-3.5 sm:p-4 border-2 rounded-2xl cursor-pointer transition-all ${
+                                        paymentMethod === 'Pix (Online)' 
+                                          ? 'border-blue-600 bg-blue-50/90 shadow-md scale-[1.01]' 
+                                          : 'border-stone-200 bg-white hover:bg-stone-50'
+                                      }`}
+                                    >
+                                      <input 
+                                        type="radio" 
+                                        name="payment" 
+                                        value="Pix (Online)"
+                                        checked={paymentMethod === 'Pix (Online)'}
+                                        onChange={(e) => {
+                                          setPaymentMode('online');
+                                          setPaymentMethod(e.target.value);
+                                        }}
+                                        className="w-5 h-5 text-blue-600 focus:ring-blue-500 mt-0.5"
+                                      />
+                                      <div className="ml-3 flex flex-col flex-1">
+                                        <div className="flex items-center justify-between">
+                                          <span className="font-black text-stone-900 flex items-center gap-1.5 uppercase tracking-tight text-sm">
+                                            <QrCode className="w-4 h-4 text-emerald-600" />
+                                            Pix
+                                          </span>
+                                          <span className="bg-emerald-600 text-white text-[9px] px-2 py-0.5 rounded-full font-black">
+                                            Aprovação Imediata
+                                          </span>
+                                        </div>
+                                        <span className="text-[11px] text-stone-500 font-medium leading-tight mt-0.5">
+                                          QR Code e Copia e Cola.
+                                        </span>
+                                      </div>
+                                    </label>
+
+                                    {/* Cartão de Débito Online */}
+                                    <label 
+                                      className={`flex items-start p-3.5 sm:p-4 border-2 rounded-2xl cursor-pointer transition-all ${
+                                        paymentMethod === 'Cartão de Débito (Online)'
+                                          ? 'border-blue-600 bg-blue-50/90 shadow-md scale-[1.01]' 
+                                          : 'border-stone-200 bg-white hover:bg-stone-50'
+                                      }`}
+                                    >
+                                      <input 
+                                        type="radio" 
+                                        name="payment" 
+                                        value="Cartão de Débito (Online)"
+                                        checked={paymentMethod === 'Cartão de Débito (Online)'}
+                                        onChange={(e) => {
+                                          setPaymentMode('online');
+                                          setPaymentMethod(e.target.value);
+                                        }}
+                                        className="w-5 h-5 text-blue-600 focus:ring-blue-500 mt-0.5"
+                                      />
+                                      <div className="ml-3 flex flex-col flex-1">
+                                        <div className="flex items-center justify-between">
+                                          <span className="font-black text-stone-900 flex items-center gap-1.5 uppercase tracking-tight text-sm">
+                                            <CreditCard className="w-4 h-4 text-purple-600" />
+                                            Cartão de Débito
+                                          </span>
+                                          <span className="bg-purple-600 text-white text-[9px] px-2 py-0.5 rounded-full font-black">
+                                            Débito Imediato
+                                          </span>
+                                        </div>
+                                        <span className="text-[11px] text-stone-500 font-medium leading-tight mt-0.5">
+                                          Débito virtual seguro.
+                                        </span>
+                                      </div>
+                                    </label>
+
+                                    {/* Cartão de Crédito Online */}
+                                    <label 
+                                      className={`flex items-start p-3.5 sm:p-4 border-2 rounded-2xl cursor-pointer transition-all ${
+                                        paymentMethod === 'Cartão de Crédito (Online)'
+                                          ? 'border-blue-600 bg-blue-50/90 shadow-md scale-[1.01]' 
+                                          : 'border-stone-200 bg-white hover:bg-stone-50'
+                                      }`}
+                                    >
+                                      <input 
+                                        type="radio" 
+                                        name="payment" 
+                                        value="Cartão de Crédito (Online)"
+                                        checked={paymentMethod === 'Cartão de Crédito (Online)'}
+                                        onChange={(e) => {
+                                          setPaymentMode('online');
+                                          setPaymentMethod(e.target.value);
+                                        }}
+                                        className="w-5 h-5 text-blue-600 focus:ring-blue-500 mt-0.5"
+                                      />
+                                      <div className="ml-3 flex flex-col flex-1">
+                                        <div className="flex items-center justify-between">
+                                          <span className="font-black text-stone-900 flex items-center gap-1.5 uppercase tracking-tight text-sm">
+                                            <CreditCard className="w-4 h-4 text-blue-600" />
+                                            Cartão de Crédito
+                                          </span>
+                                          <span className="bg-blue-600 text-white text-[9px] px-2 py-0.5 rounded-full font-black">
+                                            Crédito Online
+                                          </span>
+                                        </div>
+                                        <span className="text-[11px] text-stone-500 font-medium leading-tight mt-0.5">
+                                          Crédito virtual seguro com aprovação imediata.
+                                        </span>
+                                      </div>
+                                    </label>
+                                  </div>
+                                </div>
+                              ) : (
+                                <div className="bg-stone-100 p-3.5 rounded-2xl border border-stone-200 text-stone-600 text-xs flex items-center gap-2.5">
+                                  <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+                                  <span>Pagamento Online desativado no momento. Escolha uma opção de pagamento no balcão.</span>
+                                </div>
+                              )}
+
+                              {/* Seção 2: Pagamento no Balcão */}
+                              {paymentMode === 'online' ? (
+                                /* Se o cliente escolheu Pagamento Online, a seção no balcão fica desabilitada e travada */
+                                <div className="p-4 bg-stone-100/80 border-2 border-dashed border-stone-300 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-3 text-stone-500 opacity-60">
+                                  <div className="flex items-center gap-2.5 text-center sm:text-left">
+                                    <div className="w-8 h-8 rounded-full bg-stone-200 text-stone-500 flex items-center justify-center shrink-0">
+                                      <Lock className="w-4 h-4" />
+                                    </div>
+                                    <div>
+                                      <p className="text-xs font-black uppercase tracking-wider text-stone-600">
+                                        Pagamento no Balcão Desabilitado
+                                      </p>
+                                      <p className="text-[11px] text-stone-500 font-medium">
+                                        Você selecionou pagamento online ({paymentMethod}).
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setPaymentMode(null);
+                                      setPaymentMethod('');
+                                    }}
+                                    className="px-3.5 py-2 bg-white hover:bg-stone-50 border border-stone-300 text-stone-700 hover:text-orange-600 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer shrink-0"
+                                  >
+                                    <RefreshCw className="w-3.5 h-3.5 text-orange-600" />
+                                    <span>Mudar para Pagamento na Retirada</span>
+                                  </button>
+                                </div>
+                              ) : (
+                                <div className={`p-4 rounded-2xl border-2 transition-all ${
+                                  paymentMode === 'delivery' 
+                                    ? 'border-orange-600 bg-orange-50/40 shadow-sm' 
+                                    : 'border-stone-200 bg-white hover:border-orange-200'
+                                }`}>
+                                  <div className="flex items-center justify-between pl-1 mb-2.5">
+                                    <span className="text-[10px] font-black text-orange-600 uppercase tracking-widest flex items-center gap-1.5">
+                                      Pagamento no Balcão
+                                      {paymentMode === 'delivery' && (
+                                        <span className="bg-orange-600 text-white text-[9px] px-2 py-0.5 rounded-full font-black">
+                                          Ativo
+                                        </span>
+                                      )}
+                                    </span>
+                                    <span className="text-[10px] bg-orange-100 text-orange-700 font-bold px-2 py-0.5 rounded-full">
+                                      Presencial
+                                    </span>
+                                  </div>
+
+                                  <div className="grid grid-cols-1 gap-2.5">
+                                    {['Pix', 'Dinheiro', 'Cartão de Débito', 'Cartão de Crédito'].map(method => (
+                                      <label 
+                                        key={method} 
+                                        className={`flex items-center p-3.5 sm:p-4 border-2 rounded-2xl cursor-pointer transition-all ${
+                                          paymentMethod === method ? 'border-orange-600 bg-orange-50/90 shadow-sm' : 'border-stone-200 bg-white hover:bg-stone-50'
+                                        }`}
+                                      >
+                                        <input 
+                                          type="radio" 
+                                          name="payment" 
+                                          value={method}
+                                          checked={paymentMethod === method}
+                                          onChange={(e) => {
+                                            setPaymentMode('delivery');
+                                            setPaymentMethod(e.target.value);
+                                          }}
+                                          className="w-5 h-5 text-orange-600 focus:ring-orange-500"
+                                        />
+                                        <span className="ml-3 font-black text-stone-800 uppercase tracking-tight text-sm">{method}</span>
+                                      </label>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          </>
+                        )}
                       </>
                     )}
                   </div>
@@ -7061,15 +7843,21 @@ export default function Menu() {
                         isTableOrder ? 'Confirmar Pedido da Mesa' : (
                           hasFrozenInCart && !frozenPaymentPlan
                             ? 'Escolha Pagamento Integral ou Parcial'
-                            : (hasFrozenInCart && frozenPaymentPlan === 'parcial'
-                                ? (paymentMethod === 'Pix (Online)'
-                                    ? `Pagar 50% no Pix (${formatCurrency(partialFrozenAmount)})`
-                                    : paymentMethod === 'Cartão de Débito (Online)'
-                                      ? `Pagar 50% no Débito (${formatCurrency(partialFrozenAmount)})`
-                                      : 'Selecione Pix ou Débito (50%)')
-                                : (paymentMethod === 'Pix (Online)' || paymentMethod === 'Pagamento Online (Pix MP)' 
-                                    ? `Ir para Pagamento Pix (${formatCurrency(total)})` 
-                                    : (paymentMethod.includes('Online') ? `Pagar com Cartão Online (${formatCurrency(total)})` : 'Finalizar Pedido')))
+                            : isSplitPayment
+                              ? (!splitSummary.isValid
+                                  ? 'Ajuste os Valores das Formas'
+                                  : splitSummary.hasOnline
+                                    ? `Pagar Parte Online (${formatCurrency(splitSummary.onlineSum)})`
+                                    : `Finalizar com ${paymentSplits.length} Formas (${formatCurrency(total)})`)
+                              : (hasFrozenInCart && frozenPaymentPlan === 'parcial'
+                                  ? (paymentMethod === 'Pix (Online)'
+                                      ? `Pagar 50% no Pix (${formatCurrency(partialFrozenAmount)})`
+                                      : paymentMethod === 'Cartão de Débito (Online)'
+                                        ? `Pagar 50% no Débito (${formatCurrency(partialFrozenAmount)})`
+                                        : 'Selecione Pix ou Débito (50%)')
+                                  : (paymentMethod === 'Pix (Online)' || paymentMethod === 'Pagamento Online (Pix MP)' 
+                                      ? `Ir para Pagamento Pix (${formatCurrency(total)})` 
+                                      : (paymentMethod.includes('Online') ? `Pagar com Cartão Online (${formatCurrency(total)})` : 'Finalizar Pedido')))
                         )
                       )
                     )}
@@ -7105,7 +7893,9 @@ export default function Menu() {
                   </div>
                   <div>
                     <h3 className="text-sm font-black text-stone-900 uppercase tracking-tight">Pagamento Pix Online</h3>
-                    <p className="text-[10px] text-stone-500 font-semibold">Mercado Pago Integrado</p>
+                    <p className="text-[10px] text-stone-500 font-semibold">
+                      {activePixPayment.splitStepLabel || 'Mercado Pago Integrado'}
+                    </p>
                   </div>
                 </div>
                 <div className="text-right">
@@ -7118,12 +7908,16 @@ export default function Menu() {
               {/* Total Amount Notice */}
               <div className="w-full bg-emerald-50/80 border border-emerald-200 rounded-2xl p-3.5 mb-4 text-center">
                 <p className="text-[11px] font-bold text-emerald-800 uppercase tracking-wider">
-                  {activePixPayment.isPartialPayment ? 'Valor da Entrada (50% - Congelados)' : 'Valor do Pedido'}
+                  {activePixPayment.splitStepLabel
+                    ? activePixPayment.splitStepLabel
+                    : activePixPayment.isPartialPayment
+                    ? 'Valor da Entrada (50% - Congelados)'
+                    : 'Valor do Pedido'}
                 </p>
                 <p className="text-3xl font-black text-emerald-950 tabular-nums mt-0.5">{formatCurrency(activePixPayment.amount)}</p>
-                {activePixPayment.isPartialPayment && (
+                {activePixPayment.isPartialPayment && (activePixPayment.remainingAmount || 0) > 0 && (
                   <p className="text-[11px] font-bold text-stone-700 mt-1">
-                    Total: {formatCurrency(activePixPayment.totalOrderAmount || total)} • Saldo 50% na Retirada: {formatCurrency(activePixPayment.remainingAmount || 0)}
+                    Total: {formatCurrency(activePixPayment.totalOrderAmount || total)} • Restante na Retirada: {formatCurrency(activePixPayment.remainingAmount || 0)}
                   </p>
                 )}
                 <p className="text-[11px] font-bold text-emerald-800 mt-1.5 flex items-center justify-center gap-1.5">
@@ -7253,9 +8047,13 @@ export default function Menu() {
                   type="button"
                   onClick={() => {
                     setActivePixPayment(null);
-                    setFrozenPaymentPlan(null);
-                    setPaymentMode(null);
-                    setPaymentMethod('');
+                    setSplitOnlineSession(null);
+                    splitOnlineSessionRef.current = null;
+                    if (!isSplitPayment) {
+                      setFrozenPaymentPlan(null);
+                      setPaymentMode(null);
+                      setPaymentMethod('');
+                    }
                   }}
                   className="w-full py-2.5 text-stone-600 hover:text-stone-900 text-xs font-bold transition-colors cursor-pointer text-center bg-stone-100 hover:bg-stone-200 rounded-xl"
                 >
@@ -7285,13 +8083,21 @@ export default function Menu() {
                       {activeCardPayment.type === 'credit' ? 'Cartão de Crédito Online' : 'Cartão de Débito Online'}
                     </h3>
                     <p className="text-[11px] text-stone-500 font-semibold">
-                      {activeCardPayment.isPartialPayment ? 'Entrada 50% • Saldo na Retirada' : 'Pagamento Seguro com Criptografia'}
+                      {activeCardPayment.splitStepLabel
+                        ? activeCardPayment.splitStepLabel
+                        : activeCardPayment.isPartialPayment
+                        ? 'Entrada 50% • Saldo na Retirada'
+                        : 'Pagamento Seguro com Criptografia'}
                     </p>
                   </div>
                 </div>
                 <button 
                   type="button"
-                  onClick={() => setActiveCardPayment(null)}
+                  onClick={() => {
+                    setActiveCardPayment(null);
+                    setSplitOnlineSession(null);
+                    splitOnlineSessionRef.current = null;
+                  }}
                   className="p-1.5 text-stone-400 hover:text-stone-700 rounded-full hover:bg-stone-100"
                 >
                   <X className="w-5 h-5" />
@@ -7301,10 +8107,14 @@ export default function Menu() {
               {/* Amount banner */}
               <div className="bg-blue-50/70 border border-blue-200 rounded-2xl p-3.5 mb-4 text-center">
                 <span className="text-[10px] font-black uppercase tracking-wider text-blue-700">
-                  {activeCardPayment.isPartialPayment ? 'Entrada 50% a Pagar Agora' : 'Total a Pagar'}
+                  {activeCardPayment.splitStepLabel
+                    ? activeCardPayment.splitStepLabel
+                    : activeCardPayment.isPartialPayment
+                    ? 'Entrada 50% a Pagar Agora'
+                    : 'Total a Pagar'}
                 </span>
                 <div className="text-2xl font-black text-blue-950 tabular-nums mt-0.5">{formatCurrency(activeCardPayment.amount)}</div>
-                {activeCardPayment.isPartialPayment && (
+                {activeCardPayment.isPartialPayment && (activeCardPayment.remainingAmount || 0) > 0 && (
                   <div className="text-[11px] font-bold text-stone-700 mt-1">
                     Total do Pedido: {formatCurrency(activeCardPayment.totalOrderAmount || total)} • Restante na Retirada: {formatCurrency(activeCardPayment.remainingAmount || 0)}
                   </div>
