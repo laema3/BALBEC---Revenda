@@ -3354,7 +3354,7 @@ export default function Menu() {
       },
       {
         id: `split_${Date.now()}_2`,
-        method: frozenOnly ? 'Cartão de Débito (Online)' : 'Cartão de Crédito',
+        method: frozenOnly ? 'Cartão de Débito (Online)' : 'Cartão de Débito',
         amountStr: formatSplitAmountInput(half2),
       },
     ]);
@@ -3418,8 +3418,8 @@ export default function Menu() {
 
   const addSplitRow = (frozenOnly: boolean) => {
     const suggestedPool = frozenOnly
-      ? ['Pix (Online)', 'Cartão de Débito (Online)', 'Cartão de Crédito (Online)']
-      : ['Pix', 'Cartão de Débito', 'Cartão de Crédito', 'Dinheiro'];
+      ? ['Pix (Online)', 'Cartão de Débito (Online)']
+      : ['Pix', 'Cartão de Débito', 'Dinheiro'];
     setPaymentSplits((prev) => {
       const used = new Set(prev.map((r) => r.method));
       const nextMethod = suggestedPool.find((m) => !used.has(m)) || suggestedPool[prev.length % suggestedPool.length];
@@ -7185,7 +7185,6 @@ export default function Menu() {
                                         >
                                           <option value="Pix (Online)">Pix (Online)</option>
                                           <option value="Cartão de Débito (Online)">Cartão de Débito (Online)</option>
-                                          <option value="Cartão de Crédito (Online)">Cartão de Crédito (Online)</option>
                                         </select>
                                         <div className="sm:col-span-5 relative">
                                           <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-black text-stone-500">R$</span>
@@ -7434,13 +7433,11 @@ export default function Menu() {
                                         <option value="Dinheiro">Dinheiro (Balcão)</option>
                                         <option value="Pix">Pix (Balcão)</option>
                                         <option value="Cartão de Débito">Cartão de Débito (Balcão)</option>
-                                        <option value="Cartão de Crédito">Cartão de Crédito (Balcão)</option>
                                       </optgroup>
                                       {storeInfo.mercadoPagoEnabled && (
                                         <optgroup label="Online (Pagar Agora)">
                                           <option value="Pix (Online)">Pix (Online - Agora)</option>
                                           <option value="Cartão de Débito (Online)">Cartão de Débito (Online - Agora)</option>
-                                          <option value="Cartão de Crédito (Online)">Cartão de Crédito (Online - Agora)</option>
                                         </optgroup>
                                       )}
                                     </select>
@@ -7627,41 +7624,6 @@ export default function Menu() {
                                         </span>
                                       </div>
                                     </label>
-
-                                    {/* Cartão de Crédito Online */}
-                                    <label 
-                                      className={`flex items-start p-3.5 sm:p-4 border-2 rounded-2xl cursor-pointer transition-all ${
-                                        paymentMethod === 'Cartão de Crédito (Online)'
-                                          ? 'border-blue-600 bg-blue-50/90 shadow-md scale-[1.01]' 
-                                          : 'border-stone-200 bg-white hover:bg-stone-50'
-                                      }`}
-                                    >
-                                      <input 
-                                        type="radio" 
-                                        name="payment" 
-                                        value="Cartão de Crédito (Online)"
-                                        checked={paymentMethod === 'Cartão de Crédito (Online)'}
-                                        onChange={(e) => {
-                                          setPaymentMode('online');
-                                          setPaymentMethod(e.target.value);
-                                        }}
-                                        className="w-5 h-5 text-blue-600 focus:ring-blue-500 mt-0.5"
-                                      />
-                                      <div className="ml-3 flex flex-col flex-1">
-                                        <div className="flex items-center justify-between">
-                                          <span className="font-black text-stone-900 flex items-center gap-1.5 uppercase tracking-tight text-sm">
-                                            <CreditCard className="w-4 h-4 text-blue-600" />
-                                            Cartão de Crédito
-                                          </span>
-                                          <span className="bg-blue-600 text-white text-[9px] px-2 py-0.5 rounded-full font-black">
-                                            Crédito Online
-                                          </span>
-                                        </div>
-                                        <span className="text-[11px] text-stone-500 font-medium leading-tight mt-0.5">
-                                          Crédito virtual seguro com aprovação imediata.
-                                        </span>
-                                      </div>
-                                    </label>
                                   </div>
                                 </div>
                               ) : (
@@ -7721,7 +7683,7 @@ export default function Menu() {
                                   </div>
 
                                   <div className="grid grid-cols-1 gap-2.5">
-                                    {['Pix', 'Dinheiro', 'Cartão de Débito', 'Cartão de Crédito'].map(method => (
+                                    {['Pix', 'Dinheiro', 'Cartão de Débito'].map(method => (
                                       <label 
                                         key={method} 
                                         className={`flex items-center p-3.5 sm:p-4 border-2 rounded-2xl cursor-pointer transition-all ${
