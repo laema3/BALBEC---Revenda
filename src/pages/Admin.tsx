@@ -903,11 +903,11 @@ export default function Admin() {
   const [inStoreMaxRadiusMetersState, setInStoreMaxRadiusMetersState] = useState<number>(storeInfo.inStoreMaxRadiusMeters || 150);
   const [inStorePinValidationState, setInStorePinValidationState] = useState<boolean>(storeInfo.inStorePinValidation || false);
   const [inStorePinCodeState, setInStorePinCodeState] = useState<string>(storeInfo.inStorePinCode || '1234');
-  const [preferredPrinterNameState, setPreferredPrinterNameState] = useState<string>(storeInfo.preferredPrinterName || 'EPSON TM-T20X (Rede 192.168.0.90)');
-  const [caixaPrinterNameState, setCaixaPrinterNameState] = useState<string>(storeInfo.caixaPrinterName || 'EPSON TM-T20X (Rede 192.168.0.90)');
+  const [preferredPrinterNameState, setPreferredPrinterNameState] = useState<string>(storeInfo.preferredPrinterName || 'Impressora Padrão do Windows');
+  const [caixaPrinterNameState, setCaixaPrinterNameState] = useState<string>(storeInfo.caixaPrinterName || 'PADRAO_WINDOWS');
   const [autoPrintOrdersOnCaixaState, setAutoPrintOrdersOnCaixaState] = useState<boolean>(storeInfo.autoPrintOrdersOnCaixa ?? true);
   const [printerConnectionTypeState, setPrinterConnectionTypeState] = useState<'network' | 'windows' | 'usb'>(storeInfo.printerConnectionType || 'network');
-  const [networkPrinterIpState, setNetworkPrinterIpState] = useState<string>(storeInfo.networkPrinterIp || '192.168.0.90');
+  const [networkPrinterIpState, setNetworkPrinterIpState] = useState<string>(storeInfo.networkPrinterIp || '192.168.0.171');
   const [networkPrinterPortState, setNetworkPrinterPortState] = useState<number>(storeInfo.networkPrinterPort || 9100);
   const [mercadoPagoEnabledState, setMercadoPagoEnabledState] = useState<boolean>(storeInfo.mercadoPagoEnabled !== false);
   const [mercadoPagoAccessTokenState, setMercadoPagoAccessTokenState] = useState<string>(storeInfo.mercadoPagoAccessToken || '');
@@ -928,21 +928,13 @@ export default function Admin() {
           ? JSON.parse(storeInfo.configuredPrinters)
           : storeInfo.configuredPrinters;
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed.map((p: any) => {
-            if (/elgin/i.test(p.name || '')) {
-              return { ...p, isOrderPrinter: false, name: 'Elgin i9 (Ignorada para Pedidos)' };
-            }
-            if (/epson/i.test(p.name || '')) {
-              return { ...p, isOrderPrinter: true, ip: '192.168.0.90' };
-            }
-            return p;
-          });
+          return parsed;
         }
       }
     } catch (e) {}
     return [
-      { id: 'p1', name: 'EPSON TM-T20X (Rede 192.168.0.90)', model: 'Epson Térmica 80mm (IP: 192.168.0.90)', isOrderPrinter: true, ip: '192.168.0.90' },
-      { id: 'p2', name: 'Elgin i9 (Ignorada para Pedidos)', model: 'Térmica 80mm (Ignorada)', isOrderPrinter: false }
+      { id: 'p1', name: 'EPSON TM-T20X (Rede 192.168.0.171)', model: 'Epson Térmica 80mm (IP: 192.168.0.171)', isOrderPrinter: true, ip: '192.168.0.171' },
+      { id: 'p2', name: 'Elgin i9 (USB Balcão)', model: 'Térmica 80mm USB', isOrderPrinter: true }
     ];
   });
   const [isCapturingStoreGps, setIsCapturingStoreGps] = useState(false);
@@ -1002,7 +994,7 @@ export default function Admin() {
         caixaPrinterName: caixaPrinterNameState,
         autoPrintOrdersOnCaixa: autoPrintOrdersOnCaixaState,
         printerConnectionType: printerConnectionTypeState,
-        networkPrinterIp: (networkPrinterIpState || '192.168.0.90').trim(),
+        networkPrinterIp: (networkPrinterIpState || '192.168.0.171').trim(),
         networkPrinterPort: Number(networkPrinterPortState) || 9100
       });
       const isNet = printerConnectionTypeState === 'network';
@@ -3036,7 +3028,7 @@ export default function Admin() {
       caixaPrinterName: (caixaPrinterNameState || 'Elgin i9 (Balcão / Caixa)').trim(),
       autoPrintOrdersOnCaixa: autoPrintOrdersOnCaixaState,
       printerConnectionType: printerConnectionTypeState,
-      networkPrinterIp: networkPrinterIpState.trim() || '192.168.0.90',
+      networkPrinterIp: networkPrinterIpState.trim() || '192.168.0.171',
       networkPrinterPort: Number(networkPrinterPortState) || 9100,
       mercadoPagoEnabled: mercadoPagoEnabledState,
       mercadoPagoAccessToken: mercadoPagoAccessTokenState.trim(),

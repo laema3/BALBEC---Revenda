@@ -63,7 +63,7 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
   isCaixaUser = false
 }) => {
   const [connectionType, setConnectionType] = useState<'network' | 'windows'>('network');
-  const [networkIp, setNetworkIp] = useState('192.168.0.90');
+  const [networkIp, setNetworkIp] = useState('192.168.0.171');
   const [networkPort, setNetworkPort] = useState(9100);
   const [isTestingNetIp, setIsTestingNetIp] = useState(false);
 
@@ -89,7 +89,7 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
 
   useEffect(() => {
     const netConf = getNetworkPrinterConfig(storeInfo);
-    setNetworkIp(netConf.ip || '192.168.0.90');
+    setNetworkIp(netConf.ip || '192.168.0.171');
     setNetworkPort(netConf.port || 9100);
     setConnectionType(storeInfo?.printerConnectionType === 'windows' ? 'windows' : 'network');
 
@@ -126,7 +126,7 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
 
   const handleSaveDualPrinters = async () => {
     const cleanUsb = usbPrinterInput.trim() || 'PADRAO_WINDOWS';
-    const cleanIp = networkIp.trim() || '192.168.0.90';
+    const cleanIp = networkIp.trim() || '192.168.0.171';
     const cleanPort = Number(networkPort) || 9100;
 
     setIsSaving(true);
@@ -588,7 +588,7 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
                       1 Via • Balcão Completa
                     </span>
                   </div>
-                  <div className="text-[10px] text-stone-500">Sai completa com preços, códigos, total, pagamento e observações</div>
+                  <div className="text-[10px] text-stone-500">Sai completa com preços, total, pagamento e observações</div>
                 </div>
               </div>
               {agentStatus.isOnline && agentStatus.activeUsbPrinter && (
@@ -670,7 +670,7 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
                   type="text"
                   value={networkIp}
                   onChange={(e) => setNetworkIp(e.target.value)}
-                  placeholder="Ex: 192.168.0.90"
+                  placeholder="Ex: 192.168.0.171"
                   className="w-full font-mono text-xs font-bold bg-stone-50 border border-stone-300 rounded-lg px-3 py-2 text-stone-900 focus:ring-2 focus:ring-blue-500 outline-none"
                 />
               </div>
@@ -922,7 +922,7 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                 <input
                   type="text"
-                  placeholder="Ex: 192.168.1.200 ou 192.168.0.150"
+                  placeholder="Ex: 192.168.0.171"
                   value={networkIp}
                   onChange={(e) => setNetworkIp(e.target.value)}
                   className="w-full sm:w-64 font-mono font-bold bg-stone-50 border border-orange-300 rounded-xl px-3 py-2 text-xs text-stone-900 focus:ring-2 focus:ring-orange-500 outline-none"
@@ -990,7 +990,7 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
                 type="button"
                 onClick={() => {
                   downloadWindowsNetworkPrinterScript(
-                    networkIp || '192.168.1.200',
+                    networkIp || '192.168.0.171',
                     selectedPrinterName || 'Impressora Cupom Rede'
                   );
                 }}
@@ -1281,7 +1281,7 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
           <div className="bg-blue-50/70 border border-blue-300/80 rounded-xl p-3.5 space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-blue-200/80">
               <span className="text-xs font-black text-blue-950 flex items-center gap-1.5">
-                🖥️ 2. Impressora MESA / CAIXA (Windows / Rede IP 192.168.0.90)
+                🖥️ 2. Impressora MESA / CAIXA (Windows / Rede IP 192.168.0.171)
               </span>
               <span className="text-[10px] bg-blue-200 text-blue-900 font-bold px-1.5 py-0.5 rounded">
                 Consumo na Mesa

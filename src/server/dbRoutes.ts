@@ -52,7 +52,7 @@ const DEFAULT_STORE_INFO = {
   scheduleStartTime: '08:00',
   scheduleEndTime: '19:30',
   scheduleSlotCapacities: '{}',
-  scheduleSlotItemCapacity: 100,
+  scheduleSlotItemCapacity: 200,
   schedulePrepTimeNormalMinutes: 40,
   schedulePrepTimeFrozenMinutes: 90,
   salgadoPrepFritoEnabled: true,
@@ -112,13 +112,13 @@ const DEFAULT_STORE_INFO = {
   windowsPrinterCopies: 2,
   windowsPrinterBottomSpaceCm: 8.0,
   configuredPrinters: JSON.stringify([
-    { id: 'p1', name: 'EPSON TM-T20X (Rede 192.168.0.90)', model: 'Epson Térmica 80mm (IP: 192.168.0.90)', isOrderPrinter: true, ip: '192.168.0.90' },
-    { id: 'p2', name: 'Elgin i9 (Balcão / Ignorada para Pedidos)', model: 'Térmica 80mm (Ignorada)', isOrderPrinter: false }
+    { id: 'p1', name: 'EPSON TM-T20X (Rede 192.168.0.171)', model: 'Epson Térmica 80mm (IP: 192.168.0.171)', isOrderPrinter: true, ip: '192.168.0.171' },
+    { id: 'p2', name: 'Elgin i9 (USB Balcão)', model: 'Térmica 80mm USB', isOrderPrinter: true }
   ]),
-  caixaPrinterName: 'EPSON TM-T20X (Rede 192.168.0.90)',
+  caixaPrinterName: 'PADRAO_WINDOWS',
   autoPrintOrdersOnCaixa: true,
   printerConnectionType: 'windows',
-  networkPrinterIp: '192.168.0.90',
+  networkPrinterIp: '192.168.0.171',
   networkPrinterPort: 9100,
   mercadoPagoEnabled: true,
   mercadoPagoAccessToken: '',
@@ -139,8 +139,8 @@ const DEFAULT_STORE_INFO = {
 
 export function sanitizeStoreInfoPrinters(info: any) {
   if (!info) return info;
-  if (!info.networkPrinterIp || info.networkPrinterIp === '192.168.1.200' || info.networkPrinterIp.trim() === '') {
-    info.networkPrinterIp = '192.168.0.90';
+  if (!info.networkPrinterIp || info.networkPrinterIp === '192.168.1.200' || info.networkPrinterIp === '192.168.0.90' || info.networkPrinterIp.trim() === '') {
+    info.networkPrinterIp = '192.168.0.171';
   }
   if (!info.networkPrinterPort) {
     info.networkPrinterPort = 9100;
@@ -161,6 +161,79 @@ export function sanitizeStoreInfoPrinters(info: any) {
   if (info.windowsPrinterCopies === undefined) {
     info.windowsPrinterCopies = 2;
   }
+
+  // Migração de agendamento: horários de meia em meia hora (30 min) e capacidade de 400 -> 200
+  try {
+    let rawSlots: string[] = [];
+    if (Array.isArray(info.deliveryScheduleSlots)) {
+      rawSlots = info.deliveryScheduleSlots.map((s: any) => String(s || '').trim()).filter(Boolean);
+    } else if (typeof info.deliveryScheduleSlots === 'string' && info.deliveryScheduleSlots.trim()) {
+      const parsed = JSON.parse(info.deliveryScheduleSlots);
+      if (Array.isArray(parsed)) rawSlots = parsed.map((s: any) => String(s || '').trim()).filter(Boolean);
+    }
+
+    let capsObj: Record<string, number> = {};
+    if (info.scheduleSlotCapacities && typeof info.scheduleSlotCapacities === 'object' && !Array.isArray(info.scheduleSlotCapacities)) {
+      capsObj = { ...info.scheduleSlotCapacities };
+    } else if (typeof info.scheduleSlotCapacities === 'string' && info.scheduleSlotCapacities.trim()) {
+      const parsedCaps = JSON.parse(info.scheduleSlotCapacities);
+      if (parsedCaps && typeof parsedCaps === 'object' && !Array.isArray(parsedCaps)) {
+        capsObj = parsedCaps;
+      }
+    }
+
+    const hasLegacy400 = Object.values(capsObj).some((v: any) => Number(v) === 400) || Number(info.scheduleSlotItemCapacity) === 400;
+    const isLegacyHourly = Number(info.scheduleIntervalMinutes) === 60 || (rawSlots.length > 0 && !rawSlots.some(s => s.endsWith(':30')));
+
+    if (hasLegacy400 || isLegacyHourly) {
+      info.scheduleIntervalMinutes = 30;
+
+      // Expande horários cheios (HH:00) para meia em meia hora (HH:00 e HH:30) respeitando scheduleEndTime
+      const endTimeStr = String(info.scheduleEndTime || '19:30').trim();
+      const [endH, endM] = endTimeStr.split(':').map(Number);
+      const endTotalMin = Number.isFinite(endH) && Number.isFinite(endM) ? endH * 60 + endM : 19 * 60 + 30;
+
+      const expandedSet = new Set<string>();
+      const baseSlots = rawSlots.length > 0
+        ? rawSlots
+        : ['09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00'];
+
+      for (const slot of baseSlots) {
+        expandedSet.add(slot);
+        const match = slot.match(/^(\d{2}):00$/);
+        if (match) {
+          const hh = parseInt(match[1], 10);
+          if (hh * 60 + 30 <= endTotalMin) {
+            expandedSet.add(`${match[1]}:30`);
+          }
+        }
+      }
+      const sortedSlots = Array.from(expandedSet).sort();
+      info.deliveryScheduleSlots = JSON.stringify(sortedSlots);
+
+      // Converte toda capacidade 400 -> 200 e garante 200 nos novos horários de :30
+      const updatedCaps: Record<string, number> = {};
+      for (const [k, v] of Object.entries(capsObj)) {
+        const num = Number(v);
+        updatedCaps[k] = num === 400 ? 200 : num;
+      }
+      for (const slot of sortedSlots) {
+        if (updatedCaps[slot] === undefined || updatedCaps[slot] === 400) {
+          updatedCaps[slot] = 200;
+        }
+      }
+      info.scheduleSlotCapacities = JSON.stringify(updatedCaps);
+
+      if (!info.scheduleSlotItemCapacity || Number(info.scheduleSlotItemCapacity) === 100 || Number(info.scheduleSlotItemCapacity) === 400) {
+        info.scheduleSlotItemCapacity = 200;
+      }
+    } else if (!info.scheduleSlotItemCapacity) {
+      info.scheduleSlotItemCapacity = 200;
+    }
+  } catch (schedErr) {
+    console.warn('[StoreInfo Sanitize] Aviso ao migrar agendamento:', schedErr);
+  }
+
   return info;
 }
 
@@ -1692,8 +1765,28 @@ export async function hydrateFromPostgres(): Promise<void> {
             merged.hours = chosenStoreSource.hours;
           }
 
+          const prevSlotsStr = String(merged.deliveryScheduleSlots || '');
+          const prevCapsStr = String(merged.scheduleSlotCapacities || '');
+          const prevInterval = Number(merged.scheduleIntervalMinutes || 0);
           memStoreInfo = sanitizeStoreInfoPrinters(merged);
           persistStoreInfoToDisk(memStoreInfo, false);
+          if (
+            String(memStoreInfo.deliveryScheduleSlots || '') !== prevSlotsStr ||
+            String(memStoreInfo.scheduleSlotCapacities || '') !== prevCapsStr ||
+            Number(memStoreInfo.scheduleIntervalMinutes || 0) !== prevInterval
+          ) {
+            await withDbRetry(() =>
+              db.update(storeInfo)
+                .set({
+                  scheduleIntervalMinutes: memStoreInfo.scheduleIntervalMinutes,
+                  deliveryScheduleSlots: memStoreInfo.deliveryScheduleSlots,
+                  scheduleSlotCapacities: memStoreInfo.scheduleSlotCapacities,
+                  scheduleSlotItemCapacity: memStoreInfo.scheduleSlotItemCapacity,
+                  networkPrinterIp: memStoreInfo.networkPrinterIp
+                })
+                .where(eq(storeInfo.id, 'default'))
+            ).catch(() => {});
+          }
           console.log(`[DB Hydrate] StoreInfo carregada e mesclada: "${memStoreInfo.name}"`);
         } else {
           const merged: any = { 
@@ -3048,7 +3141,7 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
       queueOrderForAgent(newOrder, memStoreInfo);
 
       const rawPrimaryIp = (memStoreInfo?.networkPrinterIp || '').trim();
-      const primaryIp = (rawPrimaryIp === '192.168.1.200' || !rawPrimaryIp) ? '192.168.0.90' : rawPrimaryIp;
+      const primaryIp = (!rawPrimaryIp || rawPrimaryIp === '192.168.1.200' || rawPrimaryIp === '192.168.0.90') ? '192.168.0.171' : rawPrimaryIp;
 
       // Tentativa direta via rede local (caso o servidor esteja rodando na mesma rede LAN)
       if (primaryIp && !isRailwayEnvironment) {
@@ -4002,7 +4095,7 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
           ? body.scheduleSlotCapacities
           : JSON.stringify(body.scheduleSlotCapacities);
       }
-      if (body.scheduleSlotItemCapacity !== undefined) sanitized.scheduleSlotItemCapacity = Number(body.scheduleSlotItemCapacity) || 100;
+      if (body.scheduleSlotItemCapacity !== undefined) sanitized.scheduleSlotItemCapacity = Number(body.scheduleSlotItemCapacity) || 200;
       if (body.schedulePrepTimeNormalMinutes !== undefined) sanitized.schedulePrepTimeNormalMinutes = Number(body.schedulePrepTimeNormalMinutes) || 40;
       if (body.schedulePrepTimeFrozenMinutes !== undefined) sanitized.schedulePrepTimeFrozenMinutes = Number(body.schedulePrepTimeFrozenMinutes) || 90;
       if (body.salgadoPrepFritoEnabled !== undefined) sanitized.salgadoPrepFritoEnabled = Boolean(body.salgadoPrepFritoEnabled);

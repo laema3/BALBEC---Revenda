@@ -698,13 +698,13 @@ export const defaultStoreInfo: StoreInfo = {
   windowsPrinterCopies: 2,
   windowsPrinterBottomSpaceCm: 8.0,
   configuredPrinters: [
-    { id: 'p1', name: 'EPSON TM-T20X (Rede 192.168.0.90)', model: 'Epson Térmica 80mm (IP: 192.168.0.90)', isOrderPrinter: true, ip: '192.168.0.90' },
-    { id: 'p2', name: 'Elgin i9 (Balcão / Ignorada para Pedidos)', model: 'Térmica 80mm (Ignorada)', isOrderPrinter: false }
+    { id: 'p1', name: 'EPSON TM-T20X (Rede 192.168.0.171)', model: 'Epson Térmica 80mm (IP: 192.168.0.171)', isOrderPrinter: true, ip: '192.168.0.171' },
+    { id: 'p2', name: 'Elgin i9 (USB Balcão)', model: 'Térmica 80mm USB', isOrderPrinter: true }
   ],
-  caixaPrinterName: 'EPSON TM-T20X (Rede 192.168.0.90)',
+  caixaPrinterName: 'PADRAO_WINDOWS',
   autoPrintOrdersOnCaixa: true,
   printerConnectionType: 'windows',
-  networkPrinterIp: '192.168.0.90',
+  networkPrinterIp: '192.168.0.171',
   networkPrinterPort: 9100,
   deliveryScheduleEnabled: true,
   deliveryScheduleSlots: ['09:00', '09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30', '13:00', '13:30', '14:00', '14:30', '15:00', '15:30', '16:00', '16:30', '17:00', '17:30', '18:00', '18:30', '19:00', '19:30'],
@@ -712,7 +712,7 @@ export const defaultStoreInfo: StoreInfo = {
   scheduleStartTime: '08:00',
   scheduleEndTime: '19:30',
   scheduleSlotCapacities: '{}',
-  scheduleSlotItemCapacity: 100,
+  scheduleSlotItemCapacity: 200,
   schedulePrepTimeNormalMinutes: 40,
   schedulePrepTimeFrozenMinutes: 90,
   salgadoPrepFritoEnabled: true,
@@ -742,8 +742,8 @@ const getInitialStoreInfo = (): StoreInfo => {
     info.requireQrCodeForOrdering = false;
 
     // Garante valores padrão sem sobrescrever a impressora USB configurada pelo usuário
-    if (!info.networkPrinterIp || info.networkPrinterIp === '192.168.1.200') {
-      info.networkPrinterIp = '192.168.0.90';
+    if (!info.networkPrinterIp || info.networkPrinterIp === '192.168.1.200' || info.networkPrinterIp === '192.168.0.90') {
+      info.networkPrinterIp = '192.168.0.171';
     }
     if (!info.networkPrinterPort) {
       info.networkPrinterPort = 9100;
@@ -754,6 +754,48 @@ const getInitialStoreInfo = (): StoreInfo => {
     if (!info.preferredPrinterName) {
       info.preferredPrinterName = 'Impressora Padrão do Windows';
     }
+
+    // Migração local do agendamento: 30 em 30 minutos e capacidade 400 -> 200
+    try {
+      const parsedSlots: string[] = Array.isArray(info.deliveryScheduleSlots)
+        ? info.deliveryScheduleSlots
+        : (typeof info.deliveryScheduleSlots === 'string' && info.deliveryScheduleSlots.trim()
+            ? JSON.parse(info.deliveryScheduleSlots)
+            : []);
+      const parsedCaps: Record<string, number> =
+        info.scheduleSlotCapacities && typeof info.scheduleSlotCapacities === 'object' && !Array.isArray(info.scheduleSlotCapacities)
+          ? { ...info.scheduleSlotCapacities }
+          : (typeof info.scheduleSlotCapacities === 'string' && info.scheduleSlotCapacities.trim()
+              ? JSON.parse(info.scheduleSlotCapacities)
+              : {});
+      const has400 = Object.values(parsedCaps).some(v => Number(v) === 400) || Number(info.scheduleSlotItemCapacity) === 400;
+      const isHourly = Number(info.scheduleIntervalMinutes) === 60 || (parsedSlots.length > 0 && !parsedSlots.some(s => String(s).endsWith(':30')));
+      if (has400 || isHourly) {
+        info.scheduleIntervalMinutes = 30;
+        const expanded = new Set<string>();
+        const base = parsedSlots.length > 0
+          ? parsedSlots
+          : ['09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00'];
+        for (const s of base) {
+          expanded.add(s);
+          const m = String(s).match(/^(\d{2}):00$/);
+          if (m) expanded.add(`${m[1]}:30`);
+        }
+        const sorted = Array.from(expanded).sort();
+        info.deliveryScheduleSlots = sorted;
+        const nextCaps: Record<string, number> = {};
+        for (const [k, v] of Object.entries(parsedCaps)) {
+          nextCaps[k] = Number(v) === 400 ? 200 : Number(v);
+        }
+        for (const s of sorted) {
+          if (nextCaps[s] === undefined || nextCaps[s] === 400) nextCaps[s] = 200;
+        }
+        info.scheduleSlotCapacities = JSON.stringify(nextCaps);
+        if (!info.scheduleSlotItemCapacity || Number(info.scheduleSlotItemCapacity) === 100 || Number(info.scheduleSlotItemCapacity) === 400) {
+          info.scheduleSlotItemCapacity = 200;
+        }
+      }
+    } catch (e) {}
 
     const savedCustomLogo = localStorage.getItem('balbec_custom_logo_url');
     if (savedCustomLogo && (!info.logoUrl || info.logoUrl === '/logo.svg')) {

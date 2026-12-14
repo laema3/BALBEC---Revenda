@@ -478,7 +478,7 @@ function computeScheduleAvailability(
   const frozenPrepMinutes = Number(storeInfo.schedulePrepTimeFrozenMinutes) || 90;
   const activePrepBuffer = hasFrozenItems ? frozenPrepMinutes : normalPrepMinutes;
   const defaultSlotCapacity =
-    storeInfo.scheduleSlotItemCapacity !== undefined ? Number(storeInfo.scheduleSlotItemCapacity) : 100;
+    storeInfo.scheduleSlotItemCapacity !== undefined ? Number(storeInfo.scheduleSlotItemCapacity) : 200;
 
   const brazilNow = getBrazilNowDate();
   const currentTimeInMinutes = brazilNow.getHours() * 60 + brazilNow.getMinutes();

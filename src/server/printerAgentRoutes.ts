@@ -45,9 +45,9 @@ let agentStatus: {
   hostname: '',
   ip: '',
   version: '2.0.0',
-  targetPrinter: 'USB + Rede 192.168.0.90:9100',
+  targetPrinter: 'USB + Rede 192.168.0.171:9100',
   usbPrinter: 'PADRAO_WINDOWS',
-  networkPrinter: '192.168.0.90:9100',
+  networkPrinter: '192.168.0.171:9100',
   installedPrinters: []
 };
 
@@ -61,7 +61,7 @@ function resolveConfiguredUsbPrinter(storeInfo: any): string {
 
 function resolveConfiguredNetworkPrinter(storeInfo: any): { ip: string; port: number } {
   const rawIp = String(storeInfo?.networkPrinterIp || '').trim();
-  const ip = (rawIp === '192.168.1.200' || !rawIp) ? '192.168.0.90' : rawIp;
+  const ip = (!rawIp || rawIp === '192.168.1.200' || rawIp === '192.168.0.90') ? '192.168.0.171' : rawIp;
   const port = Number(storeInfo?.networkPrinterPort) || 9100;
   return { ip, port };
 }
@@ -600,9 +600,9 @@ export function setupPrinterAgentRoutes(
       hostname: String(hostname || agentStatus.hostname || 'Windows-Caixa'),
       ip: String(ip || req.ip || ''),
       version: String(version || '2.0.0'),
-      targetPrinter: String(printerIp || networkPrinter || agentStatus.targetPrinter || '192.168.0.90:9100'),
+      targetPrinter: String(printerIp || networkPrinter || agentStatus.targetPrinter || '192.168.0.171:9100'),
       usbPrinter: String(usbPrinter || agentStatus.usbPrinter || 'PADRAO_WINDOWS'),
-      networkPrinter: String(networkPrinter || printerIp || agentStatus.networkPrinter || '192.168.0.90:9100'),
+      networkPrinter: String(networkPrinter || printerIp || agentStatus.networkPrinter || '192.168.0.171:9100'),
       installedPrinters: cleanPrinters
     };
 

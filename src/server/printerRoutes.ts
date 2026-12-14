@@ -255,7 +255,6 @@ export function buildOrderEscPosBuffer(
       lines.push(Buffer.from('\x1D\x21\x00\x1B\x45\x00\x1D\x42\x00', 'ascii'));
     }
 
-    lines.push(Buffer.from(`${orderDate}\n`, 'latin1'));
     const canalText = order?.type === 'kiosk'
       ? 'Canal: Totem Autoatendimento'
       : (order?.tableNumber
@@ -270,7 +269,6 @@ export function buildOrderEscPosBuffer(
     rawItems.forEach((item: any) => {
       const itemTotal = ((Number(item.price) || 0) + (Number(item.flavor?.price) || 0) + (item.addons?.reduce((s: number, a: any) => s + (Number(a.price) || 0), 0) || 0)) * (Number(item.quantity) || 1);
       const itemName = normalizeText(item.name || '');
-      const code = normalizeText(item.code || item.itemCode || item.externalId || '');
       const checkbox = !isClient ? '[ ] ' : '';
 
       lines.push(Buffer.from(`\x1B\x45\x01${checkbox}${item.quantity || 1}x ${itemName}\x1B\x45\x00\n`, 'latin1'));
@@ -278,11 +276,8 @@ export function buildOrderEscPosBuffer(
         lines.push(Buffer.from(`   \x1B\x45\x01* OPCAO: ${normalizeText(String(item.prepLabel).toUpperCase())}\x1B\x45\x00\n`, 'latin1'));
       }
 
-      // Na Via Cliente: retirar códigos e preços. Na Via Balcão: manter códigos e preços normalmente.
+      // Código do produto removido em ambas as vias; preço/subtotal sai apenas na Via Balcão.
       if (!isClient) {
-        if (code) {
-          lines.push(Buffer.from(`   \x1D\x42\x01 COD: ${code} \x1D\x42\x00\n`, 'latin1'));
-        }
         lines.push(Buffer.from(`   Subtotal: ${formatCurrency(itemTotal)}\n`, 'latin1'));
       }
 
@@ -291,22 +286,12 @@ export function buildOrderEscPosBuffer(
       }
 
       if (item.flavor) {
-        const fCode = normalizeText(item.flavor.code || item.flavor.itemCode || item.flavor.externalId || '');
-        if (!isClient && fCode) {
-          lines.push(Buffer.from(`   * Sabor: ${normalizeText(item.flavor.name || '')} \x1D\x42\x01 COD: ${fCode} \x1D\x42\x00\n`, 'latin1'));
-        } else {
-          lines.push(Buffer.from(`   * Sabor: ${normalizeText(item.flavor.name || '')}\n`, 'latin1'));
-        }
+        lines.push(Buffer.from(`   * Sabor: ${normalizeText(item.flavor.name || '')}\n`, 'latin1'));
       }
 
       if (Array.isArray(item.addons)) {
         item.addons.forEach((a: any) => {
-          const aCode = normalizeText(a.code || a.itemCode || a.externalId || '');
-          if (!isClient && aCode) {
-            lines.push(Buffer.from(`   * + ${normalizeText(a.name || '')} \x1D\x42\x01 COD: ${aCode} \x1D\x42\x00\n`, 'latin1'));
-          } else {
-            lines.push(Buffer.from(`   * + ${normalizeText(a.name || '')}\n`, 'latin1'));
-          }
+          lines.push(Buffer.from(`   * + ${normalizeText(a.name || '')}\n`, 'latin1'));
         });
       }
     });
@@ -409,7 +394,7 @@ export async function printOrderToNetworkPrinter(
   storeInfo: any
 ): Promise<{ success: boolean; message: string }> {
   const rawIp = (storeInfo?.networkPrinterIp || '').trim();
-  const targetIp = (rawIp === '192.168.1.200' || !rawIp) ? '192.168.0.90' : rawIp;
+  const targetIp = (!rawIp || rawIp === '192.168.1.200' || rawIp === '192.168.0.90') ? '192.168.0.171' : rawIp;
   const targetPort = Number(storeInfo?.networkPrinterPort) || 9100;
 
   if (!targetIp) {
@@ -494,7 +479,7 @@ export function setupPrinterRoutes(app: Express) {
   app.post('/api/printer/open-drawer', async (req: Request, res: Response) => {
     try {
       const { ip, port } = req.body || {};
-      const targetIp = (ip || '192.168.0.90').trim();
+      const targetIp = (ip || '192.168.0.171').trim();
       const targetPort = Number(port) || 9100;
 
       console.log(`[Printer Network] Disparando pulso de abertura de gaveta (RJ-11) para ${targetIp}:${targetPort}...`);

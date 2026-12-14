@@ -24,17 +24,17 @@ export const getNetworkPrinterConfig = (storeInfo: StoreInfo): { ip: string; por
     if (typeof window !== 'undefined') {
       localIp = localStorage.getItem('balbec_network_printer_ip') || '';
       localPort = localStorage.getItem('balbec_network_printer_port') || '';
-      // Migração automática do IP de teste antigo para o IP real da EPSON
-      if (localIp === '192.168.1.200') {
-        localIp = '192.168.0.90';
-        localStorage.setItem('balbec_network_printer_ip', '192.168.0.90');
+      // Migração automática do IP antigo para o IP fixo oficial (192.168.0.171)
+      if (localIp === '192.168.1.200' || localIp === '192.168.0.90') {
+        localIp = '192.168.0.171';
+        localStorage.setItem('balbec_network_printer_ip', '192.168.0.171');
       }
     }
   } catch (e) {}
 
-  let ip = (localIp || storeInfo?.networkPrinterIp || '192.168.0.90').trim();
-  if (ip === '192.168.1.200') {
-    ip = '192.168.0.90';
+  let ip = (localIp || storeInfo?.networkPrinterIp || '192.168.0.171').trim();
+  if (ip === '192.168.1.200' || ip === '192.168.0.90') {
+    ip = '192.168.0.171';
   }
   const port = Number(localPort) || Number(storeInfo?.networkPrinterPort) || 9100;
   const enabled = storeInfo?.printerConnectionType === 'network' || !storeInfo?.printerConnectionType;
@@ -101,7 +101,7 @@ export const printViaNetworkIp = async (order: Order, storeInfo: StoreInfo): Pro
 };
 
 export const downloadWindowsNetworkPrinterScript = (ip: string, portOrPrinterName: number | string = 9100, customPrinterName?: string) => {
-  const safeIp = (ip || '192.168.0.90').trim();
+  const safeIp = (ip || '192.168.0.171').trim();
   const safePort = typeof portOrPrinterName === 'number' ? portOrPrinterName : 9100;
   const sanitizedIpName = safeIp.replace(/\./g, '_');
   const batContent = `@echo off
@@ -346,13 +346,13 @@ export const getActiveOrderPrinter = (storeInfo: StoreInfo): ActivePrinterInfo =
     return { name: storeInfo.preferredPrinterName.trim(), model: 'Térmica 80mm', isConfigured: true };
   }
 
-  // Padrão oficial: EPSON na rede 192.168.0.90 (Elgin i9 ignorada)
+  // Padrão oficial: Rede IP 192.168.0.171
   return { 
-    name: 'EPSON TM-T20X (Rede 192.168.0.90)', 
-    model: 'Epson Térmica 80mm (IP: 192.168.0.90)', 
+    name: 'EPSON TM-T20X (Rede 192.168.0.171)', 
+    model: 'Epson Térmica 80mm (IP: 192.168.0.171)', 
     isConfigured: true,
     isNetwork: true,
-    ip: '192.168.0.90',
+    ip: '192.168.0.171',
     port: 9100
   };
 };
@@ -857,8 +857,7 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
         })()}
 
         ${order.customerPhone ? `<div class="center text-sm">Tel: ${order.customerPhone}</div>` : ''}
-        
-        <div class="center text-sm" style="margin-top: 2px;">${orderDate}</div>
+
         <div class="center text-sm bold" style="margin-top: 2px;">
           ${order.type === 'kiosk' 
             ? 'Canal: Totem Autoatendimento' 
@@ -871,7 +870,6 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
 
         <div class="items-list">
           ${items.map(item => {
-            const itemCode = resolveItemCode(item);
             const itemTotal = ((item.price || 0) + (item.flavor?.price || 0) + (item.addons?.reduce((s, a) => s + (a.price || 0), 0) || 0)) * (item.quantity || 1);
             return `
             <div class="item-row">
@@ -879,19 +877,11 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
               ${!isClient ? `<span class="item-price">${formatCurrency(itemTotal)}</span>` : ''}
             </div>
             ${item.prepLabel ? `<div class="addons" style="font-weight: 900; font-size: 11px; color: #000; text-transform: uppercase;">[ ] OPÇÃO: ${item.prepLabel}</div>` : ''}
-            ${!isClient && itemCode ? `<div style="padding-left: 4px; margin: 1px 0 3px 0;"><span class="item-code-badge">CÓD: ${itemCode}</span></div>` : ''}
             ${item.description && item.description.trim() !== '' ? `<div class="item-description">${item.description.trim()}</div>` : ''}
-            ${(() => {
-              if (!item.flavor) return '';
-              const fCode = resolveAddonCode(item.flavor);
-              return `<div class="addons">Sabor: ${item.flavor.name}${!isClient && fCode ? ` <span class="item-code-badge" style="font-size: 10px; padding: 0 4px; margin-left: 4px;">CÓD: ${fCode}</span>` : ''}</div>`;
-            })()}
+            ${item.flavor ? `<div class="addons">Sabor: ${item.flavor.name}</div>` : ''}
             ${(() => {
               if (!item.addons || item.addons.length === 0) return '';
-              return item.addons.map(a => {
-                const aCode = resolveAddonCode(a);
-                return `<div class="addons">+ ${a.name}${!isClient && aCode ? ` <span class="item-code-badge" style="font-size: 10px; padding: 0 4px; margin-left: 4px;">CÓD: ${aCode}</span>` : ''}</div>`;
-              }).join('');
+              return item.addons.map(a => `<div class="addons">+ ${a.name}</div>`).join('');
             })()}
           `;
           }).join('')}
@@ -1098,7 +1088,6 @@ export const getEscPosReceiptBase64 = (order: Order, storeInfo: StoreInfo): stri
       lines.push(`       ${escScheduledTime}       \n`);
       lines.push('\x1D\x21\x00\x1B\x45\x00\x1D\x42\x00');
     }
-    lines.push(`${orderDate}\n`);
     const channelEscPos = order.type === 'kiosk' 
       ? 'Canal: Totem Autoatendimento' 
       : (order.tableNumber 
@@ -1113,27 +1102,21 @@ export const getEscPosReceiptBase64 = (order: Order, storeInfo: StoreInfo): stri
     items.forEach(item => {
       const itemTotal = ((item.price || 0) + (item.flavor?.price || 0) + (item.addons?.reduce((s, a) => s + (a.price || 0), 0) || 0)) * (item.quantity || 1);
       const itemName = normalizeEscPosText(item.name || '');
-      const itemCode = normalizeEscPosText(resolveItemCode(item));
       const checkbox = !isClient ? '[ ] ' : '';
       lines.push(`\x1B\x45\x01${checkbox}${item.quantity || 1}x ${itemName}\x1B\x45\x00\n`);
       if (item.prepLabel) {
         lines.push(`   \x1B\x45\x01* OPCAO: ${normalizeEscPosText(item.prepLabel.toUpperCase())}\x1B\x45\x00\n`);
       }
       if (!isClient) {
-        if (itemCode) {
-          lines.push(`   \x1D\x42\x01 COD: ${itemCode} \x1D\x42\x00\n`);
-        }
         lines.push(`   Subtotal: ${formatCurrency(itemTotal)}\n`);
       }
       if (item.description) lines.push(`   * ${normalizeEscPosText(item.description)}\n`);
       if (item.flavor) {
-        const fCode = normalizeEscPosText(resolveAddonCode(item.flavor));
-        lines.push(`   * Sabor: ${normalizeEscPosText(item.flavor.name)}${!isClient && fCode ? ` \x1D\x42\x01 COD: ${fCode} \x1D\x42\x00` : ''}\n`);
+        lines.push(`   * Sabor: ${normalizeEscPosText(item.flavor.name)}\n`);
       }
       if (item.addons && item.addons.length > 0) {
         item.addons.forEach(a => {
-          const aCode = normalizeEscPosText(resolveAddonCode(a));
-          lines.push(`   * + ${normalizeEscPosText(a.name)}${!isClient && aCode ? ` \x1D\x42\x01 COD: ${aCode} \x1D\x42\x00` : ''}\n`);
+          lines.push(`   * + ${normalizeEscPosText(a.name)}\n`);
         });
       }
     });

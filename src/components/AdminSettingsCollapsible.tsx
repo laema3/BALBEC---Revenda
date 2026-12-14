@@ -352,7 +352,7 @@ export function AdminSettingsCollapsible(props: AdminSettingsCollapsibleProps) {
     setAutoPrintOrdersOnCaixaState,
     printerConnectionTypeState = 'network',
     setPrinterConnectionTypeState,
-    networkPrinterIpState = '192.168.0.90',
+    networkPrinterIpState = '192.168.0.171',
     setNetworkPrinterIpState,
     networkPrinterPortState = 9100,
     setNetworkPrinterPortState,
@@ -903,7 +903,7 @@ export function AdminSettingsCollapsible(props: AdminSettingsCollapsibleProps) {
                               setNetworkPrinterIpState?.(val);
                               setNetworkPrinterConfig(val, networkPrinterPortState || 9100);
                             }}
-                            placeholder="Ex: 192.168.0.90 ou 192.168.0.150"
+                            placeholder="Ex: 192.168.0.171"
                             className="w-full font-mono font-bold text-sm bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900 focus:ring-2 focus:ring-orange-500 focus:border-transparent outline-none"
                           />
                           <span className="text-[11px] text-stone-500 mt-1 block">
@@ -921,7 +921,7 @@ export function AdminSettingsCollapsible(props: AdminSettingsCollapsibleProps) {
                             onChange={(e) => {
                               const val = Number(e.target.value) || 9100;
                               setNetworkPrinterPortState?.(val);
-                              setNetworkPrinterConfig(networkPrinterIpState || '192.168.0.90', val);
+                              setNetworkPrinterConfig(networkPrinterIpState || '192.168.0.171', val);
                             }}
                             placeholder="9100"
                             className="w-full font-mono font-bold text-sm bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900 focus:ring-2 focus:ring-orange-500 focus:border-transparent outline-none"
@@ -958,7 +958,7 @@ export function AdminSettingsCollapsible(props: AdminSettingsCollapsibleProps) {
                               setNetIpTestFeedback(null);
                               try {
                                 const res = await testNetworkPrinterIp(
-                                  networkPrinterIpState || '192.168.1.200', 
+                                  networkPrinterIpState || '192.168.0.171', 
                                   networkPrinterPortState || 9100
                                 );
                                 setNetIpTestFeedback(res);
@@ -979,7 +979,7 @@ export function AdminSettingsCollapsible(props: AdminSettingsCollapsibleProps) {
                             type="button"
                             onClick={() => {
                               downloadWindowsNetworkPrinterScript(
-                                networkPrinterIpState || '192.168.1.200',
+                                networkPrinterIpState || '192.168.0.171',
                                 caixaPrinterNameState || 'Impressora Cupom Rede'
                               );
                             }}
@@ -992,7 +992,7 @@ export function AdminSettingsCollapsible(props: AdminSettingsCollapsibleProps) {
                         </div>
 
                         <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg flex items-center gap-1">
-                          <Check className="w-3 h-3" /> Padrão ativo: {networkPrinterIpState || '192.168.1.200'}:{networkPrinterPortState || 9100}
+                          <Check className="w-3 h-3" /> Padrão ativo: {networkPrinterIpState || '192.168.0.171'}:{networkPrinterPortState || 9100}
                         </span>
                       </div>
                     </div>

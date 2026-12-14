@@ -98,23 +98,16 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, storeInfo, on
 ------------------------------
 *${customerDisplayText}*
 *PEDIDO #${orderNumber}*
-${scheduledTime ? `*HORÁRIO AGENDADO: 📅 ${scheduledDay ? scheduledDay + ' ' : ''}⏰ ${scheduledTime}*\n` : ''}${order.customerPhone ? `Tel: ${order.customerPhone}` : ''}
-Data: ${orderDate}
-Tipo: ${order.type === 'kiosk' ? 'Totem Autoatendimento' : (order.tableNumber ? `Consumo Loja (Mesa ${order.tableNumber})` : 'Retirada no Balcão')}${scheduledTime ? ` (Agendado: ${scheduledDay ? scheduledDay + ' ' : ''}às ${scheduledTime})` : ''}
+${scheduledTime ? `*HORÁRIO RETIRADA: 📅 ${scheduledDay ? scheduledDay + ' ' : ''}⏰ ${scheduledTime}*\n` : ''}${order.customerPhone ? `Tel: ${order.customerPhone}` : ''}
+Tipo: ${order.type === 'kiosk' ? 'Totem Autoatendimento' : (order.tableNumber ? `Consumo Loja (Mesa ${order.tableNumber})` : 'Retirada no Balcão')}${scheduledTime ? ` (Retirada: ${scheduledDay ? scheduledDay + ' ' : ''}às ${scheduledTime})` : ''}
 ------------------------------
 ${items.map(item => {
-  const itemCode = resolveItemCode(item);
-  const codeStr = itemCode ? ` [CÓD: ${itemCode}]` : '';
   const descStr = item.description ? `\n   ${item.description}` : '';
-  const flavorCode = resolveAddonCode(item.flavor);
-  const flavorStr = item.flavor ? `\n   • Sabor: ${item.flavor.name}${flavorCode ? ` [CÓD: ${flavorCode}]` : ''}` : '';
+  const flavorStr = item.flavor ? `\n   • Sabor: ${item.flavor.name}` : '';
   const addonsStr = item.addons && item.addons.length > 0 
-    ? '\n   ' + item.addons.map(a => {
-        const aCode = resolveAddonCode(a);
-        return `+ ${a.name}${aCode ? ` [CÓD: ${aCode}]` : ''}`;
-      }).join('\n   ')
+    ? '\n   ' + item.addons.map(a => `+ ${a.name}`).join('\n   ')
     : '';
-  return `${item.quantity || 1}x ${item.name}${codeStr} - ${formatCurrency(((item.price || 0) + (item.flavor?.price || 0) + (item.addons?.reduce((s, a) => s + (a.price || 0), 0) || 0)) * (item.quantity || 1))}${descStr}${flavorStr}${addonsStr}`;
+  return `${item.quantity || 1}x ${item.name} - ${formatCurrency(((item.price || 0) + (item.flavor?.price || 0) + (item.addons?.reduce((s, a) => s + (a.price || 0), 0) || 0)) * (item.quantity || 1))}${descStr}${flavorStr}${addonsStr}`;
 }).join('\n')}
 ------------------------------
 *TOTAL : ${formatCurrency(order.total || 0)}*
@@ -200,8 +193,7 @@ Status Cobrança: ${paymentBreakdown.receiptLine}
             ) : null}
 
             {order.customerPhone && <div className="text-center text-[11px]">Tel: {order.customerPhone}</div>}
-            
-            <div className="text-center text-[11px] mt-1">{orderDate}</div>
+
             <div className="text-center text-[11px] font-bold mt-0.5">
               {order.type === 'kiosk' ? 'Tipo: Retirada no Balcão (Totem)' : (order.tableNumber ? `Tipo: Consumo no Local (Mesa ${order.tableNumber})` : 'Tipo: Retirada no Balcão')}
               {scheduledTime ? ` (${scheduledDay ? scheduledDay + ' ' : ''}às ${scheduledTime})` : ''}
@@ -210,21 +202,12 @@ Status Cobrança: ${paymentBreakdown.receiptLine}
             <div className="border-t border-dashed border-black my-2"></div>
 
             <div className="space-y-1.5">
-              {items.map((item, idx) => {
-                const itemCode = resolveItemCode(item);
-                return (
+              {items.map((item, idx) => (
                 <div key={idx}>
                   <div className="flex justify-between items-start font-bold">
                     <span className="break-words pr-2">{item.quantity || 1}x {item.name}</span>
                     <span className="whitespace-nowrap">{formatCurrency(((item.price || 0) + (item.flavor?.price || 0) + (item.addons?.reduce((s, a) => s + (a.price || 0), 0) || 0)) * (item.quantity || 1))}</span>
                   </div>
-                  {itemCode && (
-                    <div className="text-[11px] pl-2 my-1">
-                      <span className="bg-black text-white px-1.5 py-0.5 rounded font-mono font-bold text-[10px]">
-                        CÓD: {itemCode}
-                      </span>
-                    </div>
-                  )}
                   {item.description && (
                     <div className="text-[10px] pl-2 text-stone-600 font-light italic leading-tight mt-0.5">
                       {item.description}
@@ -233,33 +216,19 @@ Status Cobrança: ${paymentBreakdown.receiptLine}
                   {item.flavor && (
                     <div className="text-[10px] pl-2 text-stone-700">
                       • Sabor: <span className="font-semibold">{item.flavor.name}</span>
-                      {resolveAddonCode(item.flavor) && (
-                        <span className="font-mono font-bold text-white bg-black px-1 py-0.5 rounded text-[9px] ml-1">
-                          CÓD: {resolveAddonCode(item.flavor)}
-                        </span>
-                      )}
                     </div>
                   )}
                   {item.addons && item.addons.length > 0 && (
                     <div className="text-[10px] pl-2 text-stone-700 space-y-0.5 mt-0.5">
-                      {item.addons.map((a, aIdx) => {
-                        const aCode = resolveAddonCode(a);
-                        return (
-                          <div key={aIdx}>
-                            + <span>{a.name}</span>
-                            {aCode && (
-                              <span className="font-mono font-bold text-white bg-black px-1 py-0.5 rounded text-[9px] ml-1">
-                                CÓD: {aCode}
-                              </span>
-                            )}
-                          </div>
-                        );
-                      })}
+                      {item.addons.map((a, aIdx) => (
+                        <div key={aIdx}>
+                          + <span>{a.name}</span>
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>
-              );
-              })}
+              ))}
             </div>
 
             <div className="border-t border-dashed border-black my-2"></div>

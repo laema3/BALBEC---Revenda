@@ -5010,7 +5010,7 @@ export default function Menu() {
     const activePrepBuffer = isFrozenOrderActive ? frozenPrepMinutes : normalPrepMinutes;
 
     // Capacidade padrão de salgados por horário (usada quando o horário não tem limite próprio configurado)
-    const defaultSlotCapacity = storeInfo.scheduleSlotItemCapacity !== undefined ? Number(storeInfo.scheduleSlotItemCapacity) : 100;
+    const defaultSlotCapacity = storeInfo.scheduleSlotItemCapacity !== undefined ? Number(storeInfo.scheduleSlotItemCapacity) : 200;
 
     // Helper para verificar status e capacidade individual de um slot no dia ativo
     const getSlotStatus = (slot: string) => {
