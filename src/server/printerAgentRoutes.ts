@@ -90,8 +90,11 @@ export function queueOrderForAgent(order: any, storeInfo: any): AgentPrintJob | 
   const { ip: networkIp, port: networkPort } = resolveConfiguredNetworkPrinter(storeInfo);
 
   try {
-    const escPosBuffer = buildOrderEscPosBuffer(order, storeInfo);
-    const escPosBase64 = escPosBuffer.toString('base64');
+    // 1 via por impressora:
+    // - Porta USB -> Via Balcão (completa com preços, códigos, total, pagamento e observações)
+    // - Rede IP Fixo -> Via Cliente (resumida, sem preços, códigos, total, pagamento e observações)
+    const balcaoBase64 = buildOrderEscPosBuffer(order, storeInfo, 'balcao').toString('base64');
+    const clienteBase64 = buildOrderEscPosBuffer(order, storeInfo, 'cliente').toString('base64');
     const orderNumber = order?.id ? String(order.id).slice(-4).padStart(4, '0') : '0001';
     const customerName = String(order.customerName || 'Cliente').trim();
     const total = Number(order.total) || 0;
@@ -100,7 +103,7 @@ export function queueOrderForAgent(order: any, storeInfo: any): AgentPrintJob | 
 
     const createdJobs: AgentPrintJob[] = [];
 
-    // 1) Job para Impressora USB (porta USB no PC do Caixa)
+    // 1) Job para Impressora USB (porta USB no PC do Caixa) -> 1 via Balcão Completa
     if (usbPrinterName.toUpperCase() !== 'DESATIVADA') {
       const usbJob: AgentPrintJob = {
         id: `job_usb_${now}_${Math.random().toString(36).slice(2, 6)}_${orderIdStr}`,
@@ -109,10 +112,12 @@ export function queueOrderForAgent(order: any, storeInfo: any): AgentPrintJob | 
         customerName,
         total,
         type,
-        escPosBase64,
+        escPosBase64: balcaoBase64,
         targetMode: 'usb',
         targetUsbPrinter: usbPrinterName,
-        targetLabel: usbPrinterName === 'PADRAO_WINDOWS' ? 'USB (Padrão do Windows)' : `USB (${usbPrinterName})`,
+        targetLabel: usbPrinterName === 'PADRAO_WINDOWS'
+          ? 'Via Balcão • USB (Padrão Windows)'
+          : `Via Balcão • USB (${usbPrinterName})`,
         targetIp: '',
         targetPort: 0,
         createdAt: now,
@@ -123,7 +128,7 @@ export function queueOrderForAgent(order: any, storeInfo: any): AgentPrintJob | 
       createdJobs.push(usbJob);
     }
 
-    // 2) Job para Impressora de Rede (IP Fixo)
+    // 2) Job para Impressora de Rede (IP Fixo) -> 1 via Cliente Resumida
     if (networkIp && networkIp.toUpperCase() !== 'DESATIVADA') {
       const netJob: AgentPrintJob = {
         id: `job_net_${now}_${Math.random().toString(36).slice(2, 6)}_${orderIdStr}`,
@@ -132,10 +137,10 @@ export function queueOrderForAgent(order: any, storeInfo: any): AgentPrintJob | 
         customerName,
         total,
         type,
-        escPosBase64,
+        escPosBase64: clienteBase64,
         targetMode: 'network',
         targetUsbPrinter: '',
-        targetLabel: `Rede (${networkIp}:${networkPort})`,
+        targetLabel: `Via Cliente • Rede (${networkIp}:${networkPort})`,
         targetIp: networkIp,
         targetPort: networkPort,
         createdAt: now,
@@ -147,7 +152,7 @@ export function queueOrderForAgent(order: any, storeInfo: any): AgentPrintJob | 
     }
 
     console.log(
-      `[Printer Agent] Pedido #${orderIdStr} enfileirado para ${createdJobs.length} impressora(s): ` +
+      `[Printer Agent] Pedido #${orderIdStr} enfileirado (1 via por impressora): ` +
       createdJobs.map(j => j.targetLabel).join(' + ') +
       `. Total na fila: ${pendingJobs.length}`
     );
@@ -159,7 +164,7 @@ export function queueOrderForAgent(order: any, storeInfo: any): AgentPrintJob | 
 }
 
 /**
- * Cria cupons de teste para envio ao Agente Windows (Ambas, só USB ou só Rede IP)
+ * Cria cupons de teste para envio ao Agente Windows (Ambas, só USB [Balcão] ou só Rede IP [Cliente])
  */
 export function queueTestJobForAgent(
   storeInfo: any,
@@ -172,6 +177,7 @@ export function queueTestJobForAgent(
     customerPhone: '(11) 99999-9999',
     type: 'smartphone',
     paymentMethod: 'PIX',
+    notes: 'Observacao de teste (sai apenas na Via Balcao USB)',
     total: 32.50,
     createdAt: Date.now(),
     items: [
@@ -183,8 +189,8 @@ export function queueTestJobForAgent(
 
   const usbPrinterName = resolveConfiguredUsbPrinter(storeInfo);
   const { ip: networkIp, port: networkPort } = resolveConfiguredNetworkPrinter(storeInfo);
-  const escPosBuffer = buildOrderEscPosBuffer(sampleOrder, storeInfo);
-  const escPosBase64 = escPosBuffer.toString('base64');
+  const balcaoBase64 = buildOrderEscPosBuffer(sampleOrder, storeInfo, 'balcao').toString('base64');
+  const clienteBase64 = buildOrderEscPosBuffer(sampleOrder, storeInfo, 'cliente').toString('base64');
   const now = Date.now();
   const created: AgentPrintJob[] = [];
 
@@ -193,13 +199,15 @@ export function queueTestJobForAgent(
       id: `test_usb_${now}_${Math.random().toString(36).slice(2, 5)}`,
       orderId: sampleOrder.id,
       orderNumber: testCode,
-      customerName: `${sampleOrder.customerName} [USB]`,
+      customerName: `${sampleOrder.customerName} [USB BALCAO]`,
       total: sampleOrder.total,
       type: 'test_usb',
-      escPosBase64,
+      escPosBase64: balcaoBase64,
       targetMode: 'usb',
       targetUsbPrinter: usbPrinterName,
-      targetLabel: usbPrinterName === 'PADRAO_WINDOWS' ? 'USB (Padrão do Windows)' : `USB (${usbPrinterName})`,
+      targetLabel: usbPrinterName === 'PADRAO_WINDOWS'
+        ? 'Via Balcão • USB (Padrão Windows)'
+        : `Via Balcão • USB (${usbPrinterName})`,
       targetIp: '',
       targetPort: 0,
       createdAt: now,
@@ -215,13 +223,13 @@ export function queueTestJobForAgent(
       id: `test_net_${now}_${Math.random().toString(36).slice(2, 5)}`,
       orderId: sampleOrder.id,
       orderNumber: testCode,
-      customerName: `${sampleOrder.customerName} [REDE IP]`,
+      customerName: `${sampleOrder.customerName} [REDE CLIENTE]`,
       total: sampleOrder.total,
       type: 'test_network',
-      escPosBase64,
+      escPosBase64: clienteBase64,
       targetMode: 'network',
       targetUsbPrinter: '',
-      targetLabel: `Rede (${networkIp}:${networkPort})`,
+      targetLabel: `Via Cliente • Rede (${networkIp}:${networkPort})`,
       targetIp: networkIp,
       targetPort: networkPort,
       createdAt: now,

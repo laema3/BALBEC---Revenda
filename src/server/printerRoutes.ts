@@ -148,19 +148,21 @@ function normalizeText(text: string): string {
     .replace(/[^\x20-\x7E\n\r]/g, ' ');
 }
 
-export function buildOrderEscPosBuffer(order: any, storeInfo: any): Buffer {
+export type ReceiptViaMode = 'both' | 'cliente' | 'balcao';
+
+export function buildOrderEscPosBuffer(
+  order: any,
+  storeInfo: any,
+  viaMode: ReceiptViaMode = 'both'
+): Buffer {
   const lines: Buffer[] = [];
-  const storeName = normalizeText(storeInfo?.name || 'BALBEC').toUpperCase();
   const orderNumber = order?.id ? String(order.id).slice(-4).padStart(4, '0') : '0001';
   const customerName = order?.customerName ? normalizeText(String(order.customerName).trim().toUpperCase()) : '';
   const orderDate = order?.createdAt ? new Date(order.createdAt).toLocaleString('pt-BR') : new Date().toLocaleString('pt-BR');
-  const items = Array.isArray(order?.items) ? order.items : [];
-  // Regra mandatória: Esse cupom quando for sair, tem que ser impresso em duas vias (1ª Via Cliente + 2ª Via Balcão).
-  const isSingleCopy = false;
 
   const formatCurrency = (val: number) => 'R$ ' + (Number(val) || 0).toFixed(2).replace('.', ',');
 
-  const buildVia = (isClient: boolean) => {
+  const buildVia = (isClient: boolean, isSingleViaPrint: boolean) => {
     let rawItems: any[] = [];
     if (Array.isArray(order?.items)) {
       rawItems = order.items;
@@ -173,53 +175,40 @@ export function buildOrderEscPosBuffer(order: any, storeInfo: any): Buffer {
       }
     }
 
-    const itemsSubtotal = rawItems.reduce((sum: number, it: any) => {
-      const itPrice = (Number(it.price) || 0) + (Number(it.flavor?.price) || 0) + (it.addons?.reduce((s: number, a: any) => s + (Number(a.price) || 0), 0) || 0);
-      return sum + (itPrice * (Number(it.quantity) || 1));
-    }, 0);
-
-    const orderTotal = Number(order?.total) || 0;
-    const differenceFee = Math.max(0, orderTotal - itemsSubtotal);
-
-    const isDeliveryOrder = false;
-
-    // Determinar Modalidade (RETIRADA, CONSUMO NA LOJA, TOTEM)
-    let modalityText = 'RETIRADA';
-    const typeStr = String(order?.type || '').toLowerCase();
-    const deliveryTypeStr = String(order?.deliveryType || '').toLowerCase();
-    const modeStr = String(order?.mode || '').toLowerCase();
-    const custNameStr = String(order?.customerName || '').toLowerCase();
-
-    if (typeStr === 'kiosk' || modeStr === 'kiosk' || custNameStr.includes('totem')) {
-      modalityText = 'TOTEM';
-    } else if (order?.tableNumber || typeStr === 'dine_in' || deliveryTypeStr === 'dine_in') {
-      modalityText = 'CONSUMO NA LOJA';
-    } else {
-      modalityText = 'RETIRADA';
-    }
-
     // Reset
     lines.push(Buffer.from('\x1B\x40', 'ascii'));
     // Alinhamento centralizado
     lines.push(Buffer.from('\x1B\x61\x01', 'ascii'));
 
     // Tag da Via
-    if (isSingleCopy) {
-      lines.push(Buffer.from('\x1B\x45\x01*** VIA UNICA ***\x1B\x45\x00\n', 'latin1'));
-    } else if (isClient) {
-      lines.push(Buffer.from('\x1B\x45\x01*** 1a VIA - CLIENTE ***\x1B\x45\x00\n', 'latin1'));
+    if (isClient) {
+      lines.push(
+        Buffer.from(
+          isSingleViaPrint
+            ? '\x1B\x45\x01*** VIA CLIENTE ***\x1B\x45\x00\n'
+            : '\x1B\x45\x01*** 1a VIA - CLIENTE ***\x1B\x45\x00\n',
+          'latin1'
+        )
+      );
     } else {
-      lines.push(Buffer.from('\x1B\x45\x01*** 2a VIA - BALCAO (ATENDENTE) ***\x1B\x45\x00\n', 'latin1'));
+      lines.push(
+        Buffer.from(
+          isSingleViaPrint
+            ? '\x1B\x45\x01*** VIA BALCAO (ATENDENTE) ***\x1B\x45\x00\n'
+            : '\x1B\x45\x01*** 2a VIA - BALCAO (ATENDENTE) ***\x1B\x45\x00\n',
+          'latin1'
+        )
+      );
     }
 
     lines.push(Buffer.from('--------------------------------\n', 'ascii'));
-    
+
     // NÚMERO DO PEDIDO COM DESTAQUE MÁXIMO (FUNDO PRETO / TEXTO BRANCO)
     lines.push(Buffer.from('\x1D\x42\x01\x1B\x45\x01\x1D\x21\x11', 'ascii'));
     lines.push(Buffer.from(`  PEDIDO #${orderNumber}  \n`, 'latin1'));
     lines.push(Buffer.from('\x1D\x21\x00\x1B\x45\x00\x1D\x42\x00', 'ascii'));
 
-    // NOME DO CLIENTE COM DESTAQUE (FUNDO PRETO / TEXTO BRANCO) EM TODOS OS CANAIS (TOTEM, BALCÃO, MESA, DELIVERY)
+    // NOME DO CLIENTE COM DESTAQUE (FUNDO PRETO / TEXTO BRANCO)
     let escPosCustomerText = 'CLIENTE: BALCAO';
     if (customerName && customerName !== 'CLIENTE' && customerName !== 'CLIENTE TOTEM') {
       escPosCustomerText = `CLIENTE: ${customerName}`;
@@ -269,8 +258,8 @@ export function buildOrderEscPosBuffer(order: any, storeInfo: any): Buffer {
     lines.push(Buffer.from(`${orderDate}\n`, 'latin1'));
     const canalText = order?.type === 'kiosk'
       ? 'Canal: Totem Autoatendimento'
-      : (order?.tableNumber 
-          ? `Canal: Celular (Mesa ${order.tableNumber})` 
+      : (order?.tableNumber
+          ? `Canal: Celular (Mesa ${order.tableNumber})`
           : 'Canal: Celular (QR Code Balcao)');
     lines.push(Buffer.from(`${canalText}\n`, 'latin1'));
     lines.push(Buffer.from('--------------------------------\n', 'ascii'));
@@ -278,33 +267,42 @@ export function buildOrderEscPosBuffer(order: any, storeInfo: any): Buffer {
     // Alinhamento à esquerda para itens
     lines.push(Buffer.from('\x1B\x61\x00', 'ascii'));
 
-    items.forEach((item: any) => {
+    rawItems.forEach((item: any) => {
       const itemTotal = ((Number(item.price) || 0) + (Number(item.flavor?.price) || 0) + (item.addons?.reduce((s: number, a: any) => s + (Number(a.price) || 0), 0) || 0)) * (Number(item.quantity) || 1);
       const itemName = normalizeText(item.name || '');
       const code = normalizeText(item.code || item.itemCode || item.externalId || '');
       const checkbox = !isClient ? '[ ] ' : '';
-      
+
       lines.push(Buffer.from(`\x1B\x45\x01${checkbox}${item.quantity || 1}x ${itemName}\x1B\x45\x00\n`, 'latin1'));
       if (item.prepLabel) {
         lines.push(Buffer.from(`   \x1B\x45\x01* OPCAO: ${normalizeText(String(item.prepLabel).toUpperCase())}\x1B\x45\x00\n`, 'latin1'));
       }
-      if (code) {
-        // CÓDIGO DO PRODUTO EM DESTAQUE COM FUNDO PRETO E ESCRITO DE BRANCO
-        lines.push(Buffer.from(`   \x1D\x42\x01 COD: ${code} \x1D\x42\x00\n`, 'latin1'));
+
+      // Na Via Cliente: retirar códigos e preços. Na Via Balcão: manter códigos e preços normalmente.
+      if (!isClient) {
+        if (code) {
+          lines.push(Buffer.from(`   \x1D\x42\x01 COD: ${code} \x1D\x42\x00\n`, 'latin1'));
+        }
+        lines.push(Buffer.from(`   Subtotal: ${formatCurrency(itemTotal)}\n`, 'latin1'));
       }
-      lines.push(Buffer.from(`   Subtotal: ${formatCurrency(itemTotal)}\n`, 'latin1'));
+
+      if (item.description && String(item.description).trim() !== '') {
+        lines.push(Buffer.from(`   * ${normalizeText(String(item.description).trim())}\n`, 'latin1'));
+      }
+
       if (item.flavor) {
         const fCode = normalizeText(item.flavor.code || item.flavor.itemCode || item.flavor.externalId || '');
-        if (fCode) {
+        if (!isClient && fCode) {
           lines.push(Buffer.from(`   * Sabor: ${normalizeText(item.flavor.name || '')} \x1D\x42\x01 COD: ${fCode} \x1D\x42\x00\n`, 'latin1'));
         } else {
           lines.push(Buffer.from(`   * Sabor: ${normalizeText(item.flavor.name || '')}\n`, 'latin1'));
         }
       }
+
       if (Array.isArray(item.addons)) {
         item.addons.forEach((a: any) => {
           const aCode = normalizeText(a.code || a.itemCode || a.externalId || '');
-          if (aCode) {
+          if (!isClient && aCode) {
             lines.push(Buffer.from(`   * + ${normalizeText(a.name || '')} \x1D\x42\x01 COD: ${aCode} \x1D\x42\x00\n`, 'latin1'));
           } else {
             lines.push(Buffer.from(`   * + ${normalizeText(a.name || '')}\n`, 'latin1'));
@@ -315,62 +313,63 @@ export function buildOrderEscPosBuffer(order: any, storeInfo: any): Buffer {
 
     lines.push(Buffer.from('--------------------------------\n', 'ascii'));
 
-    // Alinhamento à direita para Total
-    lines.push(Buffer.from('\x1B\x61\x02', 'ascii'));
-    lines.push(Buffer.from('\x1B\x45\x01\x1D\x21\x01', 'ascii'));
-    lines.push(Buffer.from(`TOTAL: ${formatCurrency(order?.total || 0)}\n`, 'latin1'));
-    lines.push(Buffer.from('\x1D\x21\x00\x1B\x45\x00', 'ascii'));
+    // Na Via Cliente: retirar TOTAL, forma de pagamento, observações e mensagem final.
+    // Na Via Balcão: manter todas as informações completas como atualmente.
+    if (!isClient) {
+      // Alinhamento à direita para Total
+      lines.push(Buffer.from('\x1B\x61\x02', 'ascii'));
+      lines.push(Buffer.from('\x1B\x45\x01\x1D\x21\x01', 'ascii'));
+      lines.push(Buffer.from(`TOTAL: ${formatCurrency(order?.total || 0)}\n`, 'latin1'));
+      lines.push(Buffer.from('\x1D\x21\x00\x1B\x45\x00', 'ascii'));
 
-    // Alinhamento centralizado / formas de pagamento (suporta múltiplas formas)
-    const rawPayMethod = String(order?.paymentMethod || 'Balcao').trim();
-    const parsedServerSplits: Array<{ method: string; amount: number }> = [];
-    if (Array.isArray(order?.paymentSplits) && order.paymentSplits.length > 1) {
-      for (const s of order.paymentSplits) {
-        if (s && s.method && Number(s.amount) > 0) {
-          parsedServerSplits.push({ method: String(s.method).trim(), amount: Number(s.amount) });
+      // Alinhamento centralizado / formas de pagamento (suporta múltiplas formas)
+      const rawPayMethod = String(order?.paymentMethod || 'Balcao').trim();
+      const parsedServerSplits: Array<{ method: string; amount: number }> = [];
+      if (Array.isArray(order?.paymentSplits) && order.paymentSplits.length > 1) {
+        for (const s of order.paymentSplits) {
+          if (s && s.method && Number(s.amount) > 0) {
+            parsedServerSplits.push({ method: String(s.method).trim(), amount: Number(s.amount) });
+          }
         }
-      }
-    } else if (/^misto(?:\s*\[[^\]]+\])?:/i.test(rawPayMethod)) {
-      const body = rawPayMethod.replace(/^misto(?:\s*\[[^\]]+\])?:\s*/i, '').split('|')[0].trim();
-      for (const seg of body.split(/\s+\+\s+/)) {
-        const m = seg.trim().match(/^(.+?)\s*\(\s*R\$[\s\u00A0]*([\d.,]+)\s*\)\s*$/i);
-        if (m) {
-          const val = parseFloat(m[2].replace(/\./g, '').replace(',', '.'));
-          if (Number.isFinite(val) && val > 0) {
-            parsedServerSplits.push({ method: m[1].trim(), amount: val });
+      } else if (/^misto(?:\s*\[[^\]]+\])?:/i.test(rawPayMethod)) {
+        const body = rawPayMethod.replace(/^misto(?:\s*\[[^\]]+\])?:\s*/i, '').split('|')[0].trim();
+        for (const seg of body.split(/\s+\+\s+/)) {
+          const m = seg.trim().match(/^(.+?)\s*\(\s*R\$[\s\u00A0]*([\d.,]+)\s*\)\s*$/i);
+          if (m) {
+            const val = parseFloat(m[2].replace(/\./g, '').replace(',', '.'));
+            if (Number.isFinite(val) && val > 0) {
+              parsedServerSplits.push({ method: m[1].trim(), amount: val });
+            }
           }
         }
       }
-    }
 
-    if (parsedServerSplits.length > 1) {
-      lines.push(Buffer.from('\x1B\x61\x01', 'ascii'));
-      lines.push(Buffer.from('\x1B\x45\x01FORMAS DE PAGAMENTO:\x1B\x45\x00\n', 'latin1'));
-      lines.push(Buffer.from('\x1B\x61\x00', 'ascii'));
-      for (const sp of parsedServerSplits) {
-        lines.push(Buffer.from(` - ${normalizeText(sp.method)}: ${formatCurrency(sp.amount)}\n`, 'latin1'));
+      if (parsedServerSplits.length > 1) {
+        lines.push(Buffer.from('\x1B\x61\x01', 'ascii'));
+        lines.push(Buffer.from('\x1B\x45\x01FORMAS DE PAGAMENTO:\x1B\x45\x00\n', 'latin1'));
+        lines.push(Buffer.from('\x1B\x61\x00', 'ascii'));
+        for (const sp of parsedServerSplits) {
+          lines.push(Buffer.from(` - ${normalizeText(sp.method)}: ${formatCurrency(sp.amount)}\n`, 'latin1'));
+        }
+        lines.push(Buffer.from('\x1B\x61\x01', 'ascii'));
+      } else {
+        lines.push(Buffer.from('\x1B\x61\x01', 'ascii'));
+        lines.push(Buffer.from(`Pagamento: ${normalizeText(rawPayMethod)}\n`, 'latin1'));
       }
-      lines.push(Buffer.from('\x1B\x61\x01', 'ascii'));
-    } else {
-      lines.push(Buffer.from('\x1B\x61\x01', 'ascii'));
-      lines.push(Buffer.from(`Pagamento: ${normalizeText(rawPayMethod)}\n`, 'latin1'));
-    }
-    if (order?.notes && String(order.notes).trim() !== '') {
-      lines.push(Buffer.from('\x1B\x61\x00', 'ascii'));
-      lines.push(Buffer.from('\x1B\x45\x01OBSERVACOES:\x1B\x45\x00\n', 'latin1'));
-      lines.push(Buffer.from(`${normalizeText(String(order.notes).trim())}\n`, 'latin1'));
-      lines.push(Buffer.from('\x1B\x61\x01', 'ascii'));
-    }
-    lines.push(Buffer.from('--------------------------------\n', 'ascii'));
 
-    if (isClient) {
-      lines.push(Buffer.from('*** OBRIGADO PELA PREFERENCIA ***\n', 'latin1'));
-    } else {
+      if (order?.notes && String(order.notes).trim() !== '') {
+        lines.push(Buffer.from('\x1B\x61\x00', 'ascii'));
+        lines.push(Buffer.from('\x1B\x45\x01OBSERVACOES:\x1B\x45\x00\n', 'latin1'));
+        lines.push(Buffer.from(`${normalizeText(String(order.notes).trim())}\n`, 'latin1'));
+        lines.push(Buffer.from('\x1B\x61\x01', 'ascii'));
+      }
+
+      lines.push(Buffer.from('--------------------------------\n', 'ascii'));
       lines.push(Buffer.from('Conferido: _____________________\n', 'latin1'));
       lines.push(Buffer.from('*** CONTROLE INTERNO / BALCAO ***\n', 'latin1'));
     }
 
-    // Avanço adequado antes do corte para garantir picote limpo entre 1ª e 2ª via
+    // Avanço adequado antes do corte para garantir corte limpo
     lines.push(Buffer.from('\n\n\n\n\n', 'ascii'));
     lines.push(Buffer.from('\x1B\x64\x05', 'ascii'));
 
@@ -378,25 +377,28 @@ export function buildOrderEscPosBuffer(order: any, storeInfo: any): Buffer {
     lines.push(Buffer.from('\x1D\x56\x42\x00\x1D\x56\x01', 'ascii'));
   };
 
-  if (isSingleCopy) {
-    buildVia(true);
+  if (viaMode === 'cliente') {
+    buildVia(true, true);
+  } else if (viaMode === 'balcao') {
+    buildVia(false, true);
   } else {
     // 1ª Via Cliente
-    buildVia(true);
+    buildVia(true, false);
     // Espaçamento entre vias
     lines.push(Buffer.from('\n\n', 'ascii'));
     // 2ª Via Balcão
-    buildVia(false);
+    buildVia(false, false);
   }
 
   // Comando de Alerta Sonoro / Buzzer ESC/POS (ESC B 5 2 e BEL)
-  // Caso a impressora possua o acessório OT-BZ20 conectado ou suporte a beep de firmware
   lines.push(Buffer.from([0x1B, 0x42, 0x05, 0x02, 0x07]));
 
-  // Disparo de pulso de abertura de gaveta (caso pagamento seja em Dinheiro ou gaveta ativa)
-  const isCashOrder = /dinheiro|especie|cash/i.test(String(order?.paymentMethod || ''));
-  if (isCashOrder || storeInfo?.cashDrawerEnabled || storeInfo?.openDrawerOnAllOrders) {
-    lines.push(buildOpenDrawerEscPosBuffer());
+  // Disparo de pulso de abertura de gaveta somente na Via Balcão / ambas (não na impressora de rede Via Cliente)
+  if (viaMode !== 'cliente') {
+    const isCashOrder = /dinheiro|especie|cash/i.test(String(order?.paymentMethod || ''));
+    if (isCashOrder || storeInfo?.cashDrawerEnabled || storeInfo?.openDrawerOnAllOrders) {
+      lines.push(buildOpenDrawerEscPosBuffer());
+    }
   }
 
   return Buffer.concat(lines);
@@ -415,8 +417,8 @@ export async function printOrderToNetworkPrinter(
   }
 
   try {
-    const escPosBuffer = buildOrderEscPosBuffer(order, storeInfo);
-    console.log(`[Printer Network] Enviando pedido #${order?.id} (${escPosBuffer.length} bytes) para ${targetIp}:${targetPort}...`);
+    const escPosBuffer = buildOrderEscPosBuffer(order, storeInfo, 'cliente');
+    console.log(`[Printer Network] Enviando pedido #${order?.id} (Via Cliente - ${escPosBuffer.length} bytes) para ${targetIp}:${targetPort}...`);
     return await sendRawToNetworkPrinter(targetIp, targetPort, escPosBuffer, 4000);
   } catch (err: any) {
     console.error(`[Printer Network] Erro ao imprimir pedido #${order?.id}:`, err);

@@ -574,7 +574,7 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
 
         {/* Configuração das 2 Impressoras (USB + Rede IP Fixo) */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-          {/* Impressora 1: Cabo USB */}
+          {/* Impressora 1: Cabo USB — Via Balcão Completa */}
           <div className="bg-white rounded-xl border border-stone-200 p-3.5 space-y-2.5 shadow-2xs">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -582,8 +582,13 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
                   <Usb className="w-4 h-4" />
                 </div>
                 <div>
-                  <div className="text-xs font-black text-stone-900">Impressora 1 — Porta USB</div>
-                  <div className="text-[10px] text-stone-500">Conectada por cabo USB neste computador</div>
+                  <div className="text-xs font-black text-stone-900 flex items-center gap-1.5 flex-wrap">
+                    <span>Impressora 1 — Porta USB</span>
+                    <span className="text-[10px] font-black uppercase bg-orange-100 text-orange-800 px-1.5 py-0.5 rounded">
+                      1 Via • Balcão Completa
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-stone-500">Sai completa com preços, códigos, total, pagamento e observações</div>
                 </div>
               </div>
               {agentStatus.isOnline && agentStatus.activeUsbPrinter && (
@@ -634,7 +639,7 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
             </div>
           </div>
 
-          {/* Impressora 2: Rede IP Fixo */}
+          {/* Impressora 2: Rede IP Fixo — Via Cliente Resumida */}
           <div className="bg-white rounded-xl border border-stone-200 p-3.5 space-y-2.5 shadow-2xs">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -642,8 +647,13 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
                   <Network className="w-4 h-4" />
                 </div>
                 <div>
-                  <div className="text-xs font-black text-stone-900">Impressora 2 — Rede (IP Fixo)</div>
-                  <div className="text-[10px] text-stone-500">Conectada no roteador / cabo de rede</div>
+                  <div className="text-xs font-black text-stone-900 flex items-center gap-1.5 flex-wrap">
+                    <span>Impressora 2 — Rede (IP Fixo)</span>
+                    <span className="text-[10px] font-black uppercase bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded">
+                      1 Via • Cliente Resumida
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-stone-500">Sem preços, códigos, total, pagamento ou observações</div>
                 </div>
               </div>
               <span className="text-[10px] font-mono font-bold bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-md">
@@ -740,9 +750,9 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
               onClick={() => handleTriggerAgentTest('usb')}
               disabled={isTriggeringAgentTest !== null}
               className="px-2.5 py-2 bg-white hover:bg-orange-50 text-orange-800 border border-orange-200 rounded-xl text-[11px] font-bold transition-all cursor-pointer disabled:opacity-50"
-              title="Testa apenas a impressora USB"
+              title="Testa apenas a impressora USB (Via Balcão Completa)"
             >
-              {isTriggeringAgentTest === 'usb' ? '...' : 'Só USB'}
+              {isTriggeringAgentTest === 'usb' ? '...' : 'Só USB (Balcão)'}
             </button>
 
             <button
@@ -750,9 +760,9 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
               onClick={() => handleTriggerAgentTest('network')}
               disabled={isTriggeringAgentTest !== null}
               className="px-2.5 py-2 bg-white hover:bg-blue-50 text-blue-800 border border-blue-200 rounded-xl text-[11px] font-bold transition-all cursor-pointer disabled:opacity-50"
-              title="Testa apenas a impressora de Rede IP"
+              title="Testa apenas a impressora de Rede IP (Via Cliente Resumida)"
             >
-              {isTriggeringAgentTest === 'network' ? '...' : 'Só Rede IP'}
+              {isTriggeringAgentTest === 'network' ? '...' : 'Só Rede IP (Cliente)'}
             </button>
 
             <button

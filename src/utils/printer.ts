@@ -876,21 +876,21 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
             return `
             <div class="item-row">
               <span class="item-name">${!isClient ? '<span class="check-box">[ ] </span>' : ''}${item.quantity || 1}x ${item.name || ''}</span>
-              <span class="item-price">${formatCurrency(itemTotal)}</span>
+              ${!isClient ? `<span class="item-price">${formatCurrency(itemTotal)}</span>` : ''}
             </div>
             ${item.prepLabel ? `<div class="addons" style="font-weight: 900; font-size: 11px; color: #000; text-transform: uppercase;">[ ] OPÇÃO: ${item.prepLabel}</div>` : ''}
-            ${itemCode ? `<div style="padding-left: 4px; margin: 1px 0 3px 0;"><span class="item-code-badge">CÓD: ${itemCode}</span></div>` : ''}
+            ${!isClient && itemCode ? `<div style="padding-left: 4px; margin: 1px 0 3px 0;"><span class="item-code-badge">CÓD: ${itemCode}</span></div>` : ''}
             ${item.description && item.description.trim() !== '' ? `<div class="item-description">${item.description.trim()}</div>` : ''}
             ${(() => {
               if (!item.flavor) return '';
               const fCode = resolveAddonCode(item.flavor);
-              return `<div class="addons">Sabor: ${item.flavor.name}${fCode ? ` <span class="item-code-badge" style="font-size: 10px; padding: 0 4px; margin-left: 4px;">CÓD: ${fCode}</span>` : ''}</div>`;
+              return `<div class="addons">Sabor: ${item.flavor.name}${!isClient && fCode ? ` <span class="item-code-badge" style="font-size: 10px; padding: 0 4px; margin-left: 4px;">CÓD: ${fCode}</span>` : ''}</div>`;
             })()}
             ${(() => {
               if (!item.addons || item.addons.length === 0) return '';
               return item.addons.map(a => {
                 const aCode = resolveAddonCode(a);
-                return `<div class="addons">+ ${a.name}${aCode ? ` <span class="item-code-badge" style="font-size: 10px; padding: 0 4px; margin-left: 4px;">CÓD: ${aCode}</span>` : ''}</div>`;
+                return `<div class="addons">+ ${a.name}${!isClient && aCode ? ` <span class="item-code-badge" style="font-size: 10px; padding: 0 4px; margin-left: 4px;">CÓD: ${aCode}</span>` : ''}</div>`;
               }).join('');
             })()}
           `;
@@ -899,6 +899,7 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
 
         <div class="divider"></div>
 
+        ${!isClient ? `
         <div class="total-row">
           <span>TOTAL :</span>
           <span>${formatCurrency(order.total || 0)}</span>
@@ -921,16 +922,15 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
           <div style="font-weight: 700; word-break: break-word;">${order.notes.trim()}</div>
         </div>` : ''}
 
-        ${!isClient ? `
         <div class="attendant-box" style="margin-top: 8px; font-size: 11px; border-top: 1px dashed #000; padding-top: 5px; text-align: left;">
           <div>Conferido / Atendente: ___________________</div>
         </div>
-        ` : ''}
 
         <div class="divider-solid"></div>
         <div class="center text-sm" style="font-size: 11px; margin-top: 2px; font-weight: 900;">
-          ${isClient ? '*** OBRIGADO PELA PREFERÊNCIA ***' : '*** CONTROLE INTERNO / BALCÃO ***'}
+          *** CONTROLE INTERNO / BALCÃO ***
         </div>
+        ` : ''}
 
         <div class="cut-line">
           ✂ - - - - - - - - - - - - ✂
@@ -1119,54 +1119,53 @@ export const getEscPosReceiptBase64 = (order: Order, storeInfo: StoreInfo): stri
       if (item.prepLabel) {
         lines.push(`   \x1B\x45\x01* OPCAO: ${normalizeEscPosText(item.prepLabel.toUpperCase())}\x1B\x45\x00\n`);
       }
-      if (itemCode) {
-        lines.push(`   \x1D\x42\x01 COD: ${itemCode} \x1D\x42\x00\n`);
+      if (!isClient) {
+        if (itemCode) {
+          lines.push(`   \x1D\x42\x01 COD: ${itemCode} \x1D\x42\x00\n`);
+        }
+        lines.push(`   Subtotal: ${formatCurrency(itemTotal)}\n`);
       }
-      lines.push(`   Subtotal: ${formatCurrency(itemTotal)}\n`);
       if (item.description) lines.push(`   * ${normalizeEscPosText(item.description)}\n`);
       if (item.flavor) {
         const fCode = normalizeEscPosText(resolveAddonCode(item.flavor));
-        lines.push(`   * Sabor: ${normalizeEscPosText(item.flavor.name)}${fCode ? ` \x1D\x42\x01 COD: ${fCode} \x1D\x42\x00` : ''}\n`);
+        lines.push(`   * Sabor: ${normalizeEscPosText(item.flavor.name)}${!isClient && fCode ? ` \x1D\x42\x01 COD: ${fCode} \x1D\x42\x00` : ''}\n`);
       }
       if (item.addons && item.addons.length > 0) {
         item.addons.forEach(a => {
           const aCode = normalizeEscPosText(resolveAddonCode(a));
-          lines.push(`   * + ${normalizeEscPosText(a.name)}${aCode ? ` \x1D\x42\x01 COD: ${aCode} \x1D\x42\x00` : ''}\n`);
+          lines.push(`   * + ${normalizeEscPosText(a.name)}${!isClient && aCode ? ` \x1D\x42\x01 COD: ${aCode} \x1D\x42\x00` : ''}\n`);
         });
       }
     });
 
     lines.push('--------------------------------\n');
-    lines.push('\x1B\x61\x02'); // Right alignment
-    lines.push('\x1B\x45\x01\x1D\x21\x01'); // Bold + Double height total
-    lines.push(`TOTAL: ${formatCurrency(order.total || 0)}\n`);
-    lines.push('\x1D\x21\x00\x1B\x45\x00'); // Normal font
+    if (!isClient) {
+      lines.push('\x1B\x61\x02'); // Right alignment
+      lines.push('\x1B\x45\x01\x1D\x21\x01'); // Bold + Double height total
+      lines.push(`TOTAL: ${formatCurrency(order.total || 0)}\n`);
+      lines.push('\x1D\x21\x00\x1B\x45\x00'); // Normal font
 
-    const pbEsc = getOrderPaymentBreakdown(order);
-    if (pbEsc.splits.length > 1) {
-      lines.push('\x1B\x61\x01'); // Center alignment
-      lines.push('\x1B\x45\x01FORMAS DE PAGAMENTO:\x1B\x45\x00\n');
-      lines.push('\x1B\x61\x00'); // Left alignment
-      pbEsc.splits.forEach(s => {
-        lines.push(` - ${normalizeEscPosText(s.method)}: ${formatCurrency(s.amount)}\n`);
-      });
-      lines.push('\x1B\x61\x01'); // Center alignment
-    } else {
-      lines.push('\x1B\x61\x01'); // Center alignment
-      lines.push(`Pagamento: ${normalizeEscPosText(order.paymentMethod || 'Balcao / Dinheiro')}\n`);
-    }
-    lines.push('\x1D\x42\x01\x1B\x45\x01');
-    lines.push(` ${normalizeEscPosText(pbEsc.receiptLine)} \n`);
-    lines.push('\x1B\x45\x00\x1D\x42\x00');
-    if (order.notes && order.notes.trim() !== '') {
-      lines.push('\n\x1B\x45\x01OBSERVACOES FINAIS:\x1B\x45\x00\n');
-      lines.push(`${normalizeEscPosText(order.notes.trim())}\n`);
-    }
-    lines.push('--------------------------------\n');
-
-    if (isClient) {
-      lines.push('*** OBRIGADO PELA PREFERENCIA ***\n');
-    } else {
+      const pbEsc = getOrderPaymentBreakdown(order);
+      if (pbEsc.splits.length > 1) {
+        lines.push('\x1B\x61\x01'); // Center alignment
+        lines.push('\x1B\x45\x01FORMAS DE PAGAMENTO:\x1B\x45\x00\n');
+        lines.push('\x1B\x61\x00'); // Left alignment
+        pbEsc.splits.forEach(s => {
+          lines.push(` - ${normalizeEscPosText(s.method)}: ${formatCurrency(s.amount)}\n`);
+        });
+        lines.push('\x1B\x61\x01'); // Center alignment
+      } else {
+        lines.push('\x1B\x61\x01'); // Center alignment
+        lines.push(`Pagamento: ${normalizeEscPosText(order.paymentMethod || 'Balcao / Dinheiro')}\n`);
+      }
+      lines.push('\x1D\x42\x01\x1B\x45\x01');
+      lines.push(` ${normalizeEscPosText(pbEsc.receiptLine)} \n`);
+      lines.push('\x1B\x45\x00\x1D\x42\x00');
+      if (order.notes && order.notes.trim() !== '') {
+        lines.push('\n\x1B\x45\x01OBSERVACOES FINAIS:\x1B\x45\x00\n');
+        lines.push(`${normalizeEscPosText(order.notes.trim())}\n`);
+      }
+      lines.push('--------------------------------\n');
       lines.push('Conferido: _____________________\n');
       lines.push('*** CONTROLE INTERNO / BALCAO ***\n');
     }
