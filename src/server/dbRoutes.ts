@@ -142,43 +142,15 @@ export function sanitizeStoreInfoPrinters(info: any) {
   if (!info.networkPrinterIp || info.networkPrinterIp === '192.168.1.200' || info.networkPrinterIp.trim() === '') {
     info.networkPrinterIp = '192.168.0.90';
   }
-  if (!info.preferredPrinterName || /elgin/i.test(info.preferredPrinterName)) {
-    info.preferredPrinterName = 'HP LaserJet / Epson Padrão';
+  if (!info.networkPrinterPort) {
+    info.networkPrinterPort = 9100;
   }
-  if (!info.caixaPrinterName || /elgin/i.test(info.caixaPrinterName)) {
-    info.caixaPrinterName = 'EPSON TM-T20X (Rede 192.168.0.90)';
+  if (!info.preferredPrinterName) {
+    info.preferredPrinterName = 'Impressora Padrão do Windows';
   }
-  try {
-    let printers: any[] = [];
-    if (typeof info.configuredPrinters === 'string') {
-      printers = JSON.parse(info.configuredPrinters);
-    } else if (Array.isArray(info.configuredPrinters)) {
-      printers = info.configuredPrinters;
-    }
-    if (Array.isArray(printers) && printers.length > 0) {
-      let hasEpson = false;
-      const sanitizedPrinters = printers.map((p: any) => {
-        if (/elgin/i.test(p.name || '')) {
-          return { ...p, isOrderPrinter: false, name: 'Elgin i9 (Ignorada para Pedidos)' };
-        }
-        if (/epson/i.test(p.name || '')) {
-          hasEpson = true;
-          return { ...p, isOrderPrinter: true, ip: '192.168.0.90' };
-        }
-        return p;
-      });
-      if (!hasEpson) {
-        sanitizedPrinters.unshift({
-          id: 'p_epson_auto',
-          name: 'EPSON TM-T20X (Rede 192.168.0.90)',
-          model: 'Epson Térmica 80mm (IP: 192.168.0.90)',
-          isOrderPrinter: true,
-          ip: '192.168.0.90'
-        });
-      }
-      info.configuredPrinters = JSON.stringify(sanitizedPrinters);
-    }
-  } catch (e) {}
+  if (!info.caixaPrinterName) {
+    info.caixaPrinterName = 'PADRAO_WINDOWS';
+  }
 
   if (info.totemPrinterCopies === undefined || info.totemPrinterCopies === 1) {
     info.totemPrinterCopies = 2;
@@ -3068,33 +3040,27 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
       }
     }
 
-    const shouldAutoPrintImmediately = (newOrder.status === 'completed' || isTotemOrDineIn) && !isDeliveryOrder && !needsOperatorConfirmationAtCreation;
+    // Auto-impressão automática para TODO pedido novo (sem intervenção do operador)
+    // Enfileira imediatamente para o Agente Windows imprimir nas 2 impressoras (USB + Rede IP Fixo).
+    const isAutoPrintEnabled = memStoreInfo?.autoPrintOrdersOnCaixa !== false;
 
-    if (shouldAutoPrintImmediately) {
+    if (isAutoPrintEnabled) {
       queueOrderForAgent(newOrder, memStoreInfo);
 
       const rawPrimaryIp = (memStoreInfo?.networkPrinterIp || '').trim();
       const primaryIp = (rawPrimaryIp === '192.168.1.200' || !rawPrimaryIp) ? '192.168.0.90' : rawPrimaryIp;
-      
-      const rawSecondaryIp = (memStoreInfo?.networkPrinterSecondaryIp || '').trim();
-      const secondaryIp = rawSecondaryIp || '192.168.0.91';
 
-      const targetIps = [primaryIp, secondaryIp].filter(Boolean);
-
-      for (const ip of targetIps) {
-        printOrderToNetworkPrinter(newOrder, { ...memStoreInfo, networkPrinterIp: ip }).then(printRes => {
+      // Tentativa direta via rede local (caso o servidor esteja rodando na mesma rede LAN)
+      if (primaryIp && !isRailwayEnvironment) {
+        printOrderToNetworkPrinter(newOrder, { ...memStoreInfo, networkPrinterIp: primaryIp }).then(printRes => {
           if (printRes.success) {
-            console.log(`[Auto-Print Servidor] Pedido #${newOrder.id} impresso com sucesso na impressora ${ip}!`);
+            console.log(`[Auto-Print Servidor] Pedido #${newOrder.id} impresso com sucesso na impressora ${primaryIp}!`);
             markOrderAsPrintedOnServer(newOrder.id).catch(() => {});
-          } else {
-            console.log(`[Auto-Print Servidor] Aviso ao imprimir na impressora ${ip}: ${printRes.message}`);
           }
-        }).catch(err => {
-          console.warn(`[Auto-Print Servidor] Erro na impressora ${ip}:`, err?.message || err);
-        });
+        }).catch(() => {});
       }
     } else {
-      console.log(`[Auto-Print Servidor] Pedido #${newOrder.id} recebido com status pendente (${newOrder.type || newOrder.deliveryType || 'online'}). Aguardando conferência/impressão.`);
+      console.log(`[Auto-Print Servidor] Impressão automática desativada nas configurações. Pedido #${newOrder.id} aguardando impressão manual.`);
     }
 
     // Enviar notificação via NTFY se estiver ativado

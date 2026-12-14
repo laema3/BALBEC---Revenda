@@ -2414,6 +2414,28 @@ export default function Admin() {
   // Fila de impressão para pedidos recebidos enquanto a janela do navegador estava minimizada/oculta
   const unprintedQueue = useRef<Order[]>([]);
   const isFlushingQueue = useRef<boolean>(false);
+  const isPrintAgentOnlineRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    let active = true;
+    const checkAgent = async () => {
+      try {
+        const res = await fetch('/api/printer-agent/status', { cache: 'no-store' });
+        if (res.ok && active) {
+          const data = await res.json();
+          isPrintAgentOnlineRef.current = Boolean(data?.isOnline);
+        }
+      } catch {
+        if (active) isPrintAgentOnlineRef.current = false;
+      }
+    };
+    checkAgent();
+    const t = setInterval(checkAgent, 10000);
+    return () => {
+      active = false;
+      clearInterval(t);
+    };
+  }, []);
 
   const flushUnprintedQueue = useCallback(async () => {
     if (isFlushingQueue.current || unprintedQueue.current.length === 0) return;
@@ -2510,13 +2532,13 @@ export default function Admin() {
     }
     prevPendingIds.current = currentPendingIds;
 
-    // Auto-impressão no Caixa: imprime pedidos assim que chegam (exceto congelados 50% aguardando confirmação de pagamento).
+    // Auto-impressão no Caixa: se o Agente Windows estiver ONLINE, ele já imprime automaticamente nas 2 impressoras (USB + Rede IP).
+    // Caso o Agente não esteja conectado, o navegador do Caixa atua como fallback automático.
     const isCaixaAutoPrintEnabled = storeInfo?.autoPrintOrdersOnCaixa !== false;
-    if (isCaixaAutoPrintEnabled && brandNewOrders.length > 0) {
+    if (isCaixaAutoPrintEnabled && brandNewOrders.length > 0 && !isPrintAgentOnlineRef.current) {
       brandNewOrders.forEach(async (newOrder) => {
-        if (requiresOperatorPaymentConfirmation(newOrder)) {
-          // Pedido 50% de congelados fica aguardando confirmação com senha antes de ir para produção/impressão
-          allKnownOrderIds.current.delete(newOrder.id);
+        if (newOrder.isPrinted || newOrder.printedAt) {
+          autoPrintedOrderIds.current.add(newOrder.id);
           return;
         }
         if (!autoPrintedOrderIds.current.has(newOrder.id)) {

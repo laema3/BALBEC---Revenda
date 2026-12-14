@@ -19,7 +19,10 @@ import {
   Activity,
   RefreshCw,
   Coins,
-  Volume2
+  Volume2,
+  Copy,
+  CheckCircle2,
+  XCircle
 } from 'lucide-react';
 import { StoreInfo } from '../store/useStore';
 import { 
@@ -40,6 +43,8 @@ import {
   fetchPrinterAgentStatus,
   triggerPrinterAgentTestJob,
   downloadWindowsAgentBat,
+  getWindowsAgentPowerShellCommand,
+  PrinterAgentStatusResponse,
   openCashDrawer,
   playPrintBeepSound
 } from '../utils/printer';
@@ -71,17 +76,11 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
   const [isSerialConnected, setIsSerialConnected] = useState(false);
   const [showInstructions, setShowInstructions] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [agentStatus, setAgentStatus] = useState<{
-    isOnline: boolean;
-    lastSeen?: number;
-    secondsAgo?: number;
-    hostname?: string;
-    version?: string;
-    totalPrinted?: number;
-    pendingCount?: number;
-  }>({ isOnline: false });
-  const [isTriggeringAgentTest, setIsTriggeringAgentTest] = useState(false);
+  const [agentStatus, setAgentStatus] = useState<PrinterAgentStatusResponse>({ isOnline: false });
+  const [isTriggeringAgentTest, setIsTriggeringAgentTest] = useState<'both' | 'usb' | 'network' | null>(null);
   const [showAgentDetails, setShowAgentDetails] = useState(false);
+  const [usbPrinterInput, setUsbPrinterInput] = useState('PADRAO_WINDOWS');
+  const [copiedPsCommand, setCopiedPsCommand] = useState(false);
   const [isTestingDrawer, setIsTestingDrawer] = useState(false);
   const [showDrawerGuide, setShowDrawerGuide] = useState(false);
 
@@ -94,13 +93,12 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
     setNetworkPort(netConf.port || 9100);
     setConnectionType(storeInfo?.printerConnectionType === 'windows' ? 'windows' : 'network');
 
+    const rawUsb = (storeInfo?.caixaPrinterName || '').trim();
+    const cleanUsb = (!rawUsb || /\(Rede|\b192\.168\./i.test(rawUsb)) ? 'PADRAO_WINDOWS' : rawUsb;
+    setUsbPrinterInput(cleanUsb);
+
     const local = getLocalCaixaPrinter();
-    const isIgnoredElgin = (name: string) => /elgin/i.test(name || '');
-    let current = local || storeInfo?.caixaPrinterName || storeInfo?.preferredPrinterName || 'EPSON TM-T20X (Rede 192.168.0.90)';
-    if (isIgnoredElgin(current)) {
-      current = 'EPSON TM-T20X (Rede 192.168.0.90)';
-      setLocalCaixaPrinter(current);
-    }
+    const current = local || storeInfo?.caixaPrinterName || storeInfo?.preferredPrinterName || 'PADRAO_WINDOWS';
     setSelectedPrinterName(current);
     setCustomPrinterInput(current);
 
@@ -108,7 +106,7 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
     if (autoPrintStorage !== null) {
       setIsAutoPrint(autoPrintStorage === 'true');
     } else {
-      setIsAutoPrint(Boolean(storeInfo?.autoPrintOrdersOnCaixa));
+      setIsAutoPrint(storeInfo?.autoPrintOrdersOnCaixa !== false);
     }
 
     setIsSerialConnected(hasActiveSerialConnection());
@@ -126,15 +124,70 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
     };
   }, [storeInfo]);
 
-  const handleTriggerAgentTest = async () => {
-    setIsTriggeringAgentTest(true);
+  const handleSaveDualPrinters = async () => {
+    const cleanUsb = usbPrinterInput.trim() || 'PADRAO_WINDOWS';
+    const cleanIp = networkIp.trim() || '192.168.0.90';
+    const cleanPort = Number(networkPort) || 9100;
+
+    setIsSaving(true);
+    setNetworkPrinterConfig(cleanIp, cleanPort);
+    setLocalCaixaPrinter(cleanUsb);
+    setIsAutoPrint(true);
+    localStorage.setItem('balbec_auto_print_caixa', 'true');
+
+    try {
+      if (onUpdateStoreInfo) {
+        await onUpdateStoreInfo({
+          caixaPrinterName: cleanUsb,
+          networkPrinterIp: cleanIp,
+          networkPrinterPort: cleanPort,
+          autoPrintOrdersOnCaixa: true
+        });
+      }
+      setFeedbackMsg({
+        type: 'success',
+        text: `Configuração salva! Todo pedido novo será enviado automaticamente para: USB (${cleanUsb === 'PADRAO_WINDOWS' ? 'Padrão do Windows' : cleanUsb}) + Rede (${cleanIp}:${cleanPort}).`
+      });
+      setTimeout(() => setFeedbackMsg(null), 7000);
+    } catch (err: any) {
+      setFeedbackMsg({
+        type: 'error',
+        text: err?.message || 'Erro ao salvar configuração das duas impressoras.'
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleCopyPowerShellCommand = async () => {
+    const cmd = getWindowsAgentPowerShellCommand();
+    try {
+      await navigator.clipboard.writeText(cmd);
+      setCopiedPsCommand(true);
+      setFeedbackMsg({
+        type: 'success',
+        text: 'Comando PowerShell copiado! No Windows do Caixa, pressione Win + R, digite powershell, aperte Enter, cole (Ctrl + V) e aperte Enter.'
+      });
+      setTimeout(() => setCopiedPsCommand(false), 4000);
+      setTimeout(() => setFeedbackMsg(null), 9000);
+    } catch {
+      setShowAgentDetails(true);
+      setFeedbackMsg({
+        type: 'info',
+        text: 'Copie o comando exibido abaixo na caixa de instruções e cole no PowerShell do Windows.'
+      });
+    }
+  };
+
+  const handleTriggerAgentTest = async (mode: 'both' | 'usb' | 'network' = 'both') => {
+    setIsTriggeringAgentTest(mode);
     setFeedbackMsg(null);
     try {
-      const res = await triggerPrinterAgentTestJob();
+      const res = await triggerPrinterAgentTestJob(mode);
       if (res.success) {
         setFeedbackMsg({
           type: 'success',
-          text: '✅ Cupom de teste enviado para o Agente Windows! A impressão sairá na EPSON em segundos.'
+          text: `${res.message} A impressão sairá em segundos se a janela do Agente estiver aberta.`
         });
       } else {
         setFeedbackMsg({
@@ -148,11 +201,11 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
         text: err?.message || 'Erro ao conectar ao servidor.'
       });
     } finally {
-      setIsTriggeringAgentTest(false);
+      setIsTriggeringAgentTest(null);
     }
   };
 
-  // Lista de impressoras cadastradas na loja (garante EPSON no topo e Elgin desmarcada)
+  // Lista de impressoras cadastradas na loja (preserva todas as impressoras USB e Rede)
   const configuredList = React.useMemo(() => {
     try {
       if (storeInfo?.configuredPrinters) {
@@ -160,74 +213,18 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
           ? JSON.parse(storeInfo.configuredPrinters)
           : storeInfo.configuredPrinters;
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed.map((p: any) => {
-            if (/elgin/i.test(p.name || '')) {
-              return { ...p, isOrderPrinter: false, name: 'Elgin i9 (Ignorada para Pedidos)' };
-            }
-            if (/epson/i.test(p.name || '')) {
-              return { ...p, isOrderPrinter: true, ip: '192.168.0.90' };
-            }
-            return p;
-          });
+          return parsed;
         }
       }
     } catch (e) {}
     return [
-      { id: 'p1', name: 'EPSON TM-T20X (Rede 192.168.0.90)', model: 'Epson Térmica 80mm (IP: 192.168.0.90)', isOrderPrinter: true },
-      { id: 'p2', name: 'Elgin i9 (Balcão / Ignorada para Pedidos)', model: 'Térmica 80mm (Ignorada)', isOrderPrinter: false },
+      { id: 'p0', name: 'PADRAO_WINDOWS', model: 'Impressora Padrão do Windows (USB)', isOrderPrinter: true },
+      { id: 'p1', name: 'EPSON TM-T20X', model: 'Epson Térmica 80mm', isOrderPrinter: true },
+      { id: 'p2', name: 'Elgin i9', model: 'Elgin Térmica 80mm USB', isOrderPrinter: false },
       { id: 'p3', name: 'Bematech MP-4200 TH', model: 'Térmica 80mm', isOrderPrinter: false },
       { id: 'p4', name: 'Daruma DR800', model: 'Térmica 80mm', isOrderPrinter: false }
     ];
   }, [storeInfo?.configuredPrinters]);
-
-  const handleFixEpsonDefault = async () => {
-    setIsSaving(true);
-    const epsonName = 'EPSON TM-T20X (Rede 192.168.0.90)';
-    const ip = '192.168.0.90';
-    const port = 9100;
-
-    setNetworkIp(ip);
-    setNetworkPort(port);
-    setSelectedPrinterName(epsonName);
-    setCustomPrinterInput(epsonName);
-    setNetworkPrinterConfig(ip, port);
-    setLocalCaixaPrinter(epsonName);
-
-    const updatedPrinters = [
-      { id: 'p1', name: epsonName, model: 'Epson Térmica 80mm (IP: 192.168.0.90)', isOrderPrinter: true, ip },
-      { id: 'p2', name: 'Elgin i9 (Ignorada para Pedidos)', model: 'Térmica 80mm (Ignorada)', isOrderPrinter: false }
-    ];
-
-    try {
-      if (onUpdateStoreInfo) {
-        await onUpdateStoreInfo({
-          printerConnectionType: 'network',
-          networkPrinterIp: ip,
-          networkPrinterPort: port,
-          caixaPrinterName: epsonName,
-          preferredPrinterName: epsonName,
-          configuredPrinters: updatedPrinters,
-          autoPrintOrdersOnCaixa: true
-        });
-      }
-      setIsAutoPrint(true);
-      localStorage.setItem('balbec_auto_print_caixa', 'true');
-
-      setFeedbackMsg({
-        type: 'success',
-        text: '✅ Impressora EPSON (IP 192.168.0.90) fixada com sucesso como a impressora padrão oficial para pedidos! A Elgin i9 foi configurada para ser ignorada.'
-      });
-      setTimeout(() => setFeedbackMsg(null), 8000);
-    } catch (e: any) {
-      setFeedbackMsg({
-        type: 'info',
-        text: 'Configurações da EPSON (192.168.0.90) salvas no navegador local! A Elgin i9 será ignorada neste terminal.'
-      });
-      setTimeout(() => setFeedbackMsg(null), 8000);
-    } finally {
-      setIsSaving(false);
-    }
-  };
 
   const handleSaveNetworkPrinter = async () => {
     const trimmedIp = networkIp.trim();
@@ -503,136 +500,344 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
         </button>
       </div>
 
-      {/* Banner de Definição Rápida EPSON 192.168.0.90 Oficial */}
-      <div className="bg-emerald-50 border-2 border-emerald-300 p-3.5 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-2xs">
-        <div className="flex items-start gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-black text-sm shrink-0">
-            🖨️
-          </div>
-          <div className="text-xs text-emerald-950 leading-relaxed">
-            <div className="font-black text-sm text-emerald-900 flex items-center gap-2 flex-wrap">
-              <span>Impressora Oficial de Pedidos: EPSON (IP 192.168.0.90)</span>
-              <span className="bg-red-100 text-red-700 text-[10px] px-2 py-0.5 rounded-full font-bold border border-red-200">
-                Elgin i9 Ignorada
-              </span>
-            </div>
-            <p className="text-emerald-800 text-[11px] mt-0.5">
-              O sistema foi configurado para direcionar todos os novos pedidos exclusivamente para a <strong>EPSON</strong> no IP <strong>192.168.0.90</strong>.
-            </p>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={handleFixEpsonDefault}
-          disabled={isSaving}
-          className="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 active:scale-[0.98] text-white rounded-xl text-xs font-black transition-all shadow-xs cursor-pointer flex items-center gap-1.5 shrink-0 disabled:opacity-50"
-          title="Garante que a EPSON (192.168.0.90) seja a impressora padrão oficial e ignora a Elgin i9"
-        >
-          <Check className="w-3.5 h-3.5" />
-          <span>{isSaving ? 'Aplicando...' : 'Reaplicar EPSON (192.168.0.90)'}</span>
-        </button>
-      </div>
-
-      {/* Bloco Dedicado: Agente Windows de Segundo Plano (Disparo Instantâneo para Smartphone) */}
-      <div className={`p-4 rounded-xl border-2 transition-all shadow-xs ${
+      {/* Bloco Principal: Agente Windows de Segundo Plano — Dual Impressora (USB + Rede IP Fixo) */}
+      <div className={`p-4 sm:p-5 rounded-2xl border-2 transition-all shadow-sm space-y-4 ${
         agentStatus.isOnline
-          ? 'bg-gradient-to-r from-emerald-50 to-teal-50 border-emerald-300'
-          : 'bg-gradient-to-r from-amber-50 to-orange-50 border-amber-300'
+          ? 'bg-gradient-to-br from-emerald-50 via-white to-teal-50/70 border-emerald-400'
+          : 'bg-gradient-to-br from-amber-50 via-white to-orange-50/70 border-orange-300'
       }`}>
+        {/* Cabeçalho + Toggle Master de Auto-Impressão */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
-            <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-lg shrink-0 ${
-              agentStatus.isOnline ? 'bg-emerald-600 text-white' : 'bg-amber-600 text-white'
+            <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 shadow-xs ${
+              agentStatus.isOnline ? 'bg-emerald-600 text-white' : 'bg-stone-900 text-amber-400'
             }`}>
               <Terminal className="w-5 h-5" />
             </div>
 
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-black text-sm text-stone-900">
-                  Agente Windows de Segundo Plano (Smartphone ➔ EPSON)
+                <span className="font-black text-sm sm:text-base text-stone-900">
+                  Impressão Automática em 2 Impressoras (USB + Rede IP)
                 </span>
                 {agentStatus.isOnline ? (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-black bg-emerald-100 text-emerald-800 border border-emerald-300 animate-pulse">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                    ONLINE ({agentStatus.hostname || 'Caixa PC'})
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    ESCUTANDO ONLINE ({agentStatus.hostname || 'Caixa PC'}) • v{agentStatus.version || '2.0'}
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
                     <span className="w-2 h-2 rounded-full bg-amber-500"></span>
-                    NÃO DETECTADO
+                    AGUARDANDO JANELA DO AGENTE
                   </span>
                 )}
               </div>
 
-              <p className="text-xs text-stone-700 mt-1 leading-relaxed">
+              <p className="text-xs text-stone-600 mt-1 leading-relaxed">
                 {agentStatus.isOnline ? (
                   <>
-                    O agente está conectado e rodando em segundo plano no Windows (última resposta há{' '}
-                    <strong>{agentStatus.secondsAgo ?? 0}s</strong>). Qualquer pedido feito pelo smartphone do cliente é impresso{' '}
-                    <strong>instantaneamente</strong>, mesmo com o navegador minimizado ou fechado!
+                    Janela do agente ativa há <strong>{agentStatus.secondsAgo ?? 0}s</strong>. Todo pedido novo que chegar no sistema é impresso{' '}
+                    <strong>automaticamente nas 2 impressoras simultaneamente</strong>, sem clicar em nada e com corte entre as vias.
                   </>
                 ) : (
                   <>
-                    Garante que pedidos do <strong>smartphone</strong> saiam na EPSON na hora, mesmo se o Chrome estiver minimizado ou em segundo plano.
+                    Deixe a janela do agente aberta em segundo plano no Windows do Caixa. Assim que qualquer pedido novo chegar, ele imprime{' '}
+                    <strong>automaticamente na impressora USB e na impressora de Rede (IP fixo)</strong> sem intervenção do operador.
                   </>
                 )}
               </p>
             </div>
           </div>
 
-          {/* Botões de Ação do Agente */}
-          <div className="flex items-center gap-2 flex-wrap shrink-0">
+          {/* Switch Auto-Impressão de Todo Pedido Novo */}
+          <div className="shrink-0 px-3.5 py-2.5 bg-white rounded-xl border border-stone-200 flex items-center gap-3 shadow-2xs">
+            <div className="flex flex-col">
+              <span className="text-xs font-black text-stone-900 flex items-center gap-1">
+                <Zap className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
+                Auto-Imprimir Novos Pedidos
+              </span>
+              <span className="text-[10px] text-stone-500">
+                {isAutoPrint ? 'Ativo para todos os pedidos' : 'Desativado'}
+              </span>
+            </div>
+            <label className="relative inline-flex items-center cursor-pointer">
+              <input
+                type="checkbox"
+                checked={isAutoPrint}
+                onChange={(e) => handleToggleAutoPrint(e.target.checked)}
+                className="sr-only peer"
+              />
+              <div className="w-11 h-6 bg-stone-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-stone-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+            </label>
+          </div>
+        </div>
+
+        {/* Configuração das 2 Impressoras (USB + Rede IP Fixo) */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          {/* Impressora 1: Cabo USB */}
+          <div className="bg-white rounded-xl border border-stone-200 p-3.5 space-y-2.5 shadow-2xs">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-lg bg-orange-100 text-orange-700 flex items-center justify-center">
+                  <Usb className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="text-xs font-black text-stone-900">Impressora 1 — Porta USB</div>
+                  <div className="text-[10px] text-stone-500">Conectada por cabo USB neste computador</div>
+                </div>
+              </div>
+              {agentStatus.isOnline && agentStatus.activeUsbPrinter && (
+                <span className="text-[10px] font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-md truncate max-w-[160px]" title={agentStatus.activeUsbPrinter}>
+                  {agentStatus.activeUsbPrinter}
+                </span>
+              )}
+            </div>
+
+            {agentStatus.installedPrinters && agentStatus.installedPrinters.length > 0 && (
+              <select
+                value={
+                  usbPrinterInput === 'PADRAO_WINDOWS' ||
+                  agentStatus.installedPrinters.includes(usbPrinterInput)
+                    ? usbPrinterInput
+                    : '__CUSTOM__'
+                }
+                onChange={(e) => {
+                  if (e.target.value !== '__CUSTOM__') {
+                    setUsbPrinterInput(e.target.value);
+                  }
+                }}
+                className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 text-xs font-bold text-stone-800 focus:ring-2 focus:ring-orange-500 outline-none cursor-pointer"
+              >
+                <option value="PADRAO_WINDOWS">Impressora Padrão do Windows (Automático)</option>
+                <optgroup label="Impressoras detectadas no Windows do Caixa">
+                  {agentStatus.installedPrinters.map((printerName) => (
+                    <option key={printerName} value={printerName}>
+                      {printerName}
+                    </option>
+                  ))}
+                </optgroup>
+                <option value="__CUSTOM__">Usar nome digitado abaixo...</option>
+              </select>
+            )}
+
+            <div className="space-y-1">
+              <label className="block text-[10px] font-bold text-stone-500 uppercase tracking-wide">
+                Nome da Impressora USB no Windows (ou PADRAO_WINDOWS)
+              </label>
+              <input
+                type="text"
+                value={usbPrinterInput}
+                onChange={(e) => setUsbPrinterInput(e.target.value)}
+                placeholder="Ex: PADRAO_WINDOWS, Elgin i9, EPSON TM-T20X..."
+                className="w-full font-mono text-xs font-bold bg-stone-50 border border-stone-300 rounded-lg px-3 py-2 text-stone-900 focus:ring-2 focus:ring-orange-500 outline-none"
+              />
+            </div>
+          </div>
+
+          {/* Impressora 2: Rede IP Fixo */}
+          <div className="bg-white rounded-xl border border-stone-200 p-3.5 space-y-2.5 shadow-2xs">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center">
+                  <Network className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="text-xs font-black text-stone-900">Impressora 2 — Rede (IP Fixo)</div>
+                  <div className="text-[10px] text-stone-500">Conectada no roteador / cabo de rede</div>
+                </div>
+              </div>
+              <span className="text-[10px] font-mono font-bold bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-md">
+                {networkIp}:{networkPort}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 pt-0.5">
+              <div className="col-span-2 space-y-1">
+                <label className="block text-[10px] font-bold text-stone-500 uppercase tracking-wide">
+                  Endereço IP Fixo da Impressora
+                </label>
+                <input
+                  type="text"
+                  value={networkIp}
+                  onChange={(e) => setNetworkIp(e.target.value)}
+                  placeholder="Ex: 192.168.0.90"
+                  className="w-full font-mono text-xs font-bold bg-stone-50 border border-stone-300 rounded-lg px-3 py-2 text-stone-900 focus:ring-2 focus:ring-blue-500 outline-none"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="block text-[10px] font-bold text-stone-500 uppercase tracking-wide">
+                  Porta TCP
+                </label>
+                <input
+                  type="number"
+                  value={networkPort}
+                  onChange={(e) => setNetworkPort(Number(e.target.value) || 9100)}
+                  className="w-full font-mono text-xs font-bold bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 text-stone-900 text-center focus:ring-2 focus:ring-blue-500 outline-none"
+                />
+              </div>
+            </div>
+            <p className="text-[10px] text-stone-500 leading-snug">
+              Imprime via protocolo RAW TCP/IP (porta padrão 9100) sem precisar instalar driver de rede no Windows.
+            </p>
+          </div>
+        </div>
+
+        {/* Barra de Salvar, Iniciar Janela do Agente e Testar Impressoras */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
+          <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
-              onClick={downloadWindowsAgentBat}
-              className="px-3.5 py-2 bg-stone-900 hover:bg-black active:scale-[0.98] text-white rounded-xl text-xs font-black transition-all shadow-xs cursor-pointer flex items-center gap-1.5"
-              title="Baixar o arquivo .bat executável do Agente Windows"
+              onClick={handleSaveDualPrinters}
+              disabled={isSaving}
+              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white rounded-xl text-xs font-black transition-all shadow-xs cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
             >
-              <Download className="w-3.5 h-3.5 text-amber-400" />
-              <span>Baixar Agente Windows (.bat)</span>
+              <Check className="w-3.5 h-3.5" />
+              <span>{isSaving ? 'Salvando...' : 'Salvar 2 Impressoras'}</span>
             </button>
 
             <button
               type="button"
-              onClick={handleTriggerAgentTest}
-              disabled={isTriggeringAgentTest}
+              onClick={handleCopyPowerShellCommand}
+              className="px-3.5 py-2 bg-stone-900 hover:bg-black active:scale-[0.98] text-white rounded-xl text-xs font-black transition-all shadow-xs cursor-pointer flex items-center gap-1.5"
+              title="Copia o comando para abrir a janela do agente no PowerShell do Windows 11 sem bloqueio do Controle Inteligente"
+            >
+              {copiedPsCommand ? (
+                <Check className="w-3.5 h-3.5 text-emerald-400" />
+              ) : (
+                <Copy className="w-3.5 h-3.5 text-amber-400" />
+              )}
+              <span>
+                {copiedPsCommand
+                  ? 'Comando Copiado!'
+                  : 'Copiar Comando PowerShell (Windows 11)'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={downloadWindowsAgentBat}
+              className="px-3 py-2 bg-white hover:bg-stone-100 text-stone-800 border border-stone-300 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
+              title="Baixar arquivo .bat (para PCs sem bloqueio do Controle Inteligente)"
+            >
+              <Download className="w-3.5 h-3.5 text-stone-600" />
+              <span>Baixar .bat</span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <button
+              type="button"
+              onClick={() => handleTriggerAgentTest('both')}
+              disabled={isTriggeringAgentTest !== null}
               className="px-3.5 py-2 bg-orange-600 hover:bg-orange-700 active:scale-[0.98] text-white rounded-xl text-xs font-black transition-all shadow-xs cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
-              title="Envia um pedido de teste para a fila do agente imprimir na EPSON"
             >
               <Activity className="w-3.5 h-3.5" />
-              <span>{isTriggeringAgentTest ? 'Enviando...' : 'Testar Impressão Agente'}</span>
+              <span>{isTriggeringAgentTest === 'both' ? 'Enviando...' : 'Testar 2 Impressoras'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleTriggerAgentTest('usb')}
+              disabled={isTriggeringAgentTest !== null}
+              className="px-2.5 py-2 bg-white hover:bg-orange-50 text-orange-800 border border-orange-200 rounded-xl text-[11px] font-bold transition-all cursor-pointer disabled:opacity-50"
+              title="Testa apenas a impressora USB"
+            >
+              {isTriggeringAgentTest === 'usb' ? '...' : 'Só USB'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleTriggerAgentTest('network')}
+              disabled={isTriggeringAgentTest !== null}
+              className="px-2.5 py-2 bg-white hover:bg-blue-50 text-blue-800 border border-blue-200 rounded-xl text-[11px] font-bold transition-all cursor-pointer disabled:opacity-50"
+              title="Testa apenas a impressora de Rede IP"
+            >
+              {isTriggeringAgentTest === 'network' ? '...' : 'Só Rede IP'}
             </button>
 
             <button
               type="button"
               onClick={() => setShowAgentDetails(!showAgentDetails)}
-              className="p-2 text-stone-600 hover:text-stone-900 hover:bg-stone-200/50 rounded-xl transition-all cursor-pointer"
-              title="Instruções de instalação e uso do Agente"
+              className="p-2 text-stone-600 hover:text-stone-900 hover:bg-stone-200/60 rounded-xl transition-all cursor-pointer"
+              title="Como abrir a janela escutando pedidos no Windows 11"
             >
               {showAgentDetails ? <ChevronUp className="w-4 h-4" /> : <HelpCircle className="w-4 h-4 text-stone-500" />}
             </button>
           </div>
         </div>
 
-        {/* Detalhes e Guia Passo a Passo do Agente */}
+        {/* Histórico em tempo real dos últimos disparos do Agente */}
+        {agentStatus.recentJobs && agentStatus.recentJobs.length > 0 && (
+          <div className="bg-white/90 rounded-xl border border-stone-200 p-3 space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] font-bold text-stone-600">
+              <span>Últimas impressões automáticas pelo Agente</span>
+              <span className="font-mono text-stone-500">
+                Total: {agentStatus.totalPrinted || 0} • Na fila: {agentStatus.pendingCount || 0}
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              {[...agentStatus.recentJobs].reverse().slice(0, 6).map((job) => (
+                <div
+                  key={job.id}
+                  className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[11px] border ${
+                    job.status === 'printed'
+                      ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
+                      : 'bg-red-50/70 border-red-200 text-red-900'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    {job.status === 'printed' ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    ) : (
+                      <XCircle className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                    )}
+                    <span className={`px-1.5 py-0.5 rounded font-black text-[9px] uppercase shrink-0 ${
+                      job.targetMode === 'usb'
+                        ? 'bg-orange-100 text-orange-800'
+                        : 'bg-blue-100 text-blue-800'
+                    }`}>
+                      {job.targetMode === 'usb' ? 'USB' : 'REDE'}
+                    </span>
+                    <span className="font-bold truncate">#{job.orderNumber}</span>
+                    <span className="text-stone-600 truncate">{job.targetLabel}</span>
+                  </div>
+                  {job.error && (
+                    <span className="text-[10px] text-red-700 font-semibold truncate max-w-[140px]" title={job.error}>
+                      {job.error}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Instruções de abertura sem bloqueio do Windows 11 */}
         {showAgentDetails && (
-          <div className="mt-3 pt-3 border-t border-stone-200/60 text-xs text-stone-800 space-y-2">
-            <div className="font-bold text-stone-900">Como funciona o Agente Windows (Opção 2):</div>
-            <ol className="list-decimal list-inside space-y-1 text-stone-700">
-              <li>Clique em <strong>"Baixar Agente Windows (.bat)"</strong> acima e salve no computador do Caixa.</li>
-              <li>Dê <strong>dois cliques</strong> no arquivo <code>Iniciar-Agente-Balbec.bat</code> baixado.</li>
-              <li>Uma janela de comando se abrirá e exibirá <code>[Conectado!] Monitorando pedidos do smartphone em segundo plano...</code></li>
-              <li>Você pode <strong>minimizar a janela</strong>! Ela continuará vigiando o servidor 24 horas por dia.</li>
-              <li>(Dica) Para iniciar sozinho ao ligar o computador: Pressione <code>Win + R</code>, digite <code>shell:startup</code> e cole um atalho do arquivo <code>.bat</code> lá dentro.</li>
+          <div className="pt-3 border-t border-stone-200/70 text-xs text-stone-800 space-y-2.5">
+            <div className="font-black text-stone-900">
+              Como deixar a janela escutando pedidos no Windows 11 (sem bloqueio do Controle Inteligente):
+            </div>
+            <ol className="list-decimal list-inside space-y-1.5 text-stone-700 leading-relaxed">
+              <li>
+                Clique em <strong>"Copiar Comando PowerShell (Windows 11)"</strong> acima.
+              </li>
+              <li>
+                No computador do Caixa, aperte as teclas <code>Win + R</code>, digite <code>powershell</code> e aperte <strong>Enter</strong>.
+              </li>
+              <li>
+                Cole o comando com <code>Ctrl + V</code> (ou clique com o botão direito na janela azul/preta) e aperte <strong>Enter</strong>.
+              </li>
+              <li>
+                A janela mostrará as impressoras detectadas e ficará escutando novos pedidos 24h. Pode <strong>minimizar</strong>!
+              </li>
+              <li>
+                Se mudar o nome da impressora USB ou o IP da impressora de rede aqui no painel e clicar em <strong>"Salvar 2 Impressoras"</strong>, o agente já usa a configuração nova no próximo pedido sem precisar reiniciar!
+              </li>
             </ol>
-            {agentStatus.isOnline && (
-              <div className="mt-2 p-2 bg-emerald-100/60 rounded-lg text-emerald-900 font-mono text-[11px] flex items-center justify-between">
-                <span>Total de cupons impressos pelo agente: <strong>{agentStatus.totalPrinted || 0}</strong></span>
-                <span>Fila pendente: <strong>{agentStatus.pendingCount || 0}</strong></span>
-              </div>
-            )}
+            <div className="bg-stone-900 text-amber-300 font-mono text-[11px] p-2.5 rounded-lg break-all select-all">
+              {getWindowsAgentPowerShellCommand()}
+            </div>
           </div>
         )}
       </div>

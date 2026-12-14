@@ -741,44 +741,18 @@ const getInitialStoreInfo = (): StoreInfo => {
     info.kioskEnabled = false;
     info.requireQrCodeForOrdering = false;
 
-    // Garantir que a impressora padrão oficial seja a EPSON com IP 192.168.0.90 e que a Elgin i9 seja ignorada
+    // Garante valores padrão sem sobrescrever a impressora USB configurada pelo usuário
     if (!info.networkPrinterIp || info.networkPrinterIp === '192.168.1.200') {
       info.networkPrinterIp = '192.168.0.90';
     }
-    if (!info.caixaPrinterName || /elgin/i.test(info.caixaPrinterName)) {
-      info.caixaPrinterName = 'EPSON TM-T20X (Rede 192.168.0.90)';
+    if (!info.networkPrinterPort) {
+      info.networkPrinterPort = 9100;
     }
-    if (!info.preferredPrinterName || /elgin/i.test(info.preferredPrinterName)) {
-      info.preferredPrinterName = 'EPSON TM-T20X (Rede 192.168.0.90)';
+    if (!info.caixaPrinterName) {
+      info.caixaPrinterName = 'PADRAO_WINDOWS';
     }
-    if (info.configuredPrinters) {
-      try {
-        const parsedPrinters = typeof info.configuredPrinters === 'string' 
-          ? JSON.parse(info.configuredPrinters) 
-          : info.configuredPrinters;
-        if (Array.isArray(parsedPrinters)) {
-          const updated = parsedPrinters.map((p: any) => {
-            if (/elgin/i.test(p.name || '')) {
-              return { ...p, isOrderPrinter: false, name: 'Elgin i9 (Ignorada para Pedidos)' };
-            }
-            if (/epson/i.test(p.name || '')) {
-              return { ...p, isOrderPrinter: true, ip: '192.168.0.90' };
-            }
-            return p;
-          });
-          const hasEpson = updated.some((p: any) => /epson/i.test(p.name || ''));
-          if (!hasEpson) {
-            updated.unshift({
-              id: 'p_epson',
-              name: 'EPSON TM-T20X (Rede 192.168.0.90)',
-              model: 'Epson Térmica 80mm (IP: 192.168.0.90)',
-              isOrderPrinter: true,
-              ip: '192.168.0.90'
-            });
-          }
-          info.configuredPrinters = updated;
-        }
-      } catch (e) {}
+    if (!info.preferredPrinterName) {
+      info.preferredPrinterName = 'Impressora Padrão do Windows';
     }
 
     const savedCustomLogo = localStorage.getItem('balbec_custom_logo_url');

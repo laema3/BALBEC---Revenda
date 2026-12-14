@@ -155,16 +155,35 @@ exit
   }, 1000);
 };
 
-export const fetchPrinterAgentStatus = async (): Promise<{
+export interface PrinterAgentRecentJob {
+  id: string;
+  orderId: string;
+  orderNumber: string;
+  customerName: string;
+  targetMode: 'usb' | 'network';
+  targetLabel: string;
+  status: 'pending' | 'printed' | 'failed';
+  error?: string;
+  printedAt?: number;
+}
+
+export interface PrinterAgentStatusResponse {
   isOnline: boolean;
   lastSeen?: number;
-  secondsAgo?: number;
+  secondsAgo?: number | null;
   hostname?: string;
   version?: string;
   totalPrinted?: number;
   pendingCount?: number;
   configuredPrinter?: string;
-}> => {
+  configuredUsbPrinter?: string;
+  configuredNetworkPrinter?: string;
+  activeUsbPrinter?: string;
+  installedPrinters?: string[];
+  recentJobs?: PrinterAgentRecentJob[];
+}
+
+export const fetchPrinterAgentStatus = async (): Promise<PrinterAgentStatusResponse> => {
   try {
     const res = await fetch('/api/printer-agent/status');
     if (res.ok) {
@@ -174,11 +193,14 @@ export const fetchPrinterAgentStatus = async (): Promise<{
   return { isOnline: false };
 };
 
-export const triggerPrinterAgentTestJob = async (): Promise<{ success: boolean; message: string }> => {
+export const triggerPrinterAgentTestJob = async (
+  mode: 'both' | 'usb' | 'network' = 'both'
+): Promise<{ success: boolean; message: string }> => {
   try {
     const res = await fetch('/api/printer-agent/test-job', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' }
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode })
     });
     if (res.ok) {
       return await res.json();
@@ -187,6 +209,11 @@ export const triggerPrinterAgentTestJob = async (): Promise<{ success: boolean; 
   } catch (e: any) {
     return { success: false, message: e?.message || 'Erro de conexão' };
   }
+};
+
+export const getWindowsAgentPowerShellCommand = (): string => {
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  return `powershell -NoProfile -ExecutionPolicy Bypass -Command "irm '${origin}/api/printer-agent/script.ps1' | iex"`;
 };
 
 export const downloadWindowsAgentBat = () => {

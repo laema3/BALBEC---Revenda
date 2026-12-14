@@ -235,6 +235,13 @@ export function buildOrderEscPosBuffer(order: any, storeInfo: any): Buffer {
     lines.push(Buffer.from(`  ${escPosCustomerText}  \n`, 'latin1'));
     lines.push(Buffer.from('\x1D\x21\x00\x1B\x45\x00\x1D\x42\x00', 'ascii'));
 
+    const subCust = order?.termPaymentSubCustomer || order?.term_payment_sub_customer;
+    if (subCust && String(subCust).trim()) {
+      lines.push(Buffer.from('\x1D\x42\x01\x1B\x45\x01\x1D\x21\x01', 'ascii'));
+      lines.push(Buffer.from(`  SUB: ${normalizeText(String(subCust).trim().toUpperCase())}  \n`, 'latin1'));
+      lines.push(Buffer.from('\x1D\x21\x00\x1B\x45\x00\x1D\x42\x00', 'ascii'));
+    }
+
     // Mesa (se houver)
     if (order?.tableNumber) {
       lines.push(Buffer.from('\x1B\x45\x01\x1D\x21\x01', 'ascii'));
@@ -278,6 +285,9 @@ export function buildOrderEscPosBuffer(order: any, storeInfo: any): Buffer {
       const checkbox = !isClient ? '[ ] ' : '';
       
       lines.push(Buffer.from(`\x1B\x45\x01${checkbox}${item.quantity || 1}x ${itemName}\x1B\x45\x00\n`, 'latin1'));
+      if (item.prepLabel) {
+        lines.push(Buffer.from(`   \x1B\x45\x01* OPCAO: ${normalizeText(String(item.prepLabel).toUpperCase())}\x1B\x45\x00\n`, 'latin1'));
+      }
       if (code) {
         // CÓDIGO DO PRODUTO EM DESTAQUE COM FUNDO PRETO E ESCRITO DE BRANCO
         lines.push(Buffer.from(`   \x1D\x42\x01 COD: ${code} \x1D\x42\x00\n`, 'latin1'));
@@ -345,6 +355,12 @@ export function buildOrderEscPosBuffer(order: any, storeInfo: any): Buffer {
       lines.push(Buffer.from('\x1B\x61\x01', 'ascii'));
       lines.push(Buffer.from(`Pagamento: ${normalizeText(rawPayMethod)}\n`, 'latin1'));
     }
+    if (order?.notes && String(order.notes).trim() !== '') {
+      lines.push(Buffer.from('\x1B\x61\x00', 'ascii'));
+      lines.push(Buffer.from('\x1B\x45\x01OBSERVACOES:\x1B\x45\x00\n', 'latin1'));
+      lines.push(Buffer.from(`${normalizeText(String(order.notes).trim())}\n`, 'latin1'));
+      lines.push(Buffer.from('\x1B\x61\x01', 'ascii'));
+    }
     lines.push(Buffer.from('--------------------------------\n', 'ascii'));
 
     if (isClient) {
@@ -354,8 +370,9 @@ export function buildOrderEscPosBuffer(order: any, storeInfo: any): Buffer {
       lines.push(Buffer.from('*** CONTROLE INTERNO / BALCAO ***\n', 'latin1'));
     }
 
-    // Avanço mínimo antes do corte para não cortar o texto final
-    lines.push(Buffer.from('\n\n\n', 'ascii'));
+    // Avanço adequado antes do corte para garantir picote limpo entre 1ª e 2ª via
+    lines.push(Buffer.from('\n\n\n\n\n', 'ascii'));
+    lines.push(Buffer.from('\x1B\x64\x05', 'ascii'));
 
     // Corte parcial/picote universal (GS V 66 0 e GS V 1)
     lines.push(Buffer.from('\x1D\x56\x42\x00\x1D\x56\x01', 'ascii'));
