@@ -177,6 +177,7 @@ export function queueTestJobForAgent(
     customerPhone: '(11) 99999-9999',
     type: 'smartphone',
     paymentMethod: 'PIX',
+    scheduledTime: '14:00 (Retirada às 14:40)',
     notes: 'Observacao de teste (sai apenas na Via Balcao USB)',
     total: 32.50,
     createdAt: Date.now(),

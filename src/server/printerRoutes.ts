@@ -242,17 +242,17 @@ export function buildOrderEscPosBuffer(
       lines.push(Buffer.from(`Tel: ${order.customerPhone}\n`, 'latin1'));
     }
 
-    const scheduledTime = order?.scheduledTime || order?.scheduled_time || order?.scheduleTime;
-    const rawScheduledDay = order?.scheduledDay || order?.scheduled_day || order?.scheduledDate || order?.scheduled_date;
-    const scheduledDay = rawScheduledDay ? String(rawScheduledDay).replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3-$2-$1') : '';
-    if (scheduledTime) {
-      lines.push(Buffer.from('\x1D\x42\x01\x1B\x45\x01\x1D\x21\x11', 'ascii'));
-      lines.push(Buffer.from(`*** HORARIO RETIRADA ***\n`, 'latin1'));
-      if (scheduledDay) {
-        lines.push(Buffer.from(`     ${normalizeText(scheduledDay)}     \n`, 'latin1'));
-      }
-      lines.push(Buffer.from(`       ${scheduledTime}       \n`, 'latin1'));
-      lines.push(Buffer.from('\x1D\x21\x00\x1B\x45\x00\x1D\x42\x00', 'ascii'));
+    const rawScheduledTime = String(order?.scheduledTime || order?.scheduled_time || order?.scheduleTime || '').trim();
+    const pickupTimeMatch =
+      rawScheduledTime.match(/retirada\s+[àa]s\s+(\d{1,2}:\d{2})/i) ||
+      rawScheduledTime.match(/(\d{1,2}:\d{2})/);
+    const pickupOnlyTime = pickupTimeMatch ? pickupTimeMatch[1] : rawScheduledTime;
+    if (pickupOnlyTime) {
+      // Fonte ~30% menor: Font B (ESC M 1 = 9x17) com 2x2 (18x34) em vez de Font A 2x2 (24x48)
+      lines.push(Buffer.from('\x1B\x4D\x01\x1D\x42\x01\x1B\x45\x01\x1D\x21\x11', 'ascii'));
+      lines.push(Buffer.from(`  HORARIO RETIRADA  \n`, 'latin1'));
+      lines.push(Buffer.from(`       ${normalizeText(pickupOnlyTime)}       \n`, 'latin1'));
+      lines.push(Buffer.from('\x1D\x21\x00\x1B\x45\x00\x1D\x42\x00\x1B\x4D\x00', 'ascii'));
     }
 
     const canalText = order?.type === 'kiosk'

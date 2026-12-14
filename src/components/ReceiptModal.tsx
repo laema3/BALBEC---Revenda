@@ -71,7 +71,9 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, storeInfo, on
     customerDisplayText = 'CLIENTE: BALCÃO / RETIRADA';
   }
 
-  const scheduledTime = (order.scheduledTime || (order as any).scheduled_time || (order as any).scheduleTime || '').toString().trim();
+  const rawScheduledTime = (order.scheduledTime || (order as any).scheduled_time || (order as any).scheduleTime || '').toString().trim();
+  const pickupTimeMatch = rawScheduledTime.match(/retirada\s+[àa]s\s+(\d{1,2}:\d{2})/i) || rawScheduledTime.match(/(\d{1,2}:\d{2})/);
+  const scheduledTime = pickupTimeMatch ? pickupTimeMatch[1] : rawScheduledTime;
   const scheduledDay = (order.scheduledDay || (order as any).scheduled_day || order.scheduledDate || (order as any).scheduled_date || '').toString().trim();
 
   const receiptBlobUrl = useMemo(() => {
@@ -175,19 +177,14 @@ Status Cobrança: ${paymentBreakdown.receiptLine}
               )}
             </div>
 
-            {/* HORÁRIO AGENDADO RETIRADA EM DESTAQUE MÁXIMO (FUNDO PRETO / TEXTO BRANCO E AMARELO) */}
+            {/* HORÁRIO DE RETIRADA (FONTE 30% MENOR, APENAS HORÁRIO) */}
             {scheduledTime ? (
-              <div className="bg-black text-white p-2.5 my-2 text-center rounded space-y-0.5 border-2 border-stone-800">
-                <div className="text-[10px] font-black uppercase tracking-wider text-amber-300">
-                  *** HORÁRIO AGENDADO RETIRADA ***
+              <div className="bg-black text-white py-1.5 px-2 my-1.5 text-center rounded space-y-0.5 border border-stone-800">
+                <div className="text-[8px] font-black uppercase tracking-wider text-amber-300">
+                  HORÁRIO RETIRADA
                 </div>
-                {scheduledDay && (
-                  <div className="text-xs font-bold text-stone-200 uppercase tracking-wide">
-                    📅 {scheduledDay}
-                  </div>
-                )}
-                <div className="text-xl font-black tracking-widest text-white mt-0.5">
-                  ⏰ {scheduledTime}
+                <div className="text-[14px] font-black tracking-wider text-white">
+                  {scheduledTime}
                 </div>
               </div>
             ) : null}
@@ -196,7 +193,7 @@ Status Cobrança: ${paymentBreakdown.receiptLine}
 
             <div className="text-center text-[11px] font-bold mt-0.5">
               {order.type === 'kiosk' ? 'Tipo: Retirada no Balcão (Totem)' : (order.tableNumber ? `Tipo: Consumo no Local (Mesa ${order.tableNumber})` : 'Tipo: Retirada no Balcão')}
-              {scheduledTime ? ` (${scheduledDay ? scheduledDay + ' ' : ''}às ${scheduledTime})` : ''}
+              {scheduledTime ? ` (às ${scheduledTime})` : ''}
             </div>
 
             <div className="border-t border-dashed border-black my-2"></div>
