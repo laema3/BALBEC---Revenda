@@ -231,6 +231,7 @@ export const storeInfo = pgTable('store_info', {
   onlinePaymentOperator: text('online_payment_operator').default('mercadopago'),
   onlinePaymentPublicKey: text('online_payment_public_key').default(''),
   onlinePaymentSecretKey: text('online_payment_secret_key').default(''),
+  paymentConditionsEnabled: boolean('payment_conditions_enabled').default(false),
   showSystemIntroButton: boolean('show_system_intro_button').default(true),
   smsReminderTime1: text('sms_reminder_time_1').default('09:00'),
   smsReminderTime2: text('sms_reminder_time_2').default('12:00'),

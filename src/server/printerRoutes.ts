@@ -237,12 +237,12 @@ export function buildOrderEscPosBuffer(
 
     lines.push(Buffer.from('--------------------------------\n', 'ascii'));
 
-    // NÚMERO DO PEDIDO COM DESTAQUE MÁXIMO (FUNDO PRETO / TEXTO BRANCO)
-    lines.push(Buffer.from('\x1D\x42\x01\x1B\x45\x01\x1D\x21\x11', 'ascii'));
+    // NÚMERO DO PEDIDO COM DESTAQUE (FUNDO PRETO / TEXTO BRANCO, FONTE ~20% MENOR: Font B 2x2)
+    lines.push(Buffer.from('\x1B\x4D\x01\x1D\x42\x01\x1B\x45\x01\x1D\x21\x11', 'ascii'));
     lines.push(Buffer.from(`  PEDIDO #${orderNumber}  \n`, 'latin1'));
-    lines.push(Buffer.from('\x1D\x21\x00\x1B\x45\x00\x1D\x42\x00', 'ascii'));
+    lines.push(Buffer.from('\x1D\x21\x00\x1B\x45\x00\x1D\x42\x00\x1B\x4D\x00', 'ascii'));
 
-    // NOME DO CLIENTE COM DESTAQUE (FUNDO PRETO / TEXTO BRANCO)
+    // NOME DO CLIENTE COM DESTAQUE (FUNDO PRETO / TEXTO BRANCO, FONTE ~20% MENOR: Font B 1x2)
     let escPosCustomerText = 'CLIENTE: BALCAO';
     if (customerName && customerName !== 'CLIENTE' && customerName !== 'CLIENTE TOTEM') {
       escPosCustomerText = `CLIENTE: ${customerName}`;
@@ -254,15 +254,15 @@ export function buildOrderEscPosBuffer(
       escPosCustomerText = 'CLIENTE: RETIRADA BALCAO';
     }
 
-    lines.push(Buffer.from('\x1D\x42\x01\x1B\x45\x01\x1D\x21\x01', 'ascii'));
+    lines.push(Buffer.from('\x1B\x4D\x01\x1D\x42\x01\x1B\x45\x01\x1D\x21\x01', 'ascii'));
     lines.push(Buffer.from(`  ${escPosCustomerText}  \n`, 'latin1'));
-    lines.push(Buffer.from('\x1D\x21\x00\x1B\x45\x00\x1D\x42\x00', 'ascii'));
+    lines.push(Buffer.from('\x1D\x21\x00\x1B\x45\x00\x1D\x42\x00\x1B\x4D\x00', 'ascii'));
 
     const subCust = order?.termPaymentSubCustomer || order?.term_payment_sub_customer;
     if (subCust && String(subCust).trim()) {
-      lines.push(Buffer.from('\x1D\x42\x01\x1B\x45\x01\x1D\x21\x01', 'ascii'));
+      lines.push(Buffer.from('\x1B\x4D\x01\x1D\x42\x01\x1B\x45\x01\x1D\x21\x01', 'ascii'));
       lines.push(Buffer.from(`  SUB: ${normalizeText(String(subCust).trim().toUpperCase())}  \n`, 'latin1'));
-      lines.push(Buffer.from('\x1D\x21\x00\x1B\x45\x00\x1D\x42\x00', 'ascii'));
+      lines.push(Buffer.from('\x1D\x21\x00\x1B\x45\x00\x1D\x42\x00\x1B\x4D\x00', 'ascii'));
     }
 
     // Mesa (se houver)

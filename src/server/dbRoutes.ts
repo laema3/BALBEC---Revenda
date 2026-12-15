@@ -126,6 +126,7 @@ const DEFAULT_STORE_INFO = {
   mercadoPagoPixKey: '3433383795',
   deliveryEstimatedTimeMin: 35,
   deliveryEstimatedTimeMax: 50,
+  paymentConditionsEnabled: false,
   showSystemIntroButton: false,
   minOrderValue: 150,
   smsReminderTime1: '09:00',
@@ -139,6 +140,7 @@ const DEFAULT_STORE_INFO = {
 
 export function sanitizeStoreInfoPrinters(info: any) {
   if (!info) return info;
+  info.paymentConditionsEnabled = info.paymentConditionsEnabled === true;
   if (!info.networkPrinterIp || info.networkPrinterIp === '192.168.1.200' || info.networkPrinterIp === '192.168.0.90' || info.networkPrinterIp.trim() === '') {
     info.networkPrinterIp = '192.168.0.171';
   }
@@ -581,13 +583,13 @@ try {
   }
   const diskStoreInfo = loadJsonFile<any>(STORE_INFO_FILE, {}, false);
   const baseStore = { ...DEFAULT_STORE_INFO, ...seedStoreInfo, ...(backupStoreInfo || {}), ...(masterState?.storeInfo || {}) };
-  memStoreInfo = {
+  memStoreInfo = sanitizeStoreInfoPrinters({
     ...baseStore,
     ...diskStoreInfo,
     weeklySchedule: (diskStoreInfo.weeklySchedule && diskStoreInfo.weeklySchedule !== '[]')
       ? diskStoreInfo.weeklySchedule
       : (baseStore.weeklySchedule || DEFAULT_STORE_INFO.weeklySchedule)
-  };
+  });
   const initialDiskOrders = loadJsonFile(ORDERS_FILE, [], false);
   const initialSeedOrders = loadJsonFile(path.join(process.cwd(), 'src', 'data', 'seed', 'orders_data.json'), []).map((o: any) => ({ ...o, _isSeed: true }));
   memOrders = smartMergeCollectionItems(
@@ -4174,6 +4176,7 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
       if (body.mercadoPagoPixKey !== undefined) sanitized.mercadoPagoPixKey = String(body.mercadoPagoPixKey);
       if (body.deliveryEstimatedTimeMin !== undefined) sanitized.deliveryEstimatedTimeMin = Number(body.deliveryEstimatedTimeMin) || 35;
       if (body.deliveryEstimatedTimeMax !== undefined) sanitized.deliveryEstimatedTimeMax = Number(body.deliveryEstimatedTimeMax) || 50;
+      if (body.paymentConditionsEnabled !== undefined) sanitized.paymentConditionsEnabled = Boolean(body.paymentConditionsEnabled);
       if (body.showSystemIntroButton !== undefined) sanitized.showSystemIntroButton = Boolean(body.showSystemIntroButton);
       if (body.blueFocusExportConfig !== undefined) {
         sanitized.blueFocusExportConfig = typeof body.blueFocusExportConfig === 'string'

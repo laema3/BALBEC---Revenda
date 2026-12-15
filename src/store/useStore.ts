@@ -447,6 +447,7 @@ export interface StoreInfo {
   salgadoPrepFritoCongeladoEnabled?: boolean;
   salgadoPrepAssadoCongeladoEnabled?: boolean;
   minOrderValue?: number;
+  paymentConditionsEnabled?: boolean;
   showSystemIntroButton?: boolean;
   blueFocusExportConfig?: string;
 }
@@ -720,6 +721,7 @@ export const defaultStoreInfo: StoreInfo = {
   salgadoPrepFritoCongeladoEnabled: true,
   salgadoPrepAssadoCongeladoEnabled: true,
   minOrderValue: 150,
+  paymentConditionsEnabled: false,
   showSystemIntroButton: false,
   blueFocusExportConfig: '{}',
 };
@@ -740,6 +742,7 @@ const getInitialStoreInfo = (): StoreInfo => {
     info.deliveryEnabled = false;
     info.kioskEnabled = false;
     info.requireQrCodeForOrdering = false;
+    info.paymentConditionsEnabled = info.paymentConditionsEnabled === true;
 
     // Garante valores padrão sem sobrescrever a impressora USB configurada pelo usuário
     if (!info.networkPrinterIp || info.networkPrinterIp === '192.168.1.200' || info.networkPrinterIp === '192.168.0.90') {
@@ -1330,6 +1333,7 @@ export const useStore = create<StoreState>((set, get) => ({
                   deliveryEnabled: false,
                   kioskEnabled: false,
                   requireQrCodeForOrdering: false,
+                  paymentConditionsEnabled: storeInfo.paymentConditionsEnabled === true,
                 };
 
                 // Fallbacks locais apenas se o servidor não tiver a informação preenchida

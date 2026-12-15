@@ -514,6 +514,7 @@ export async function ensureTablesExist() {
       online_payment_operator TEXT DEFAULT 'mercadopago',
       online_payment_public_key TEXT DEFAULT '',
       online_payment_secret_key TEXT DEFAULT '',
+      payment_conditions_enabled BOOLEAN DEFAULT FALSE,
       show_system_intro_button BOOLEAN DEFAULT TRUE,
       updated_at BIGINT
     );
@@ -647,6 +648,7 @@ export async function ensureTablesExist() {
     ALTER TABLE store_info ADD COLUMN IF NOT EXISTS schedule_slot_item_capacity INTEGER DEFAULT 100;
     ALTER TABLE store_info ADD COLUMN IF NOT EXISTS schedule_prep_time_normal_minutes INTEGER DEFAULT 40;
     ALTER TABLE store_info ADD COLUMN IF NOT EXISTS schedule_prep_time_frozen_minutes INTEGER DEFAULT 90;
+    ALTER TABLE store_info ADD COLUMN IF NOT EXISTS payment_conditions_enabled BOOLEAN DEFAULT FALSE;
     ALTER TABLE store_info ADD COLUMN IF NOT EXISTS show_system_intro_button BOOLEAN DEFAULT TRUE;
     ALTER TABLE store_info ADD COLUMN IF NOT EXISTS sms_reminder_time_1 TEXT DEFAULT '09:00';
     ALTER TABLE store_info ADD COLUMN IF NOT EXISTS sms_reminder_time_2 TEXT DEFAULT '12:00';

@@ -558,7 +558,7 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
       text-align: center;
     }
     .box-client {
-      font-size: 14px;
+      font-size: 11px;
       font-weight: 600;
       line-height: 1.3;
       word-break: break-word;
@@ -567,12 +567,12 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
       text-transform: uppercase;
-      padding: 5px 4px;
+      padding: 4px 4px;
       border-radius: 4px;
       margin-bottom: 4px;
     }
     .box-order {
-      font-size: 18px;
+      font-size: 14px;
       font-weight: 600;
       line-height: 1.3;
       color: #fff !important;
@@ -581,7 +581,7 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
       print-color-adjust: exact !important;
       letter-spacing: 1px;
       text-transform: uppercase;
-      padding: 6px 4px;
+      padding: 5px 4px;
       border-radius: 4px;
       margin-bottom: 4px;
     }
@@ -874,9 +874,9 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
           ${(() => {
             const subCust = order.termPaymentSubCustomer || (order as any).term_payment_sub_customer;
             if (!subCust) return '';
-            return `<div class="box-client" style="font-size: 13px; margin: 4px 0 2px 0; font-weight: 600; background: #000; color: #fff; padding: 3px 6px; border-radius: 4px; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;">SUB-CLIENTE / DEP: ${subCust.trim().toUpperCase()}</div>`;
+            return `<div class="box-client" style="font-size: 10px; margin: 4px 0 2px 0; font-weight: 600; background: #000; color: #fff; padding: 3px 6px; border-radius: 4px; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;">SUB-CLIENTE / DEP: ${subCust.trim().toUpperCase()}</div>`;
           })()}
-          ${order.tableNumber ? `<div class="box-client" style="font-size: 14px; margin-bottom: 2px;">🍽️ MESA: ${order.tableNumber}</div>` : ''}
+          ${order.tableNumber ? `<div class="box-client" style="font-size: 11px; margin-bottom: 2px;">🍽️ MESA: ${order.tableNumber}</div>` : ''}
         </div>
 
         ${(() => {
@@ -1080,12 +1080,12 @@ export const getEscPosReceiptBase64 = (order: Order, storeInfo: StoreInfo): stri
     }
 
     lines.push('--------------------------------\n');
-    // PEDIDO EM DESTAQUE (FUNDO PRETO / TEXTO BRANCO)
-    lines.push('\x1D\x42\x01\x1B\x45\x01\x1D\x21\x11'); // Negrito e Altura Dupla e Fundo Preto / Texto Branco
+    // PEDIDO EM DESTAQUE (FUNDO PRETO / TEXTO BRANCO, FONTE ~20% MENOR: Font B 2x2)
+    lines.push('\x1B\x4D\x01\x1D\x42\x01\x1B\x45\x01\x1D\x21\x11');
     lines.push(`  PEDIDO #${orderNumber}  \n`);
-    lines.push('\x1D\x21\x00\x1B\x45\x00\x1D\x42\x00'); // Reset tamanho e modo inverso
+    lines.push('\x1D\x21\x00\x1B\x45\x00\x1D\x42\x00\x1B\x4D\x00');
 
-    // CLIENTE EM DESTAQUE (FUNDO PRETO / TEXTO BRANCO) EM TODAS AS MODALIDADES (TOTEM, MESA, BALCÃO)
+    // CLIENTE EM DESTAQUE (FUNDO PRETO / TEXTO BRANCO, FONTE ~20% MENOR: Font B 1x2)
     let escPosCustomerText = 'CLIENTE: BALCAO';
     if (order.customerName && order.customerName.trim() !== '' && order.customerName.trim().toUpperCase() !== 'CLIENTE' && order.customerName.trim().toUpperCase() !== 'CLIENTE TOTEM') {
       escPosCustomerText = `CLIENTE: ${normalizeEscPosText(order.customerName.trim().toUpperCase())}`;
@@ -1097,15 +1097,15 @@ export const getEscPosReceiptBase64 = (order: Order, storeInfo: StoreInfo): stri
       escPosCustomerText = 'CLIENTE: RETIRADA BALCAO';
     }
 
-    lines.push('\x1D\x42\x01\x1B\x45\x01\x1D\x21\x01'); // Fundo preto, texto branco, largura dupla
+    lines.push('\x1B\x4D\x01\x1D\x42\x01\x1B\x45\x01\x1D\x21\x01');
     lines.push(`  ${escPosCustomerText}  \n`);
-    lines.push('\x1D\x21\x00\x1B\x45\x00\x1D\x42\x00');
+    lines.push('\x1D\x21\x00\x1B\x45\x00\x1D\x42\x00\x1B\x4D\x00');
 
     const escSubCustomer = order.termPaymentSubCustomer || (order as any).term_payment_sub_customer;
     if (escSubCustomer) {
-      lines.push('\x1D\x42\x01\x1B\x45\x01\x1D\x21\x01');
+      lines.push('\x1B\x4D\x01\x1D\x42\x01\x1B\x45\x01\x1D\x21\x01');
       lines.push(`  SUB: ${normalizeEscPosText(escSubCustomer.trim().toUpperCase())}  \n`);
-      lines.push('\x1D\x21\x00\x1B\x45\x00\x1D\x42\x00');
+      lines.push('\x1D\x21\x00\x1B\x45\x00\x1D\x42\x00\x1B\x4D\x00');
     }
 
     // Número da mesa em destaque se houver

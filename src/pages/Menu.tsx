@@ -537,12 +537,19 @@ export default function Menu() {
   }, [activeCustomer, customerPhone, customers]);
 
   const isTermPaymentAllowed = Boolean(matchedTermCustomer?.pagamentoAPrazo || activeCustomer?.pagamentoAPrazo);
+  const isPaymentConditionsEnabled = storeInfo.paymentConditionsEnabled === true;
 
   useEffect(() => {
     if (isTermPaymentAllowed) {
       setPaymentMethod('Pagamento à Prazo');
+    } else if (!isPaymentConditionsEnabled) {
+      setPaymentMode(null);
+      setPaymentMethod('');
+      setFrozenPaymentPlan(null);
+      setIsSplitPayment(false);
+      setPaymentSplits([]);
     }
-  }, [isTermPaymentAllowed]);
+  }, [isTermPaymentAllowed, isPaymentConditionsEnabled]);
 
   // Função central de logout para desconectar o cliente com segurança
   const handleCustomerLogout = useCallback(() => {
@@ -4070,6 +4077,12 @@ export default function Menu() {
       return;
     }
 
+    if (!isPaymentConditionsEnabled && !isTableOrder) {
+      alert('No momento, apenas o Pagamento à Prazo está habilitado. As demais condições de pagamento (Pix, Dinheiro e Cartão de Débito) estão temporariamente desabilitadas.');
+      checkoutPaymentRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+
     // Auto-cadastro de conta para Retirada no Balcão se o cliente definiu uma senha
     if (deliveryType === 'pickup' && !activeCustomer && pickupCreateAccount) {
       if (pickupPassword.trim().length < 4) {
@@ -6908,7 +6921,7 @@ export default function Menu() {
                         <CreditCard className="w-5 h-5 text-orange-600" />
                         Forma de Pagamento
                       </h2>
-                      {(paymentMode !== null || frozenPaymentPlan !== null || isSplitPayment) && (
+                      {isPaymentConditionsEnabled && !isTermPaymentAllowed && (paymentMode !== null || frozenPaymentPlan !== null || isSplitPayment) && (
                         <button
                           type="button"
                           onClick={() => {
@@ -6959,6 +6972,45 @@ export default function Menu() {
                             placeholder="Ex: Setor de Compras / João da Silva"
                             className="w-full p-2.5 bg-white border border-purple-300 rounded-xl text-xs font-bold text-stone-900 focus:ring-2 focus:ring-purple-500 outline-none"
                           />
+                        </div>
+                      </div>
+                    ) : !isPaymentConditionsEnabled ? (
+                      <div className="bg-amber-50 border-2 border-amber-400 rounded-2xl p-5 space-y-4 shadow-sm animate-in fade-in">
+                        <div className="flex items-start justify-between gap-3 flex-wrap">
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-9 h-9 rounded-xl bg-purple-700 text-white flex items-center justify-center shrink-0 shadow-xs">
+                              <Lock className="w-4 h-4" />
+                            </div>
+                            <div>
+                              <h3 className="text-sm font-black uppercase tracking-tight text-stone-900">
+                                Apenas Pagamento à Prazo Habilitado
+                              </h3>
+                              <p className="text-[11px] font-bold text-amber-800">
+                                Demais condições de pagamento temporariamente desabilitadas
+                              </p>
+                            </div>
+                          </div>
+                          <span className="bg-purple-700 text-white text-[10px] font-black uppercase px-2.5 py-1 rounded-full">
+                            À Prazo Ativo
+                          </span>
+                        </div>
+
+                        <p className="text-xs text-stone-700 font-medium leading-relaxed">
+                          Nesta versão atual, apenas a condição <strong>Pagamento à Prazo</strong> está habilitada para finalização de pedidos. Se sua conta possui Pagamento à Prazo liberado, informe seu WhatsApp/CPF cadastrado acima ou faça login na sua conta para liberar automaticamente.
+                        </p>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 opacity-55 select-none">
+                          {['Pix (Online / Balcão)', 'Dinheiro (Balcão)', 'Cartão de Débito'].map((label) => (
+                            <div
+                              key={label}
+                              className="p-2.5 rounded-xl border border-stone-300 bg-stone-100 text-stone-500 text-[11px] font-bold flex items-center justify-between gap-1.5"
+                            >
+                              <span className="truncate">{label}</span>
+                              <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-stone-200 text-stone-600 shrink-0">
+                                Desabilitado
+                              </span>
+                            </div>
+                          ))}
                         </div>
                       </div>
                     ) : hasFrozenInCart ? (
@@ -7794,14 +7846,15 @@ export default function Menu() {
 
                     handleCheckout();
                   }}
-                  disabled={isSendingOrder}
+                  disabled={isSendingOrder || (!isPaymentConditionsEnabled && !isTermPaymentAllowed && !isTableOrder)}
                   ref={checkoutFinalizeRef}
-                  className="w-full mt-8 py-4.5 px-6 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white rounded-2xl font-black text-xl transition-all disabled:opacity-50 cursor-pointer shadow-xl shadow-emerald-600/30 flex items-center justify-center gap-3 select-none"
+                  className="w-full mt-8 py-4.5 px-6 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white rounded-2xl font-black text-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-xl shadow-emerald-600/30 flex items-center justify-center gap-3 select-none"
                 >
                   <CheckCircle2 className="w-6 h-6" />
                   <span>
                     {isSendingOrder ? 'Processando...' : (
                       isTermPaymentAllowed ? 'Finalizar Pedido à Prazo' : (
+                        !isPaymentConditionsEnabled && !isTableOrder ? 'Apenas Pagamento à Prazo Disponível' : (
                         isTableOrder ? 'Confirmar Pedido da Mesa' : (
                           hasFrozenInCart && !frozenPaymentPlan
                             ? 'Escolha Pagamento Integral ou Parcial'
@@ -7820,6 +7873,7 @@ export default function Menu() {
                                   : (paymentMethod === 'Pix (Online)' || paymentMethod === 'Pagamento Online (Pix MP)' 
                                       ? `Ir para Pagamento Pix (${formatCurrency(total)})` 
                                       : (paymentMethod.includes('Online') ? `Pagar com Cartão Online (${formatCurrency(total)})` : 'Finalizar Pedido')))
+                        )
                         )
                       )
                     )}

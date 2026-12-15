@@ -78,6 +78,8 @@ interface AdminSettingsCollapsibleProps {
   setThemeColor: (color: string) => void;
   addButtonColor: string;
   setAddButtonColor: (color: string) => void;
+  paymentConditionsEnabledState?: boolean;
+  handleTogglePaymentConditions?: (v: boolean) => void;
   showSystemIntroButtonState?: boolean;
   setShowSystemIntroButtonState?: (v: boolean) => void;
   handleToggleShowSystemIntroButton?: (v: boolean) => void;
@@ -247,6 +249,8 @@ export function AdminSettingsCollapsible(props: AdminSettingsCollapsibleProps) {
     setThemeColor,
     addButtonColor,
     setAddButtonColor,
+    paymentConditionsEnabledState = false,
+    handleTogglePaymentConditions,
     showSystemIntroButtonState = true,
     handleToggleShowSystemIntroButton,
     isOpenState,
@@ -590,6 +594,72 @@ export function AdminSettingsCollapsible(props: AdminSettingsCollapsibleProps) {
             <ChevronsUpDown className="w-4 h-4" />
             <span>{openCount === 0 ? 'Expandir Todas' : 'Recolher Todas'}</span>
           </button>
+        </div>
+      </div>
+
+      {/* CARD DE CONTROLE: Habilitar / Desabilitar Condições de Pagamento (exceto Pagamento à Prazo) */}
+      <div className={`rounded-2xl p-4 sm:p-5 border-2 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all ${
+        paymentConditionsEnabledState
+          ? 'bg-gradient-to-r from-emerald-500/15 via-emerald-500/10 to-teal-500/10 border-emerald-400'
+          : 'bg-gradient-to-r from-purple-500/15 via-amber-500/10 to-orange-500/10 border-purple-400'
+      }`}>
+        <div className="flex items-start sm:items-center gap-3.5">
+          <div className={`w-12 h-12 rounded-2xl text-white flex items-center justify-center shadow-md shrink-0 ${
+            paymentConditionsEnabledState
+              ? 'bg-gradient-to-tr from-emerald-600 to-teal-500'
+              : 'bg-gradient-to-tr from-purple-700 to-indigo-600'
+          }`}>
+            <CreditCard className="w-6 h-6" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-sm sm:text-base font-black text-stone-900">
+                Condições de Pagamento (Pix, Dinheiro e Débito)
+              </span>
+              <span className={`text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full ${
+                paymentConditionsEnabledState
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'bg-purple-700 text-white shadow-xs'
+              }`}>
+                {paymentConditionsEnabledState
+                  ? '🟢 Todas Habilitadas'
+                  : '🔒 Desabilitadas (Apenas Pagamento à Prazo)'}
+              </span>
+            </div>
+            <p className="text-xs text-stone-700 mt-1 leading-relaxed">
+              {paymentConditionsEnabledState
+                ? 'Todas as condições de pagamento (Pix, Dinheiro, Cartão de Débito Online/Balcão, Dividir Formas e Pagamento à Prazo) estão ativas no checkout.'
+                : 'Todas as demais condições (Pix, Dinheiro, Cartão de Débito Online/Balcão e Dividir Formas) estão DESABILITADAS. Apenas o Pagamento à Prazo está habilitado. Quando desejar liberar novamente (ex: em 30 dias), clique em HABILITAR.'}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2.5 shrink-0 self-end sm:self-center">
+          <button
+            type="button"
+            onClick={() => handleTogglePaymentConditions?.(!paymentConditionsEnabledState)}
+            className={`px-4 py-2.5 rounded-xl font-black text-xs uppercase tracking-wider shadow-sm transition-all cursor-pointer flex items-center gap-2 border ${
+              paymentConditionsEnabledState
+                ? 'bg-red-50 hover:bg-red-100 text-red-700 border-red-300'
+                : 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700'
+            }`}
+          >
+            <CheckCircle2 className="w-4 h-4" />
+            <span>{paymentConditionsEnabledState ? 'Desabilitar Condições' : 'Habilitar Condições'}</span>
+          </button>
+          <label className="relative cursor-pointer flex items-center gap-2 bg-white/90 px-3 py-2 rounded-xl border border-stone-300 shadow-xs hover:bg-white transition-all">
+            <span className="text-[11px] font-black text-stone-800">
+              {paymentConditionsEnabledState ? 'ON' : 'OFF'}
+            </span>
+            <input
+              type="checkbox"
+              name="paymentConditionsEnabled"
+              checked={paymentConditionsEnabledState}
+              onChange={(e) => handleTogglePaymentConditions?.(e.target.checked)}
+              className="sr-only peer"
+            />
+            <div className="w-11 h-6 bg-stone-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-stone-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+          </label>
         </div>
       </div>
 
@@ -2232,10 +2302,26 @@ export function AdminSettingsCollapsible(props: AdminSettingsCollapsibleProps) {
                     <div className="pt-6 pb-2 border-t border-stone-200 mt-4">
                       <div className="flex items-center gap-2 mb-4">
                         <CreditCard className="w-5 h-5 text-blue-600" />
-                        <h4 className="text-sm font-black text-stone-800 uppercase tracking-wider">Pagamento Online (Credenciais)</h4>
+                        <h4 className="text-sm font-black text-stone-800 uppercase tracking-wider">Condições e Pagamento Online</h4>
                       </div>
                       
                       <div className="space-y-4 bg-blue-50/50 p-4 rounded-2xl border border-blue-100">
+                        <label className="flex items-center justify-between cursor-pointer pb-3 border-b border-blue-100">
+                          <div>
+                            <span className="text-xs font-bold text-stone-800">Habilitar Condições de Pagamento (Pix, Dinheiro e Débito)</span>
+                            <p className="text-[11px] text-stone-500">Quando desabilitado, apenas o Pagamento à Prazo permanece ativo no checkout.</p>
+                          </div>
+                          <div className="relative shrink-0 ml-3">
+                            <input
+                              type="checkbox"
+                              checked={paymentConditionsEnabledState}
+                              onChange={(e) => handleTogglePaymentConditions?.(e.target.checked)}
+                              className="sr-only peer"
+                            />
+                            <div className="w-11 h-6 bg-stone-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-stone-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+                          </div>
+                        </label>
+
                         <label className="flex items-center justify-between cursor-pointer">
                           <div>
                             <span className="text-xs font-bold text-stone-800">Ativar Módulo de Pagamento Online</span>

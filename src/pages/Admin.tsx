@@ -864,6 +864,7 @@ export default function Admin() {
   const [kioskEnabledState, setKioskEnabledState] = useState<boolean>(storeInfo.kioskEnabled !== false);
   const [requireQrCodeForOrderingState, setRequireQrCodeForOrderingState] = useState<boolean>(storeInfo.requireQrCodeForOrdering !== false);
   const [isMaintenanceState, setIsMaintenanceState] = useState<boolean>(storeInfo.isMaintenance || false);
+  const [paymentConditionsEnabledState, setPaymentConditionsEnabledState] = useState<boolean>(storeInfo.paymentConditionsEnabled === true);
   const [showSystemIntroButtonState, setShowSystemIntroButtonState] = useState<boolean>(storeInfo.showSystemIntroButton !== false);
 
   // Weekly Schedule & Auto Open/Close State
@@ -1147,9 +1148,11 @@ export default function Admin() {
     if (storeInfo.mercadoPagoPixKey !== undefined) setMercadoPagoPixKeyState(storeInfo.mercadoPagoPixKey);
     if (storeInfo.deliveryEstimatedTimeMin !== undefined) setDeliveryEstimatedTimeMinState(Number(storeInfo.deliveryEstimatedTimeMin) || 35);
     if (storeInfo.deliveryEstimatedTimeMax !== undefined) setDeliveryEstimatedTimeMaxState(Number(storeInfo.deliveryEstimatedTimeMax) || 50);
+    if (storeInfo.paymentConditionsEnabled !== undefined) setPaymentConditionsEnabledState(storeInfo.paymentConditionsEnabled === true);
     if (storeInfo.showSystemIntroButton !== undefined) setShowSystemIntroButtonState(storeInfo.showSystemIntroButton !== false);
   }, [
     storeInfo.logoUrl,
+    storeInfo.paymentConditionsEnabled,
     storeInfo.showSystemIntroButton,
     storeInfo.themeColor,
     storeInfo.addButtonColor,
@@ -3050,6 +3053,7 @@ export default function Admin() {
       tvSoundEnabled: storeInfo.tvSoundEnabled ?? false,
       tvShowClock: storeInfo.tvShowClock ?? true,
       tvShowCaptions: storeInfo.tvShowCaptions ?? false,
+      paymentConditionsEnabled: paymentConditionsEnabledState,
       showSystemIntroButton: showSystemIntroButtonState,
       blueFocusExportConfig: serializeBlueFocusConfigForDb(blueFocusConfig, isAutoSyncEnabled),
     };
@@ -7867,6 +7871,15 @@ export default function Admin() {
     updateStoreInfo({ mercadoPagoEnabled: val });
   };
 
+  const handleTogglePaymentConditions = async (val: boolean) => {
+    setPaymentConditionsEnabledState(val);
+    try {
+      await updateStoreInfo({ paymentConditionsEnabled: val });
+    } catch (err) {
+      console.error('Erro ao atualizar condições de pagamento:', err);
+    }
+  };
+
   const renderSettings = () => (
     <AdminSettingsCollapsible
       storeInfo={storeInfo}
@@ -7881,6 +7894,8 @@ export default function Admin() {
       setThemeColor={setThemeColor}
       addButtonColor={addButtonColor}
       setAddButtonColor={setAddButtonColor}
+      paymentConditionsEnabledState={paymentConditionsEnabledState}
+      handleTogglePaymentConditions={handleTogglePaymentConditions}
       showSystemIntroButtonState={showSystemIntroButtonState}
       setShowSystemIntroButtonState={setShowSystemIntroButtonState}
       handleToggleShowSystemIntroButton={handleToggleShowSystemIntroButton}

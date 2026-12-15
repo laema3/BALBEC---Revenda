@@ -165,16 +165,16 @@ Status Cobrança: ${paymentBreakdown.receiptLine}
           <div className="bg-white p-4 shadow-sm border border-stone-200 w-full max-w-[280px] font-mono text-xs text-stone-900 leading-relaxed rounded-sm">
 
             
-            {/* PEDIDO E CLIENTE EM DESTAQUE (FUNDO PRETO / TEXTO BRANCO) */}
-            <div className="bg-black text-white p-2.5 my-2 text-center rounded space-y-1">
-              <div className="font-black text-sm tracking-wider">
+            {/* PEDIDO E CLIENTE EM DESTAQUE (FUNDO PRETO / TEXTO BRANCO, FONTE 20% MENOR) */}
+            <div className="bg-black text-white p-2 my-2 text-center rounded space-y-1">
+              <div className="font-black text-[11px] tracking-wider">
                 PEDIDO #{orderNumber}
               </div>
-              <div className="font-black text-xs uppercase tracking-wide break-words border-t border-stone-700 pt-1">
+              <div className="font-black text-[10px] uppercase tracking-wide break-words border-t border-stone-700 pt-1">
                 {customerDisplayText}
               </div>
               {order.tableNumber && (
-                <div className="font-black text-xs uppercase tracking-wider text-amber-300">
+                <div className="font-black text-[10px] uppercase tracking-wider text-amber-300">
                   🍽️ MESA {order.tableNumber}
                 </div>
               )}
