@@ -148,6 +148,41 @@ function normalizeText(text: string): string {
     .replace(/[^\x20-\x7E\n\r]/g, ' ');
 }
 
+function stripCodeFromReceiptText(text?: string | null, itemCode?: string | null): string {
+  if (!text) return '';
+  let result = String(text)
+    // Remove [CÓD: 123], (Cód: 123), Cód: 123 •, COD. 123 -, EAN: 789..., REF: 123, Código de barras: ...
+    .replace(/[\[\(]\s*(?:C[ÓO]D(?:IGO)?\.?(?:\s*(?:DE\s*)?BARRAS?)?|COD(?:IGO)?\.?|EAN(?:-?13)?|BARCODE|REF\.?)\s*:?\s*[^\]\)]+[\]\)]/gi, ' ')
+    .replace(/(?:^|[\s•·|\-–—:,/])(?:C[ÓO]D(?:IGO)?\.?(?:\s*(?:DE\s*)?BARRAS?)?|COD(?:IGO)?\.?|EAN(?:-?13)?|BARCODE|REF\.?)\s*:?\s*[A-Za-z0-9._-]+(?:\s*[•·|\-–—:,/]\s*)?/gi, ' ');
+
+  const cleanCode = String(itemCode || '').trim();
+  if (cleanCode) {
+    const escapedCode = cleanCode.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    result = result
+      .replace(new RegExp(`^\\s*${escapedCode}\\s*(?:[•·|\\-–—:,/]\\s*|$)`, 'i'), ' ')
+      .replace(new RegExp(`(?:[•·|\\-–—:,/]\\s*)${escapedCode}\\s*$`, 'i'), ' ');
+  }
+
+  return result
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s•·|\-–—:,;/]+/, '')
+    .replace(/[\s•·|\-–—:,;/]+$/, '')
+    .trim();
+}
+
+function cleanReceiptItemDescription(
+  description?: string | null,
+  itemName?: string | null,
+  itemCode?: string | null
+): string {
+  const cleaned = stripCodeFromReceiptText(description, itemCode);
+  if (!cleaned) return '';
+  const normDesc = normalizeText(cleaned).toLowerCase().replace(/\s+/g, ' ').trim();
+  const normName = normalizeText(stripCodeFromReceiptText(itemName, itemCode)).toLowerCase().replace(/\s+/g, ' ').trim();
+  if (normName && normDesc === normName) return '';
+  return cleaned;
+}
+
 export type ReceiptViaMode = 'both' | 'cliente' | 'balcao';
 
 export function buildOrderEscPosBuffer(
@@ -158,7 +193,6 @@ export function buildOrderEscPosBuffer(
   const lines: Buffer[] = [];
   const orderNumber = order?.id ? String(order.id).slice(-4).padStart(4, '0') : '0001';
   const customerName = order?.customerName ? normalizeText(String(order.customerName).trim().toUpperCase()) : '';
-  const orderDate = order?.createdAt ? new Date(order.createdAt).toLocaleString('pt-BR') : new Date().toLocaleString('pt-BR');
 
   const formatCurrency = (val: number) => 'R$ ' + (Number(val) || 0).toFixed(2).replace('.', ',');
 
@@ -268,7 +302,8 @@ export function buildOrderEscPosBuffer(
 
     rawItems.forEach((item: any) => {
       const itemTotal = ((Number(item.price) || 0) + (Number(item.flavor?.price) || 0) + (item.addons?.reduce((s: number, a: any) => s + (Number(a.price) || 0), 0) || 0)) * (Number(item.quantity) || 1);
-      const itemName = normalizeText(item.name || '');
+      const itemCode = item.externalId || item.code || item.itemCode || '';
+      const itemName = normalizeText(stripCodeFromReceiptText(item.name || '', itemCode) || item.name || '');
       const checkbox = !isClient ? '[ ] ' : '';
 
       lines.push(Buffer.from(`\x1B\x45\x01${checkbox}${item.quantity || 1}x ${itemName}\x1B\x45\x00\n`, 'latin1'));
@@ -281,17 +316,20 @@ export function buildOrderEscPosBuffer(
         lines.push(Buffer.from(`   Subtotal: ${formatCurrency(itemTotal)}\n`, 'latin1'));
       }
 
-      if (item.description && String(item.description).trim() !== '') {
-        lines.push(Buffer.from(`   * ${normalizeText(String(item.description).trim())}\n`, 'latin1'));
+      const cleanedDesc = cleanReceiptItemDescription(item.description, item.name, itemCode);
+      if (cleanedDesc) {
+        lines.push(Buffer.from(`   * ${normalizeText(cleanedDesc)}\n`, 'latin1'));
       }
 
       if (item.flavor) {
-        lines.push(Buffer.from(`   * Sabor: ${normalizeText(item.flavor.name || '')}\n`, 'latin1'));
+        const flavorName = stripCodeFromReceiptText(item.flavor.name || '', item.flavor.externalId || item.flavor.code) || item.flavor.name || '';
+        lines.push(Buffer.from(`   * Sabor: ${normalizeText(flavorName)}\n`, 'latin1'));
       }
 
       if (Array.isArray(item.addons)) {
         item.addons.forEach((a: any) => {
-          lines.push(Buffer.from(`   * + ${normalizeText(a.name || '')}\n`, 'latin1'));
+          const addonName = stripCodeFromReceiptText(a.name || '', a.externalId || a.code) || a.name || '';
+          lines.push(Buffer.from(`   * + ${normalizeText(addonName)}\n`, 'latin1'));
         });
       }
     });

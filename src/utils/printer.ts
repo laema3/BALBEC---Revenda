@@ -264,6 +264,42 @@ export const resolveAddonCode = (addon: any): string => {
   return '';
 };
 
+export const stripCodeFromReceiptText = (text?: string | null, itemCode?: string | null): string => {
+  if (!text) return '';
+  let result = String(text)
+    .replace(/[\[\(]\s*(?:C[ÓO]D(?:IGO)?\.?(?:\s*(?:DE\s*)?BARRAS?)?|COD(?:IGO)?\.?|EAN(?:-?13)?|BARCODE|REF\.?)\s*:?\s*[^\]\)]+[\]\)]/gi, ' ')
+    .replace(/(?:^|[\s•·|\-–—:,/])(?:C[ÓO]D(?:IGO)?\.?(?:\s*(?:DE\s*)?BARRAS?)?|COD(?:IGO)?\.?|EAN(?:-?13)?|BARCODE|REF\.?)\s*:?\s*[A-Za-z0-9._-]+(?:\s*[•·|\-–—:,/]\s*)?/gi, ' ');
+
+  const cleanCode = String(itemCode || '').trim();
+  if (cleanCode) {
+    const escapedCode = cleanCode.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    result = result
+      .replace(new RegExp(`^\\s*${escapedCode}\\s*(?:[•·|\\-–—:,/]\\s*|$)`, 'i'), ' ')
+      .replace(new RegExp(`(?:[•·|\\-–—:,/]\\s*)${escapedCode}\\s*$`, 'i'), ' ');
+  }
+
+  return result
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s•·|\-–—:,;/]+/, '')
+    .replace(/[\s•·|\-–—:,;/]+$/, '')
+    .trim();
+};
+
+export const cleanReceiptItemDescription = (
+  description?: string | null,
+  itemName?: string | null,
+  itemCode?: string | null
+): string => {
+  const cleaned = stripCodeFromReceiptText(description, itemCode);
+  if (!cleaned) return '';
+  const norm = (s: string) =>
+    s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const normDesc = norm(cleaned);
+  const normName = norm(stripCodeFromReceiptText(itemName, itemCode) || String(itemName || ''));
+  if (normName && normDesc === normName) return '';
+  return cleaned;
+};
+
 export type OrderModality = 'RETIRADA' | 'CONSUMO NA LOJA' | 'TOTEM';
 
 export const resolveOrderModality = (order: any): OrderModality => {
@@ -870,17 +906,24 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
         <div class="items-list">
           ${items.map(item => {
             const itemTotal = ((item.price || 0) + (item.flavor?.price || 0) + (item.addons?.reduce((s, a) => s + (a.price || 0), 0) || 0)) * (item.quantity || 1);
+            const itemCode = resolveItemCode(item);
+            const cleanName = stripCodeFromReceiptText(item.name || '', itemCode) || item.name || '';
+            const cleanDesc = cleanReceiptItemDescription(item.description, item.name, itemCode);
+            const cleanFlavorName = item.flavor ? (stripCodeFromReceiptText(item.flavor.name || '', resolveAddonCode(item.flavor)) || item.flavor.name || '') : '';
             return `
             <div class="item-row">
-              <span class="item-name">${!isClient ? '<span class="check-box">[ ] </span>' : ''}${item.quantity || 1}x ${item.name || ''}</span>
+              <span class="item-name">${!isClient ? '<span class="check-box">[ ] </span>' : ''}${item.quantity || 1}x ${cleanName}</span>
               ${!isClient ? `<span class="item-price">${formatCurrency(itemTotal)}</span>` : ''}
             </div>
             ${item.prepLabel ? `<div class="addons" style="font-weight: 900; font-size: 11px; color: #000; text-transform: uppercase;">[ ] OPÇÃO: ${item.prepLabel}</div>` : ''}
-            ${item.description && item.description.trim() !== '' ? `<div class="item-description">${item.description.trim()}</div>` : ''}
-            ${item.flavor ? `<div class="addons">Sabor: ${item.flavor.name}</div>` : ''}
+            ${cleanDesc ? `<div class="item-description">${cleanDesc}</div>` : ''}
+            ${cleanFlavorName ? `<div class="addons">Sabor: ${cleanFlavorName}</div>` : ''}
             ${(() => {
               if (!item.addons || item.addons.length === 0) return '';
-              return item.addons.map(a => `<div class="addons">+ ${a.name}</div>`).join('');
+              return item.addons.map(a => {
+                const cleanAddonName = stripCodeFromReceiptText(a.name || '', resolveAddonCode(a)) || a.name || '';
+                return `<div class="addons">+ ${cleanAddonName}</div>`;
+              }).join('');
             })()}
           `;
           }).join('')}
@@ -1098,7 +1141,8 @@ export const getEscPosReceiptBase64 = (order: Order, storeInfo: StoreInfo): stri
     
     items.forEach(item => {
       const itemTotal = ((item.price || 0) + (item.flavor?.price || 0) + (item.addons?.reduce((s, a) => s + (a.price || 0), 0) || 0)) * (item.quantity || 1);
-      const itemName = normalizeEscPosText(item.name || '');
+      const itemCode = resolveItemCode(item);
+      const itemName = normalizeEscPosText(stripCodeFromReceiptText(item.name || '', itemCode) || item.name || '');
       const checkbox = !isClient ? '[ ] ' : '';
       lines.push(`\x1B\x45\x01${checkbox}${item.quantity || 1}x ${itemName}\x1B\x45\x00\n`);
       if (item.prepLabel) {
@@ -1107,13 +1151,16 @@ export const getEscPosReceiptBase64 = (order: Order, storeInfo: StoreInfo): stri
       if (!isClient) {
         lines.push(`   Subtotal: ${formatCurrency(itemTotal)}\n`);
       }
-      if (item.description) lines.push(`   * ${normalizeEscPosText(item.description)}\n`);
+      const cleanDesc = cleanReceiptItemDescription(item.description, item.name, itemCode);
+      if (cleanDesc) lines.push(`   * ${normalizeEscPosText(cleanDesc)}\n`);
       if (item.flavor) {
-        lines.push(`   * Sabor: ${normalizeEscPosText(item.flavor.name)}\n`);
+        const cleanFlavorName = stripCodeFromReceiptText(item.flavor.name || '', resolveAddonCode(item.flavor)) || item.flavor.name || '';
+        lines.push(`   * Sabor: ${normalizeEscPosText(cleanFlavorName)}\n`);
       }
       if (item.addons && item.addons.length > 0) {
         item.addons.forEach(a => {
-          lines.push(`   * + ${normalizeEscPosText(a.name)}\n`);
+          const cleanAddonName = stripCodeFromReceiptText(a.name || '', resolveAddonCode(a)) || a.name || '';
+          lines.push(`   * + ${normalizeEscPosText(cleanAddonName)}\n`);
         });
       }
     });

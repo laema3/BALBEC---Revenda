@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Order, StoreInfo } from '../store/useStore';
-import { getFullReceiptHTML, printReceipt, getActiveOrderPrinter, resolveItemCode, resolveAddonCode, resolveOrderModality } from '../utils/printer';
+import { getFullReceiptHTML, printReceipt, getActiveOrderPrinter, resolveItemCode, resolveAddonCode, resolveOrderModality, stripCodeFromReceiptText, cleanReceiptItemDescription } from '../utils/printer';
 import { getOrderPaymentBreakdown, sharePixReceipt } from '../utils/paymentStatusHelper';
 import { Printer, X, Copy, Check, ExternalLink, Loader2, Share2, Paperclip } from 'lucide-react';
 import { PixReceiptViewerModal } from './PixReceiptViewerModal';
@@ -104,12 +104,15 @@ ${scheduledTime ? `*HORÁRIO RETIRADA: 📅 ${scheduledDay ? scheduledDay + ' ' 
 Tipo: ${order.type === 'kiosk' ? 'Totem Autoatendimento' : (order.tableNumber ? `Consumo Loja (Mesa ${order.tableNumber})` : 'Retirada no Balcão')}${scheduledTime ? ` (Retirada: ${scheduledDay ? scheduledDay + ' ' : ''}às ${scheduledTime})` : ''}
 ------------------------------
 ${items.map(item => {
-  const descStr = item.description ? `\n   ${item.description}` : '';
-  const flavorStr = item.flavor ? `\n   • Sabor: ${item.flavor.name}` : '';
+  const itemCode = resolveItemCode(item);
+  const cleanName = stripCodeFromReceiptText(item.name || '', itemCode) || item.name || '';
+  const cleanDesc = cleanReceiptItemDescription(item.description, item.name, itemCode);
+  const descStr = cleanDesc ? `\n   ${cleanDesc}` : '';
+  const flavorStr = item.flavor ? `\n   • Sabor: ${stripCodeFromReceiptText(item.flavor.name, resolveAddonCode(item.flavor)) || item.flavor.name}` : '';
   const addonsStr = item.addons && item.addons.length > 0 
-    ? '\n   ' + item.addons.map(a => `+ ${a.name}`).join('\n   ')
+    ? '\n   ' + item.addons.map(a => `+ ${stripCodeFromReceiptText(a.name, resolveAddonCode(a)) || a.name}`).join('\n   ')
     : '';
-  return `${item.quantity || 1}x ${item.name} - ${formatCurrency(((item.price || 0) + (item.flavor?.price || 0) + (item.addons?.reduce((s, a) => s + (a.price || 0), 0) || 0)) * (item.quantity || 1))}${descStr}${flavorStr}${addonsStr}`;
+  return `${item.quantity || 1}x ${cleanName} - ${formatCurrency(((item.price || 0) + (item.flavor?.price || 0) + (item.addons?.reduce((s, a) => s + (a.price || 0), 0) || 0)) * (item.quantity || 1))}${descStr}${flavorStr}${addonsStr}`;
 }).join('\n')}
 ------------------------------
 *TOTAL : ${formatCurrency(order.total || 0)}*
@@ -199,33 +202,38 @@ Status Cobrança: ${paymentBreakdown.receiptLine}
             <div className="border-t border-dashed border-black my-2"></div>
 
             <div className="space-y-1.5">
-              {items.map((item, idx) => (
+              {items.map((item, idx) => {
+                const itemCode = resolveItemCode(item);
+                const cleanName = stripCodeFromReceiptText(item.name || '', itemCode) || item.name || '';
+                const cleanDesc = cleanReceiptItemDescription(item.description, item.name, itemCode);
+                return (
                 <div key={idx}>
                   <div className="flex justify-between items-start font-bold">
-                    <span className="break-words pr-2">{item.quantity || 1}x {item.name}</span>
+                    <span className="break-words pr-2">{item.quantity || 1}x {cleanName}</span>
                     <span className="whitespace-nowrap">{formatCurrency(((item.price || 0) + (item.flavor?.price || 0) + (item.addons?.reduce((s, a) => s + (a.price || 0), 0) || 0)) * (item.quantity || 1))}</span>
                   </div>
-                  {item.description && (
+                  {cleanDesc && (
                     <div className="text-[10px] pl-2 text-stone-600 font-light italic leading-tight mt-0.5">
-                      {item.description}
+                      {cleanDesc}
                     </div>
                   )}
                   {item.flavor && (
                     <div className="text-[10px] pl-2 text-stone-700">
-                      • Sabor: <span className="font-semibold">{item.flavor.name}</span>
+                      • Sabor: <span className="font-semibold">{stripCodeFromReceiptText(item.flavor.name, resolveAddonCode(item.flavor)) || item.flavor.name}</span>
                     </div>
                   )}
                   {item.addons && item.addons.length > 0 && (
                     <div className="text-[10px] pl-2 text-stone-700 space-y-0.5 mt-0.5">
                       {item.addons.map((a, aIdx) => (
                         <div key={aIdx}>
-                          + <span>{a.name}</span>
+                          + <span>{stripCodeFromReceiptText(a.name, resolveAddonCode(a)) || a.name}</span>
                         </div>
                       ))}
                     </div>
                   )}
                 </div>
-              ))}
+                );
+              })}
             </div>
 
             <div className="border-t border-dashed border-black my-2"></div>
