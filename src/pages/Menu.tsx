@@ -520,23 +520,66 @@ export default function Menu() {
     if (activeCustomer) {
       const matchById = customers.find(c => c.id === activeCustomer.id);
       if (matchById) return matchById;
-      const matchByPhone = customers.find(c => cleanDigits(c.phone) === cleanDigits(activeCustomer.phone));
+      const matchByPhone = customers.find(c => cleanDigits(c.phone) && cleanDigits(c.phone) === cleanDigits(activeCustomer.phone));
       if (matchByPhone) return matchByPhone;
       const matchByCpf = customers.find(c => c.cpf && activeCustomer.cpf && cleanDigits(c.cpf) === cleanDigits(activeCustomer.cpf));
       if (matchByCpf) return matchByCpf;
-      if (activeCustomer.pagamentoAPrazo) return activeCustomer;
+      if (activeCustomer.pagamentoAPrazo && activeCustomer.status !== 'pending' && activeCustomer.status !== 'rejected') {
+        return activeCustomer;
+      }
     }
     if (customerPhone.trim()) {
       const clean = cleanDigits(customerPhone);
-      const matchPhone = customers.find(c => cleanDigits(c.phone) === clean);
-      if (matchPhone) return matchPhone;
-      const matchCpf = customers.find(c => c.cpf && cleanDigits(c.cpf) === clean);
-      if (matchCpf) return matchCpf;
+      if (clean.length >= 8) {
+        const matchPhone = customers.find(c => {
+          const cDigits = cleanDigits(c.phone);
+          return cDigits.length >= 8 && (cDigits === clean || cDigits.endsWith(clean.slice(-8)) && cDigits.slice(-10, -8) === clean.slice(-10, -8));
+        });
+        if (matchPhone) return matchPhone;
+      }
+      if (clean.length >= 11) {
+        const matchCpf = customers.find(c => c.cpf && cleanDigits(c.cpf) === clean);
+        if (matchCpf) return matchCpf;
+      }
     }
     return null;
   }, [activeCustomer, customerPhone, customers]);
 
-  const isTermPaymentAllowed = Boolean(matchedTermCustomer?.pagamentoAPrazo || activeCustomer?.pagamentoAPrazo);
+  const [liveTermStatus, setLiveTermStatus] = useState<{
+    fetched: boolean;
+    found: boolean;
+    pagamentoAPrazo: boolean;
+    rawPagamentoAPrazo: boolean;
+    status: string | null;
+    matchedByCustomerId: boolean;
+  }>({
+    fetched: false,
+    found: false,
+    pagamentoAPrazo: false,
+    rawPagamentoAPrazo: false,
+    status: null,
+    matchedByCustomerId: false,
+  });
+
+  const isTermPaymentAllowed = useMemo(() => {
+    if (liveTermStatus.fetched) {
+      if (liveTermStatus.matchedByCustomerId || liveTermStatus.found) {
+        return Boolean(liveTermStatus.pagamentoAPrazo);
+      }
+    }
+    const localMatchAllowed = Boolean(
+      matchedTermCustomer?.pagamentoAPrazo &&
+      matchedTermCustomer?.status !== 'pending' &&
+      matchedTermCustomer?.status !== 'rejected'
+    );
+    const activeAllowed = Boolean(
+      activeCustomer?.pagamentoAPrazo &&
+      activeCustomer?.status !== 'pending' &&
+      activeCustomer?.status !== 'rejected'
+    );
+    return localMatchAllowed || activeAllowed;
+  }, [liveTermStatus, matchedTermCustomer, activeCustomer]);
+
   const isPaymentConditionsEnabled = storeInfo.paymentConditionsEnabled === true;
 
   useEffect(() => {
@@ -990,6 +1033,77 @@ export default function Menu() {
 
   const [customerEmail, setCustomerEmail] = useState(() => safeStorage.getItem('balbec_customer_email') || '');
   const [customerCpf, setCustomerCpf] = useState(() => safeStorage.getItem('balbec_customer_cpf') || '');
+
+  useEffect(() => {
+    const cleanPhone = cleanDigits(customerPhone || activeCustomer?.phone);
+    const cleanCpf = cleanDigits(customerCpf || activeCustomer?.cpf);
+    const hasLookupInput = Boolean(activeCustomer?.id) || cleanPhone.length >= 8 || cleanCpf.length >= 5;
+
+    if (!hasLookupInput) {
+      setLiveTermStatus({
+        fetched: false,
+        found: false,
+        pagamentoAPrazo: false,
+        rawPagamentoAPrazo: false,
+        status: null,
+        matchedByCustomerId: false,
+      });
+      return;
+    }
+
+    let cancelled = false;
+    const delayMs = activeCustomer?.id && !isCheckout ? 50 : 250;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch('/api/db/customer-term-status', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            customerId: activeCustomer?.id || undefined,
+            phone: customerPhone || activeCustomer?.phone || undefined,
+            cpf: customerCpf || activeCustomer?.cpf || undefined,
+          }),
+        });
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (cancelled) return;
+        const nextStatus = {
+          fetched: true,
+          found: Boolean(data?.found),
+          pagamentoAPrazo: Boolean(data?.pagamentoAPrazo),
+          rawPagamentoAPrazo: Boolean(data?.rawPagamentoAPrazo),
+          status: data?.status || null,
+          matchedByCustomerId: Boolean(data?.matchedByCustomerId),
+        };
+        setLiveTermStatus(nextStatus);
+
+        // Sincronizar activeCustomer se o administrador alterou pagamentoAPrazo ou status no painel
+        if (nextStatus.matchedByCustomerId && activeCustomer) {
+          const nextFlag = nextStatus.rawPagamentoAPrazo;
+          const nextCustStatus = nextStatus.status || activeCustomer.status;
+          if (
+            Boolean(activeCustomer.pagamentoAPrazo) !== nextFlag ||
+            (nextCustStatus && activeCustomer.status !== nextCustStatus)
+          ) {
+            const synced = {
+              ...activeCustomer,
+              pagamentoAPrazo: nextFlag,
+              ...(nextCustStatus ? { status: nextCustStatus } : {}),
+            };
+            setActiveCustomer(synced);
+            safeStorage.setItem('balbec_logged_customer', JSON.stringify(synced));
+          }
+        }
+      } catch {
+        // Silencioso em falhas transitórias de rede
+      }
+    }, delayMs);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [isCheckout, activeCustomer?.id, activeCustomer?.pagamentoAPrazo, activeCustomer?.status, customerPhone, customerCpf]);
   const [deliveryStreet, setDeliveryStreet] = useState(() => safeStorage.getItem('balbec_customer_street') || '');
   const [deliveryNumber, setDeliveryNumber] = useState(() => safeStorage.getItem('balbec_customer_number') || '');
   const [deliveryComplement, setDeliveryComplement] = useState(() => safeStorage.getItem('balbec_customer_complement') || '');
@@ -1802,19 +1916,21 @@ export default function Menu() {
         } else {
           setHasName(true);
           setHasChosenChannel(true);
-          if (hasFrozenInCart) {
-            updateOrderModalityPreference('frozen');
-            if (storeInfo.deliveryScheduleEnabled) {
-              if (!isDateAllowedForFrozenOrder(selectedScheduleDate)) {
-                clearScheduleSelection();
+          if (!isCheckout) {
+            if (hasFrozenInCart) {
+              updateOrderModalityPreference('frozen');
+              if (storeInfo.deliveryScheduleEnabled) {
+                if (!isDateAllowedForFrozenOrder(selectedScheduleDate)) {
+                  clearScheduleSelection();
+                }
+                setScheduleStepMode('pickup');
+                setShowScheduleSelectionStep(true);
               }
-              setScheduleStepMode('pickup');
-              setShowScheduleSelectionStep(true);
+            } else {
+              clearScheduleSelection();
+              updateOrderModalityPreference(null);
+              setShowOrderTypeChoiceModal(true);
             }
-          } else {
-            clearScheduleSelection();
-            updateOrderModalityPreference(null);
-            setShowOrderTypeChoiceModal(true);
           }
         }
       } else {
@@ -1883,19 +1999,21 @@ export default function Menu() {
           setConfirmCustPassword('');
           setHasName(true);
           setHasChosenChannel(true);
-          if (hasFrozenInCart) {
-            updateOrderModalityPreference('frozen');
-            if (storeInfo.deliveryScheduleEnabled) {
-              if (!isDateAllowedForFrozenOrder(selectedScheduleDate)) {
-                clearScheduleSelection();
+          if (!isCheckout) {
+            if (hasFrozenInCart) {
+              updateOrderModalityPreference('frozen');
+              if (storeInfo.deliveryScheduleEnabled) {
+                if (!isDateAllowedForFrozenOrder(selectedScheduleDate)) {
+                  clearScheduleSelection();
+                }
+                setScheduleStepMode('pickup');
+                setShowScheduleSelectionStep(true);
               }
-              setScheduleStepMode('pickup');
-              setShowScheduleSelectionStep(true);
+            } else {
+              clearScheduleSelection();
+              updateOrderModalityPreference(null);
+              setShowOrderTypeChoiceModal(true);
             }
-          } else {
-            clearScheduleSelection();
-            updateOrderModalityPreference(null);
-            setShowOrderTypeChoiceModal(true);
           }
         }, 1200);
       } else {
@@ -3843,7 +3961,8 @@ export default function Menu() {
     confirmedPaymentMethod: string,
     confirmedPaymentId?: string,
     confirmedPaymentStatus: 'approved' | 'pending' = 'approved',
-    paymentDetails?: { plan?: 'integral' | 'parcial'; paidAmount?: number; remainingAmount?: number; splits?: OrderPaymentSplit[] }
+    paymentDetails?: { plan?: 'integral' | 'parcial'; paidAmount?: number; remainingAmount?: number; splits?: OrderPaymentSplit[] },
+    overrideTermSubCustomer?: string
   ) => {
     if (isOrderSubmittingRef.current) return;
     isOrderSubmittingRef.current = true;
@@ -3919,7 +4038,7 @@ export default function Menu() {
             : undefined,
         pixReceiptUrl: pixReceiptFile || undefined,
         notes: orderNotes.trim() || undefined,
-        termPaymentSubCustomer: isTermPaymentAllowed ? termSubCustomerInput.trim() : undefined,
+        termPaymentSubCustomer: isTermPaymentAllowed ? (overrideTermSubCustomer ?? termSubCustomerInput).trim() : undefined,
       });
 
       if (createdOrder) {
@@ -4063,22 +4182,24 @@ export default function Menu() {
       if (!termSubCustomerInput.trim()) {
         const savedSub = safeStorage.getItem('balbec_last_term_sub_customer') || '';
         if (savedSub.trim()) {
-          setTermSubCustomerInput(savedSub.trim());
-          safeStorage.setItem('balbec_last_term_sub_customer', savedSub.trim());
-          await executeFinalOrderPlacement('Pagamento à Prazo', undefined, 'pending');
+          const cleanSavedSub = savedSub.trim();
+          setTermSubCustomerInput(cleanSavedSub);
+          safeStorage.setItem('balbec_last_term_sub_customer', cleanSavedSub);
+          await executeFinalOrderPlacement('Pagamento à Prazo', undefined, 'pending', undefined, cleanSavedSub);
           return;
         }
         setShowTermSubCustomerModal(true);
         return;
       }
-      safeStorage.setItem('balbec_last_term_sub_customer', termSubCustomerInput.trim());
+      const cleanSub = termSubCustomerInput.trim();
+      safeStorage.setItem('balbec_last_term_sub_customer', cleanSub);
       setShowTermSubCustomerModal(false);
-      await executeFinalOrderPlacement('Pagamento à Prazo', undefined, 'pending');
+      await executeFinalOrderPlacement('Pagamento à Prazo', undefined, 'pending', undefined, cleanSub);
       return;
     }
 
-    if (!isPaymentConditionsEnabled && !isTableOrder) {
-      alert('No momento, apenas o Pagamento à Prazo está habilitado. As demais condições de pagamento (Pix, Dinheiro e Cartão de Débito) estão temporariamente desabilitadas.');
+    if (!isPaymentConditionsEnabled && !isTableOrder && !isKioskMode) {
+      alert('No momento, apenas o Pagamento à Prazo está habilitado para clientes autorizados. Entre com sua conta cadastrada (CNPJ/CPF) ou solicite ao administrador a liberação do Pagamento à Prazo no seu cadastro.');
       checkoutPaymentRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
@@ -6262,6 +6383,430 @@ export default function Menu() {
     </>
   );
 
+  const renderCustomerAuthModals = () => (
+    <>
+      {/* Customer Auth Modal (Login / Register / Forgot Password) */}
+      {isAuthModalOpen && (
+        <div className="fixed inset-0 bg-stone-950/80 flex items-center justify-center z-[99998] p-4 backdrop-blur-xs">
+          <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full overflow-hidden p-6 sm:p-8 relative border border-stone-200 max-h-[92vh] overflow-y-auto">
+            <button
+              type="button"
+              onClick={() => setIsAuthModalOpen(false)}
+              className="absolute right-4 top-4 p-2 text-stone-400 hover:text-stone-600 rounded-full hover:bg-stone-100 cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            {activeCustomer ? (
+              <div className="text-center py-2 space-y-4">
+                <div className="w-16 h-16 bg-orange-100 text-orange-600 rounded-2xl flex items-center justify-center mx-auto shadow-sm">
+                  <UserCheck className="w-8 h-8" />
+                </div>
+                <div>
+                  <h3 className="text-xl font-black text-stone-900">Você já está conectado</h3>
+                  <p className="text-base font-bold text-orange-600 mt-1">{activeCustomer.name}</p>
+                  <p className="text-xs text-stone-500">{activeCustomer.phone || activeCustomer.email}</p>
+                </div>
+                <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 text-xs text-amber-900 leading-relaxed font-medium text-left">
+                  Para entrar com outro usuário, você deve primeiro <strong>desconectar</strong> da conta atual de <strong>{activeCustomer.name}</strong>.
+                </div>
+                <div className="pt-2 space-y-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (confirm(`Deseja realmente desconectar da conta de ${activeCustomer.name}?`)) {
+                        handleCustomerLogout();
+                      }
+                    }}
+                    className="w-full py-3.5 bg-red-600 hover:bg-red-700 active:scale-[0.98] text-white rounded-2xl font-black text-xs uppercase tracking-wider transition-all shadow-md cursor-pointer flex items-center justify-center gap-2"
+                  >
+                    <X className="w-4 h-4" />
+                    <span>Desconectar para Trocar de Usuário</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsAuthModalOpen(false)}
+                    className="w-full py-3 bg-stone-100 hover:bg-stone-200 active:scale-[0.98] text-stone-700 rounded-2xl font-bold text-xs uppercase tracking-wider transition-all cursor-pointer"
+                  >
+                    Continuar Conectado
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="text-center mb-6">
+                  <div className="w-12 h-12 bg-orange-100 text-orange-600 rounded-2xl flex items-center justify-center mx-auto mb-3 font-bold">
+                    <UserIcon className="w-6 h-6" />
+                  </div>
+                  <h2 className="text-2xl font-black text-stone-900">
+                    {authMode === 'login' ? 'Entrar na sua Conta' : authMode === 'register' ? 'Novo Cadastro' : 'Recuperar Senha'}
+                  </h2>
+                  <p className="text-xs text-stone-500 mt-1">
+                    {authMode === 'login'
+                      ? 'Informe seu CNPJ ou CPF e os 5 primeiros dígitos como senha'
+                      : authMode === 'register'
+                      ? 'Solicite seu cadastro (sujeito à aprovação do administrador)'
+                      : 'Informe seu CNPJ ou CPF para recuperar sua senha'}
+                  </p>
+                </div>
+
+                {authError && (
+                  <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-xl text-xs font-bold text-red-700 text-center">
+                    {authError}
+                  </div>
+                )}
+
+                {authSuccessMsg && (
+                  <div className="mb-4 p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs font-bold text-emerald-700 text-center space-y-2">
+                    <p>{authSuccessMsg}</p>
+                    {authMode !== 'login' && (
+                      <button
+                        type="button"
+                        onClick={() => { setAuthMode('login'); setAuthError(''); setAuthSuccessMsg(''); }}
+                        className="w-full py-2 bg-emerald-600 text-white rounded-lg font-black text-xs uppercase cursor-pointer"
+                      >
+                        Ir para Login
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {authMode === 'login' && (
+                  <form onSubmit={handleCustomerLogin} className="space-y-4">
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">Usuário (CNPJ ou CPF)</label>
+                      <input
+                        type="text"
+                        value={authIdentifier}
+                        onChange={(e) => setAuthIdentifier(formatCpfCnpj(e.target.value))}
+                        placeholder="00.000.000/0000-00 ou 000.000.000-00"
+                        className="w-full p-3.5 bg-stone-50 border border-stone-300 rounded-xl text-sm tabular-nums font-medium text-stone-900 focus:bg-white focus:ring-2 focus:ring-orange-500"
+                        required
+                      />
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-xs font-bold text-stone-700">Senha (5 primeiros dígitos do CNPJ/CPF)</label>
+                        <button
+                          type="button"
+                          onClick={() => { setAuthMode('forgot'); setAuthError(''); setAuthSuccessMsg(''); }}
+                          className="text-xs text-orange-600 font-bold hover:underline cursor-pointer"
+                        >
+                          Recuperar senha
+                        </button>
+                      </div>
+                      <input
+                        type="password"
+                        value={authPassword}
+                        onChange={(e) => setAuthPassword(e.target.value)}
+                        placeholder="5 primeiros dígitos do CNPJ ou CPF"
+                        className="w-full p-3.5 bg-stone-50 border border-stone-300 rounded-xl text-sm tabular-nums font-medium text-stone-900 focus:bg-white focus:ring-2 focus:ring-orange-500"
+                        required
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={authLoading}
+                      className="w-full py-4 bg-orange-600 hover:bg-orange-700 active:bg-orange-800 text-white rounded-xl font-black text-base shadow-lg shadow-orange-600/30 transition-all cursor-pointer flex items-center justify-center gap-2"
+                    >
+                      <span>{authLoading ? 'Entrando...' : 'Entrar'}</span>
+                    </button>
+
+                    <div className="text-center pt-2">
+                      <span className="text-xs text-stone-500">Ainda não tem cadastro? </span>
+                      <button
+                        type="button"
+                        onClick={() => { setAuthMode('register'); setAuthError(''); setAuthSuccessMsg(''); }}
+                        className="text-xs font-black text-orange-600 hover:underline cursor-pointer"
+                      >
+                        Novo Cadastro
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {authMode === 'register' && (
+                  <form onSubmit={handleCustomerRegister} className="space-y-3.5">
+                    <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 font-medium">
+                      🔒 Seu cadastro ficará <strong>Pendente</strong> até aprovação do Administrador.
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">Nome Completo ou Razão Social *</label>
+                      <input
+                        type="text"
+                        value={authName}
+                        onChange={(e) => setAuthName(e.target.value)}
+                        placeholder="Nome da Empresa ou Cliente"
+                        className="w-full p-3 bg-stone-50 border border-stone-300 rounded-xl text-sm font-bold text-stone-900 focus:bg-white focus:ring-2 focus:ring-orange-500"
+                        required
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">CNPJ ou CPF *</label>
+                      <input
+                        type="text"
+                        value={authRegCpf}
+                        onChange={(e) => setAuthRegCpf(formatCpfCnpj(e.target.value))}
+                        placeholder="00.000.000/0000-00 ou 000.000.000-00"
+                        className="w-full p-3 bg-stone-50 border border-stone-300 rounded-xl text-sm tabular-nums font-medium text-stone-900 focus:bg-white focus:ring-2 focus:ring-orange-500"
+                        required
+                      />
+                      {authRegCpf.replace(/\D/g, '').length >= 5 && (
+                        <p className="text-[11px] text-orange-700 font-bold mt-1">
+                          🔑 Sua senha automática será os 5 primeiros dígitos: <strong>{authRegCpf.replace(/\D/g, '').slice(0, 5)}</strong>
+                        </p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">WhatsApp / Telefone (com DDD) *</label>
+                      <input
+                        type="tel"
+                        value={authPhone}
+                        onChange={(e) => setAuthPhone(formatPhone(e.target.value))}
+                        placeholder="(00) 00000-0000"
+                        className="w-full p-3 bg-stone-50 border border-stone-300 rounded-xl text-sm tabular-nums text-stone-900 focus:bg-white focus:ring-2 focus:ring-orange-500"
+                        required
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">E-mail (Opcional)</label>
+                      <input
+                        type="email"
+                        value={authRegEmail}
+                        onChange={(e) => setAuthRegEmail(e.target.value)}
+                        placeholder="seu@email.com"
+                        className="w-full p-3 bg-stone-50 border border-stone-300 rounded-xl text-sm text-stone-900 focus:bg-white focus:ring-2 focus:ring-orange-500"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">Endereço (Opcional)</label>
+                      <input
+                        type="text"
+                        value={authAddress}
+                        onChange={(e) => setAuthAddress(e.target.value)}
+                        placeholder="Rua Exemplo, 123, Bairro"
+                        className="w-full p-3 bg-stone-50 border border-stone-300 rounded-xl text-sm text-stone-900 focus:bg-white focus:ring-2 focus:ring-orange-500"
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={authLoading}
+                      className="w-full py-4 bg-orange-600 hover:bg-orange-700 active:bg-orange-800 text-white rounded-xl font-black text-base shadow-lg shadow-orange-600/30 transition-all cursor-pointer flex items-center justify-center gap-2 mt-2"
+                    >
+                      <span>{authLoading ? 'Enviando...' : 'Solicitar Cadastro'}</span>
+                    </button>
+
+                    <div className="text-center pt-2">
+                      <span className="text-xs text-stone-500">Já tem uma conta? </span>
+                      <button
+                        type="button"
+                        onClick={() => { setAuthMode('login'); setAuthError(''); setAuthSuccessMsg(''); }}
+                        className="text-xs font-black text-orange-600 hover:underline cursor-pointer"
+                      >
+                        Entrar
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {authMode === 'forgot' && (
+                  <form onSubmit={handleCustomerForgot} className="space-y-4">
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">CNPJ ou CPF Cadastrado</label>
+                      <input
+                        type="text"
+                        value={authIdentifier}
+                        onChange={(e) => setAuthIdentifier(formatCpfCnpj(e.target.value))}
+                        placeholder="Digite seu CNPJ ou CPF"
+                        className="w-full p-3.5 bg-stone-50 border border-stone-300 rounded-xl text-sm tabular-nums font-medium text-stone-900 focus:bg-white focus:ring-2 focus:ring-orange-500"
+                        required
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={authLoading}
+                      className="w-full py-4 bg-orange-600 hover:bg-orange-700 active:bg-orange-800 text-white rounded-xl font-black text-base shadow-lg shadow-orange-600/30 transition-all cursor-pointer flex items-center justify-center gap-2"
+                    >
+                      <span>{authLoading ? 'Recuperando...' : 'Recuperar Senha'}</span>
+                    </button>
+
+                    <div className="text-center pt-2">
+                      <button
+                        type="button"
+                        onClick={() => { setAuthMode('login'); setAuthError(''); setAuthSuccessMsg(''); }}
+                        className="text-xs font-black text-stone-600 hover:underline cursor-pointer"
+                      >
+                        ← Voltar para o Login
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Troca Obrigatória de Senha (Primeiro Acesso) */}
+      {mustChangePasswordModal && activeCustomer && (
+        <div
+          className="fixed inset-0 z-[99999] bg-stone-950/85 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl border-2 border-orange-500/30 text-center relative overflow-hidden animate-in zoom-in-95 duration-200 my-auto">
+            <div className="absolute top-0 left-0 right-0 h-2 bg-gradient-to-r from-orange-500 via-amber-500 to-orange-600" />
+            <div className="w-16 h-16 mx-auto mb-4 bg-orange-100 text-orange-600 rounded-2xl flex items-center justify-center shadow-inner border border-orange-200">
+              <Lock className="w-8 h-8" />
+            </div>
+            <h2 className="text-xl sm:text-2xl font-black text-stone-900 uppercase tracking-tight">
+              Primeiro Acesso
+            </h2>
+            <p className="text-[13px] font-black text-orange-600 uppercase tracking-wider mt-0.5">
+              Troca Obrigatória de Senha
+            </p>
+            <p className="text-xs text-stone-600 font-medium mt-3 leading-relaxed">
+              Olá, <strong className="text-stone-900">{activeCustomer.name}</strong>! Por questões de segurança, você realizou seu login com a senha provisória padrão (5 primeiros dígitos do seu CNPJ/CPF) e precisa criar uma nova senha pessoal definitiva para continuar.
+            </p>
+
+            <div className="mt-4 p-3 bg-stone-50 border border-stone-200 rounded-2xl flex items-center justify-between text-left">
+              <div>
+                <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider block">Usuário Conectado</span>
+                <span className="text-xs font-black text-stone-800 truncate block max-w-[220px]">{activeCustomer.name}</span>
+              </div>
+              <span className="text-[11px] font-mono font-bold text-stone-600 bg-white px-2 py-1 rounded-lg border border-stone-200">
+                {activeCustomer.cpf || 'CNPJ/CPF'}
+              </span>
+            </div>
+
+            {changePassError && (
+              <div className="mt-4 p-3.5 bg-red-50 border border-red-200 rounded-2xl text-xs font-bold text-red-700 text-left flex items-start gap-2 animate-in fade-in">
+                <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                <span>{changePassError}</span>
+              </div>
+            )}
+
+            {changePassSuccess && (
+              <div className="mt-4 p-3.5 bg-emerald-50 border-2 border-emerald-300 rounded-2xl text-xs font-bold text-emerald-800 text-left flex items-start gap-2 animate-in fade-in">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <span>{changePassSuccess}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleCustomerChangePassword} className="mt-5 space-y-4 text-left">
+              <div>
+                <label htmlFor="new-customer-password" className="block text-[11px] font-black text-stone-700 mb-1.5 uppercase tracking-wider">
+                  Nova Senha Pessoal *
+                </label>
+                <div className="relative">
+                  <input
+                    id="new-customer-password"
+                    name="newPassword"
+                    type={showNewCustPassword ? 'text' : 'password'}
+                    value={newCustPassword}
+                    onChange={(e) => {
+                      setNewCustPassword(e.target.value);
+                      if (changePassError) setChangePassError('');
+                    }}
+                    placeholder="Mínimo 5 caracteres"
+                    className="w-full p-3.5 pr-11 bg-stone-50 border-2 border-stone-200 rounded-2xl focus:ring-2 focus:ring-orange-500 focus:bg-white transition-all tabular-nums font-medium text-stone-900"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewCustPassword(prev => !prev)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-stone-400 hover:text-stone-600 cursor-pointer"
+                  >
+                    {showNewCustPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="confirm-customer-password" className="block text-[11px] font-black text-stone-700 mb-1.5 uppercase tracking-wider">
+                  Confirmar Nova Senha *
+                </label>
+                <div className="relative">
+                  <input
+                    id="confirm-customer-password"
+                    name="confirmPassword"
+                    type={showConfirmCustPassword ? 'text' : 'password'}
+                    value={confirmCustPassword}
+                    onChange={(e) => {
+                      setConfirmCustPassword(e.target.value);
+                      if (changePassError) setChangePassError('');
+                    }}
+                    placeholder="Digite a nova senha novamente"
+                    className="w-full p-3.5 pr-11 bg-stone-50 border-2 border-stone-200 rounded-2xl focus:ring-2 focus:ring-orange-500 focus:bg-white transition-all tabular-nums font-medium text-stone-900"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmCustPassword(prev => !prev)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-stone-400 hover:text-stone-600 cursor-pointer"
+                  >
+                    {showConfirmCustPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="p-3 bg-amber-50/80 border border-amber-200 rounded-xl text-[11px] text-amber-900 font-medium space-y-1">
+                <p className="font-bold flex items-center gap-1.5 text-amber-950">
+                  <ShieldCheck className="w-3.5 h-3.5 text-amber-700" /> Regras da sua nova senha:
+                </p>
+                <ul className="list-disc pl-4 space-y-0.5 text-[10px] text-amber-800">
+                  <li>Deve conter no mínimo 5 caracteres;</li>
+                  <li>Não pode ser os 5 primeiros dígitos do seu CNPJ ou CPF ({String(activeCustomer.cpf || '').replace(/\D/g, '').slice(0, 5) || '*****'}).</li>
+                </ul>
+              </div>
+
+              <button
+                type="submit"
+                disabled={changePassLoading || Boolean(changePassSuccess)}
+                className="w-full py-4 text-white rounded-2xl font-black text-sm uppercase tracking-wider transition-all shadow-lg shadow-orange-500/25 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 hover:brightness-105 active:scale-98"
+                style={{ backgroundColor: storeInfo.themeColor || '#ea580c' }}
+              >
+                {changePassLoading ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                    <span>Salvando nova senha...</span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Salvar Nova Senha e Continuar</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (confirm('Deseja realmente desconectar e sair?')) {
+                    handleCustomerLogout();
+                    setMustChangePasswordModal(false);
+                  }
+                }}
+                className="w-full py-2.5 text-stone-400 hover:text-red-600 font-bold text-xs uppercase tracking-wider transition-colors cursor-pointer text-center"
+              >
+                Sair da conta / Desconectar
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+    </>
+  );
+
   if (isCheckout) {
     const isKioskMode = salesChannel === 'kiosk' || isTotemPath;
     const isTableOrder = Boolean((salesChannel === 'instore' || deliveryType === 'pickup') && selectedTableNumber !== null);
@@ -6978,26 +7523,56 @@ export default function Menu() {
                       <div className="bg-amber-50 border-2 border-amber-400 rounded-2xl p-5 space-y-4 shadow-sm animate-in fade-in">
                         <div className="flex items-start justify-between gap-3 flex-wrap">
                           <div className="flex items-center gap-2.5">
-                            <div className="w-9 h-9 rounded-xl bg-purple-700 text-white flex items-center justify-center shrink-0 shadow-xs">
+                            <div className="w-9 h-9 rounded-xl bg-amber-600 text-white flex items-center justify-center shrink-0 shadow-xs">
                               <Lock className="w-4 h-4" />
                             </div>
                             <div>
                               <h3 className="text-sm font-black uppercase tracking-tight text-stone-900">
-                                Apenas Pagamento à Prazo Habilitado
+                                Pagamento à Prazo — Exclusivo para Contas Autorizadas
                               </h3>
                               <p className="text-[11px] font-bold text-amber-800">
-                                Demais condições de pagamento temporariamente desabilitadas
+                                Pix, Dinheiro e Cartão de Débito estão temporariamente desabilitados
                               </p>
                             </div>
                           </div>
-                          <span className="bg-purple-700 text-white text-[10px] font-black uppercase px-2.5 py-1 rounded-full">
-                            À Prazo Ativo
+                          <span className="bg-amber-200 text-amber-950 text-[10px] font-black uppercase px-2.5 py-1 rounded-full border border-amber-400">
+                            {activeCustomer ? 'Conta Não Liberada' : 'Requer Conta Liberada'}
                           </span>
                         </div>
 
-                        <p className="text-xs text-stone-700 font-medium leading-relaxed">
-                          Nesta versão atual, apenas a condição <strong>Pagamento à Prazo</strong> está habilitada para finalização de pedidos. Se sua conta possui Pagamento à Prazo liberado, informe seu WhatsApp/CPF cadastrado acima ou faça login na sua conta para liberar automaticamente.
-                        </p>
+                        {liveTermStatus.found && liveTermStatus.status === 'pending' ? (
+                          <div className="p-3 bg-white border border-amber-300 rounded-xl text-xs font-bold text-amber-900">
+                            ⏳ Seu cadastro está <strong>aguardando aprovação do administrador</strong>. Após aprovado com Pagamento à Prazo liberado, você poderá finalizar seus pedidos normalmente.
+                          </div>
+                        ) : activeCustomer ? (
+                          <div className="p-3 bg-white border border-red-200 rounded-xl text-xs font-bold text-red-800 space-y-1">
+                            <p>
+                              ⚠️ A conta conectada (<strong>{activeCustomer.name}</strong>) ainda não possui a opção <strong>&quot;Pagamento à Prazo&quot;</strong> habilitada pelo administrador.
+                            </p>
+                            <p className="text-[11px] font-medium text-stone-600">
+                              Regra: para finalizar com Pagamento à Prazo, o administrador precisa ativar a opção &quot;Pagamento à Prazo&quot; no seu cadastro (Admin → Clientes) e no pedido será solicitada a identificação do cliente/departamento.
+                            </p>
+                          </div>
+                        ) : (
+                          <div className="space-y-3">
+                            <p className="text-xs text-stone-700 font-medium leading-relaxed">
+                              Para finalizar o pedido com <strong>Pagamento à Prazo</strong>, seu cadastro precisa estar <strong>aprovado com Pagamento à Prazo liberado</strong> pelo administrador. Faça login com seu <strong>CNPJ/CPF</strong> ou informe acima o <strong>WhatsApp</strong> cadastrado.
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAuthMode('login');
+                                setAuthError('');
+                                setAuthSuccessMsg('');
+                                setIsAuthModalOpen(true);
+                              }}
+                              className="w-full py-3 px-4 bg-purple-700 hover:bg-purple-800 active:scale-[0.99] text-white rounded-xl font-black text-xs uppercase tracking-wider transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
+                            >
+                              <LogIn className="w-4 h-4" />
+                              <span>Entrar com Minha Conta (CNPJ / CPF)</span>
+                            </button>
+                          </div>
+                        )}
 
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 opacity-55 select-none">
                           {['Pix (Online / Balcão)', 'Dinheiro (Balcão)', 'Cartão de Débito'].map((label) => (
@@ -7788,6 +8363,19 @@ export default function Menu() {
 
                 <button 
                   onClick={async () => {
+                    if (!isPaymentConditionsEnabled && !isTermPaymentAllowed && !isTableOrder) {
+                      if (!activeCustomer) {
+                        alert('Para finalizar o pedido no momento (apenas Pagamento à Prazo habilitado), é necessário entrar com uma conta cadastrada que tenha "Pagamento à Prazo" liberado pelo administrador.');
+                        setAuthMode('login');
+                        setAuthError('');
+                        setAuthSuccessMsg('');
+                        setIsAuthModalOpen(true);
+                      } else {
+                        alert(`A conta "${activeCustomer.name}" não possui "Pagamento à Prazo" liberado no cadastro. Solicite ao administrador a liberação na aba Clientes para conseguir finalizar.`);
+                        checkoutPaymentRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }
+                      return;
+                    }
                     if (!customerName.trim()) {
                       alert('Favor preencher o seu nome.');
                       return;
@@ -7846,15 +8434,25 @@ export default function Menu() {
 
                     handleCheckout();
                   }}
-                  disabled={isSendingOrder || (!isPaymentConditionsEnabled && !isTermPaymentAllowed && !isTableOrder)}
+                  disabled={isSendingOrder}
                   ref={checkoutFinalizeRef}
-                  className="w-full mt-8 py-4.5 px-6 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white rounded-2xl font-black text-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-xl shadow-emerald-600/30 flex items-center justify-center gap-3 select-none"
+                  className={`w-full mt-8 py-4.5 px-6 text-white rounded-2xl font-black text-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-xl flex items-center justify-center gap-3 select-none ${
+                    !isPaymentConditionsEnabled && !isTermPaymentAllowed && !isTableOrder
+                      ? 'bg-amber-600 hover:bg-amber-700 active:bg-amber-800 shadow-amber-600/30'
+                      : 'bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 shadow-emerald-600/30'
+                  }`}
                 >
-                  <CheckCircle2 className="w-6 h-6" />
+                  {!isPaymentConditionsEnabled && !isTermPaymentAllowed && !isTableOrder ? (
+                    <Lock className="w-6 h-6" />
+                  ) : (
+                    <CheckCircle2 className="w-6 h-6" />
+                  )}
                   <span>
                     {isSendingOrder ? 'Processando...' : (
                       isTermPaymentAllowed ? 'Finalizar Pedido à Prazo' : (
-                        !isPaymentConditionsEnabled && !isTableOrder ? 'Apenas Pagamento à Prazo Disponível' : (
+                        !isPaymentConditionsEnabled && !isTableOrder
+                          ? (activeCustomer ? 'Pagamento à Prazo Não Liberado nesta Conta' : 'Entrar com Conta à Prazo para Finalizar')
+                          : (
                         isTableOrder ? 'Confirmar Pedido da Mesa' : (
                           hasFrozenInCart && !frozenPaymentPlan
                             ? 'Escolha Pagamento Integral ou Parcial'
@@ -8362,6 +8960,7 @@ export default function Menu() {
           </div>
         )}
         {renderProductSelectionModals()}
+        {renderCustomerAuthModals()}
       </div>
     );
   }
@@ -11306,275 +11905,7 @@ export default function Menu() {
         />
       )}
 
-      {/* Customer Auth Modal (Login / Register / Forgot Password) */}
-      {isAuthModalOpen && (
-        <div className="fixed inset-0 bg-stone-950/80 flex items-center justify-center z-[100] p-4 backdrop-blur-xs">
-          <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full overflow-hidden p-6 sm:p-8 relative border border-stone-200">
-            <button
-              onClick={() => setIsAuthModalOpen(false)}
-              className="absolute right-4 top-4 p-2 text-stone-400 hover:text-stone-600 rounded-full hover:bg-stone-100 cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            {activeCustomer ? (
-              <div className="text-center py-2 space-y-4">
-                <div className="w-16 h-16 bg-orange-100 text-orange-600 rounded-2xl flex items-center justify-center mx-auto shadow-sm">
-                  <UserCheck className="w-8 h-8" />
-                </div>
-                <div>
-                  <h3 className="text-xl font-black text-stone-900">Você já está conectado</h3>
-                  <p className="text-base font-bold text-orange-600 mt-1">{activeCustomer.name}</p>
-                  <p className="text-xs text-stone-500">{activeCustomer.phone || activeCustomer.email}</p>
-                </div>
-                <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 text-xs text-amber-900 leading-relaxed font-medium text-left">
-                  Para entrar com outro usuário, você deve primeiro <strong>desconectar</strong> da conta atual de <strong>{activeCustomer.name}</strong>.
-                </div>
-                <div className="pt-2 space-y-2.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (confirm(`Deseja realmente desconectar da conta de ${activeCustomer.name}?`)) {
-                        handleCustomerLogout();
-                      }
-                    }}
-                    className="w-full py-3.5 bg-red-600 hover:bg-red-700 active:scale-[0.98] text-white rounded-2xl font-black text-xs uppercase tracking-wider transition-all shadow-md cursor-pointer flex items-center justify-center gap-2"
-                  >
-                    <X className="w-4 h-4" />
-                    <span>Desconectar para Trocar de Usuário</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsAuthModalOpen(false)}
-                    className="w-full py-3 bg-stone-100 hover:bg-stone-200 active:scale-[0.98] text-stone-700 rounded-2xl font-bold text-xs uppercase tracking-wider transition-all cursor-pointer"
-                  >
-                    Continuar Conectado
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <>
-                <div className="text-center mb-6">
-                  <div className="w-12 h-12 bg-orange-100 text-orange-600 rounded-2xl flex items-center justify-center mx-auto mb-3 font-bold">
-                    <UserIcon className="w-6 h-6" />
-                  </div>
-                  <h2 className="text-2xl font-black text-stone-900">
-                    {authMode === 'login' ? 'Entrar na sua Conta' : authMode === 'register' ? 'Novo Cadastro' : 'Recuperar Senha'}
-                  </h2>
-                  <p className="text-xs text-stone-500 mt-1">
-                    {authMode === 'login'
-                      ? 'Informe seu CNPJ ou CPF e os 5 primeiros dígitos como senha'
-                      : authMode === 'register'
-                      ? 'Solicite seu cadastro (sujeito à aprovação do administrador)'
-                      : 'Informe seu CNPJ ou CPF para recuperar sua senha'}
-                  </p>
-                </div>
-
-            {authError && (
-              <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-xl text-xs font-bold text-red-700 text-center">
-                {authError}
-              </div>
-            )}
-
-            {authSuccessMsg && (
-              <div className="mb-4 p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs font-bold text-emerald-700 text-center space-y-2">
-                <p>{authSuccessMsg}</p>
-                {authMode !== 'login' && (
-                  <button
-                    type="button"
-                    onClick={() => { setAuthMode('login'); setAuthError(''); setAuthSuccessMsg(''); }}
-                    className="w-full py-2 bg-emerald-600 text-white rounded-lg font-black text-xs uppercase cursor-pointer"
-                  >
-                    Ir para Login
-                  </button>
-                )}
-              </div>
-            )}
-
-            {authMode === 'login' && (
-              <form onSubmit={handleCustomerLogin} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">Usuário (CNPJ ou CPF)</label>
-                  <input
-                    type="text"
-                    value={authIdentifier}
-                    onChange={(e) => setAuthIdentifier(formatCpfCnpj(e.target.value))}
-                    placeholder="00.000.000/0000-00 ou 000.000.000-00"
-                    className="w-full p-3.5 bg-stone-50 border border-stone-300 rounded-xl text-sm tabular-nums font-medium text-stone-900 focus:bg-white focus:ring-2 focus:ring-orange-500"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-xs font-bold text-stone-700">Senha (5 primeiros dígitos do CNPJ/CPF)</label>
-                    <button
-                      type="button"
-                      onClick={() => { setAuthMode('forgot'); setAuthError(''); setAuthSuccessMsg(''); }}
-                      className="text-xs text-orange-600 font-bold hover:underline cursor-pointer"
-                    >
-                      Recuperar senha
-                    </button>
-                  </div>
-                  <input
-                    type="password"
-                    value={authPassword}
-                    onChange={(e) => setAuthPassword(e.target.value)}
-                    placeholder="5 primeiros dígitos do CNPJ ou CPF"
-                    className="w-full p-3.5 bg-stone-50 border border-stone-300 rounded-xl text-sm tabular-nums font-medium text-stone-900 focus:bg-white focus:ring-2 focus:ring-orange-500"
-                    required
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={authLoading}
-                  className="w-full py-4 bg-orange-600 hover:bg-orange-700 active:bg-orange-800 text-white rounded-xl font-black text-base shadow-lg shadow-orange-600/30 transition-all cursor-pointer flex items-center justify-center gap-2"
-                >
-                  <span>{authLoading ? 'Entrando...' : 'Entrar'}</span>
-                </button>
-
-                <div className="text-center pt-2">
-                  <span className="text-xs text-stone-500">Ainda não tem cadastro? </span>
-                  <button
-                    type="button"
-                    onClick={() => { setAuthMode('register'); setAuthError(''); setAuthSuccessMsg(''); }}
-                    className="text-xs font-black text-orange-600 hover:underline cursor-pointer"
-                  >
-                    Novo Cadastro
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {authMode === 'register' && (
-              <form onSubmit={handleCustomerRegister} className="space-y-3.5">
-                <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 font-medium">
-                  🔒 Seu cadastro ficará <strong>Pendente</strong> até aprovação do Administrador.
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">Nome Completo ou Razão Social *</label>
-                  <input
-                    type="text"
-                    value={authName}
-                    onChange={(e) => setAuthName(e.target.value)}
-                    placeholder="Nome da Empresa ou Cliente"
-                    className="w-full p-3 bg-stone-50 border border-stone-300 rounded-xl text-sm font-bold text-stone-900 focus:bg-white focus:ring-2 focus:ring-orange-500"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">CNPJ ou CPF *</label>
-                  <input
-                    type="text"
-                    value={authRegCpf}
-                    onChange={(e) => setAuthRegCpf(formatCpfCnpj(e.target.value))}
-                    placeholder="00.000.000/0000-00 ou 000.000.000-00"
-                    className="w-full p-3 bg-stone-50 border border-stone-300 rounded-xl text-sm tabular-nums font-medium text-stone-900 focus:bg-white focus:ring-2 focus:ring-orange-500"
-                    required
-                  />
-                  {authRegCpf.replace(/\D/g, '').length >= 5 && (
-                    <p className="text-[11px] text-orange-700 font-bold mt-1">
-                      🔑 Sua senha automática será os 5 primeiros dígitos: <strong>{authRegCpf.replace(/\D/g, '').slice(0, 5)}</strong>
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">WhatsApp / Telefone (com DDD) *</label>
-                  <input
-                    type="tel"
-                    value={authPhone}
-                    onChange={(e) => setAuthPhone(formatPhone(e.target.value))}
-                    placeholder="(00) 00000-0000"
-                    className="w-full p-3 bg-stone-50 border border-stone-300 rounded-xl text-sm tabular-nums text-stone-900 focus:bg-white focus:ring-2 focus:ring-orange-500"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">E-mail (Opcional)</label>
-                  <input
-                    type="email"
-                    value={authRegEmail}
-                    onChange={(e) => setAuthRegEmail(e.target.value)}
-                    placeholder="seu@email.com"
-                    className="w-full p-3 bg-stone-50 border border-stone-300 rounded-xl text-sm text-stone-900 focus:bg-white focus:ring-2 focus:ring-orange-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">Endereço (Opcional)</label>
-                  <input
-                    type="text"
-                    value={authAddress}
-                    onChange={(e) => setAuthAddress(e.target.value)}
-                    placeholder="Rua Exemplo, 123, Bairro"
-                    className="w-full p-3 bg-stone-50 border border-stone-300 rounded-xl text-sm text-stone-900 focus:bg-white focus:ring-2 focus:ring-orange-500"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={authLoading}
-                  className="w-full py-4 bg-orange-600 hover:bg-orange-700 active:bg-orange-800 text-white rounded-xl font-black text-base shadow-lg shadow-orange-600/30 transition-all cursor-pointer flex items-center justify-center gap-2 mt-2"
-                >
-                  <span>{authLoading ? 'Enviando...' : 'Solicitar Cadastro'}</span>
-                </button>
-
-                <div className="text-center pt-2">
-                  <span className="text-xs text-stone-500">Já tem uma conta? </span>
-                  <button
-                    type="button"
-                    onClick={() => { setAuthMode('login'); setAuthError(''); setAuthSuccessMsg(''); }}
-                    className="text-xs font-black text-orange-600 hover:underline cursor-pointer"
-                  >
-                    Entrar
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {authMode === 'forgot' && (
-              <form onSubmit={handleCustomerForgot} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">CNPJ ou CPF Cadastrado</label>
-                  <input
-                    type="text"
-                    value={authIdentifier}
-                    onChange={(e) => setAuthIdentifier(formatCpfCnpj(e.target.value))}
-                    placeholder="Digite seu CNPJ ou CPF"
-                    className="w-full p-3.5 bg-stone-50 border border-stone-300 rounded-xl text-sm tabular-nums font-medium text-stone-900 focus:bg-white focus:ring-2 focus:ring-orange-500"
-                    required
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={authLoading}
-                  className="w-full py-4 bg-orange-600 hover:bg-orange-700 active:bg-orange-800 text-white rounded-xl font-black text-base shadow-lg shadow-orange-600/30 transition-all cursor-pointer flex items-center justify-center gap-2"
-                >
-                  <span>{authLoading ? 'Recuperando...' : 'Recuperar Senha'}</span>
-                </button>
-
-                <div className="text-center pt-2">
-                  <button
-                    type="button"
-                    onClick={() => { setAuthMode('login'); setAuthError(''); setAuthSuccessMsg(''); }}
-                    className="text-xs font-black text-stone-600 hover:underline cursor-pointer"
-                  >
-                    ← Voltar para o Login
-                  </button>
-                </div>
-              </form>
-            )}
-          </>
-        )}
-          </div>
-        </div>
-      )}
+      {renderCustomerAuthModals()}
 
       {/* Modal de Alteração da Meta do Mês */}
       {isEditGoalModalOpen && (
@@ -11868,164 +12199,6 @@ export default function Menu() {
 
       {/* Perfil e Pedidos Anteriores */}
       {renderProfileModal()}
-
-      {/* Troca Obrigatória de Senha (Primeiro Acesso) */}
-      {mustChangePasswordModal && activeCustomer && (
-        <div 
-          className="fixed inset-0 z-[99999] bg-stone-950/85 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl border-2 border-orange-500/30 text-center relative overflow-hidden animate-in zoom-in-95 duration-200 my-auto">
-            {/* Faixa decorativa superior */}
-            <div className="absolute top-0 left-0 right-0 h-2 bg-gradient-to-r from-orange-500 via-amber-500 to-orange-600" />
-
-            {/* Ícone */}
-            <div className="w-16 h-16 mx-auto mb-4 bg-orange-100 text-orange-600 rounded-2xl flex items-center justify-center shadow-inner border border-orange-200">
-              <Lock className="w-8 h-8" />
-            </div>
-
-            {/* Título e Subtítulo */}
-            <h2 className="text-xl sm:text-2xl font-black text-stone-900 uppercase tracking-tight">
-              Primeiro Acesso
-            </h2>
-            <p className="text-[13px] font-black text-orange-600 uppercase tracking-wider mt-0.5">
-              Troca Obrigatória de Senha
-            </p>
-
-            <p className="text-xs text-stone-600 font-medium mt-3 leading-relaxed">
-              Olá, <strong className="text-stone-900">{activeCustomer.name}</strong>! Por questões de segurança, você realizou seu login com a senha provisória padrão (5 primeiros dígitos do seu CNPJ/CPF) e precisa criar uma nova senha pessoal definitiva para continuar.
-            </p>
-
-            {/* Badge do Usuário */}
-            <div className="mt-4 p-3 bg-stone-50 border border-stone-200 rounded-2xl flex items-center justify-between text-left">
-              <div>
-                <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider block">Usuário Conectado</span>
-                <span className="text-xs font-black text-stone-800 truncate block max-w-[220px]">{activeCustomer.name}</span>
-              </div>
-              <span className="text-[11px] font-mono font-bold text-stone-600 bg-white px-2 py-1 rounded-lg border border-stone-200">
-                {activeCustomer.cpf || 'CNPJ/CPF'}
-              </span>
-            </div>
-
-            {/* Feedback de erro e sucesso */}
-            {changePassError && (
-              <div className="mt-4 p-3.5 bg-red-50 border border-red-200 rounded-2xl text-xs font-bold text-red-700 text-left flex items-start gap-2 animate-in fade-in">
-                <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-                <span>{changePassError}</span>
-              </div>
-            )}
-
-            {changePassSuccess && (
-              <div className="mt-4 p-3.5 bg-emerald-50 border-2 border-emerald-300 rounded-2xl text-xs font-bold text-emerald-800 text-left flex items-start gap-2 animate-in fade-in">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                <span>{changePassSuccess}</span>
-              </div>
-            )}
-
-            {/* Formulário */}
-            <form onSubmit={handleCustomerChangePassword} className="mt-5 space-y-4 text-left">
-              <div>
-                <label htmlFor="new-customer-password" className="block text-[11px] font-black text-stone-700 mb-1.5 uppercase tracking-wider">
-                  Nova Senha Pessoal *
-                </label>
-                <div className="relative">
-                  <input
-                    id="new-customer-password"
-                    name="newPassword"
-                    type={showNewCustPassword ? 'text' : 'password'}
-                    value={newCustPassword}
-                    onChange={(e) => {
-                      setNewCustPassword(e.target.value);
-                      if (changePassError) setChangePassError('');
-                    }}
-                    placeholder="Mínimo 5 caracteres"
-                    className="w-full p-3.5 pr-11 bg-stone-50 border-2 border-stone-200 rounded-2xl focus:ring-2 focus:ring-orange-500 focus:bg-white transition-all tabular-nums font-medium text-stone-900"
-                    required
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowNewCustPassword(prev => !prev)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-stone-400 hover:text-stone-600 cursor-pointer"
-                  >
-                    {showNewCustPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="confirm-customer-password" className="block text-[11px] font-black text-stone-700 mb-1.5 uppercase tracking-wider">
-                  Confirmar Nova Senha *
-                </label>
-                <div className="relative">
-                  <input
-                    id="confirm-customer-password"
-                    name="confirmPassword"
-                    type={showConfirmCustPassword ? 'text' : 'password'}
-                    value={confirmCustPassword}
-                    onChange={(e) => {
-                      setConfirmCustPassword(e.target.value);
-                      if (changePassError) setChangePassError('');
-                    }}
-                    placeholder="Digite a nova senha novamente"
-                    className="w-full p-3.5 pr-11 bg-stone-50 border-2 border-stone-200 rounded-2xl focus:ring-2 focus:ring-orange-500 focus:bg-white transition-all tabular-nums font-medium text-stone-900"
-                    required
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowConfirmCustPassword(prev => !prev)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-stone-400 hover:text-stone-600 cursor-pointer"
-                  >
-                    {showConfirmCustPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-
-              <div className="p-3 bg-amber-50/80 border border-amber-200 rounded-xl text-[11px] text-amber-900 font-medium space-y-1">
-                <p className="font-bold flex items-center gap-1.5 text-amber-950">
-                  <ShieldCheck className="w-3.5 h-3.5 text-amber-700" /> Regras da sua nova senha:
-                </p>
-                <ul className="list-disc pl-4 space-y-0.5 text-[10px] text-amber-800">
-                  <li>Deve conter no mínimo 5 caracteres;</li>
-                  <li>Não pode ser os 5 primeiros dígitos do seu CNPJ ou CPF ({String(activeCustomer.cpf || '').replace(/\D/g, '').slice(0, 5) || '*****'}).</li>
-                </ul>
-              </div>
-
-              <button
-                type="submit"
-                disabled={changePassLoading || Boolean(changePassSuccess)}
-                className="w-full py-4 text-white rounded-2xl font-black text-sm uppercase tracking-wider transition-all shadow-lg shadow-orange-500/25 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 hover:brightness-105 active:scale-98"
-                style={{ backgroundColor: storeInfo.themeColor || '#ea580c' }}
-              >
-                {changePassLoading ? (
-                  <>
-                    <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>Salvando nova senha...</span>
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>Salvar Nova Senha e Continuar</span>
-                  </>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  if (confirm('Deseja realmente desconectar e sair?')) {
-                    handleCustomerLogout();
-                    setMustChangePasswordModal(false);
-                  }
-                }}
-                className="w-full py-2.5 text-stone-400 hover:text-red-600 font-bold text-xs uppercase tracking-wider transition-colors cursor-pointer text-center"
-              >
-                Sair da conta / Desconectar
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

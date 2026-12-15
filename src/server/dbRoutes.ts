@@ -2119,6 +2119,7 @@ export async function upsertCustomerLead(leadData: {
   notes?: string;
   status?: 'pending' | 'approved' | 'rejected';
   monthlyGoal?: number;
+  pagamentoAPrazo?: boolean;
 }) {
   // REGRA DE NEGÓCIO: Pedidos feitos pelo totem NÃO viram leads no sistema
   if (leadData.source === 'pedido_totem' || leadData.source === 'totem' || leadData.source === 'kiosk') {
@@ -2207,6 +2208,7 @@ export async function upsertCustomerLead(leadData: {
       lastOrderAt: leadData.isOrder ? now : (existing.lastOrderAt || null),
       status: leadData.status || existing.status || 'approved',
       monthlyGoal: leadData.monthlyGoal !== undefined ? Number(leadData.monthlyGoal) || 0 : (Number(existing.monthlyGoal) || 0),
+      pagamentoAPrazo: leadData.pagamentoAPrazo !== undefined ? Boolean(leadData.pagamentoAPrazo) : Boolean(existing.pagamentoAPrazo),
       tags: JSON.stringify(parsedTags),
       notes: leadData.notes !== undefined ? leadData.notes : (existing.notes || ''),
     };
@@ -2238,6 +2240,7 @@ export async function upsertCustomerLead(leadData: {
       createdAt: now,
       status: leadData.status || 'approved',
       monthlyGoal: Number(leadData.monthlyGoal) || 0,
+      pagamentoAPrazo: Boolean(leadData.pagamentoAPrazo),
       tags: JSON.stringify(initialTags),
       notes: leadData.notes || '',
     };
@@ -4711,7 +4714,8 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
         tags: safeParseJsonArray(body.tags),
         notes: body.notes,
         status: body.status,
-        monthlyGoal: body.monthlyGoal !== undefined ? Number(body.monthlyGoal) || 0 : undefined
+        monthlyGoal: body.monthlyGoal !== undefined ? Number(body.monthlyGoal) || 0 : undefined,
+        pagamentoAPrazo: body.pagamentoAPrazo !== undefined ? Boolean(body.pagamentoAPrazo) : undefined
       });
       onUpdate?.('catalog');
       return res.json(saved || { success: true });
@@ -4816,6 +4820,7 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
         cpf: updatedCpf,
         password: data.password || (data.cpf !== undefined && updatedCpfDigits.length >= 5 ? updatedDefaultPass : memCustomers[existingIndex].password),
         monthlyGoal: data.monthlyGoal !== undefined ? Number(data.monthlyGoal) || 0 : (Number(memCustomers[existingIndex].monthlyGoal) || 0),
+        pagamentoAPrazo: data.pagamentoAPrazo !== undefined ? Boolean(data.pagamentoAPrazo) : Boolean(memCustomers[existingIndex].pagamentoAPrazo),
         tags: Array.isArray(data.tags) ? JSON.stringify(data.tags) : (data.tags || memCustomers[existingIndex].tags)
       };
       persistCustomersToDisk(memCustomers);
@@ -4829,6 +4834,9 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
         };
         if (data.monthlyGoal !== undefined) {
           payload.monthlyGoal = Number(data.monthlyGoal) || 0;
+        }
+        if (data.pagamentoAPrazo !== undefined) {
+          payload.pagamentoAPrazo = Boolean(data.pagamentoAPrazo);
         }
         const result = await db.update(customers).set(payload).where(eq(customers.id, id)).returning();
         onUpdate?.('catalog');
@@ -4911,6 +4919,104 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
       });
     } catch (err: any) {
       return res.status(500).json({ error: err?.message || 'Erro ao consultar perfil do cliente.' });
+    }
+  });
+
+  app.post('/api/db/customer-term-status', async (req: Request, res: Response) => {
+    try {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      const { customerId, phone, cpf } = req.body || {};
+
+      let pool = memCustomers;
+      if (pool.length === 0 && isDatabaseConfigured()) {
+        try {
+          const list = await db.select().from(customers);
+          if (list && list.length > 0) {
+            memCustomers = list.map(c => ({
+              ...c,
+              tags: typeof c.tags === 'string' ? c.tags : JSON.stringify(c.tags || [])
+            }));
+            pool = memCustomers;
+          }
+        } catch {}
+      }
+
+      const normPhone = (val?: string | null) => {
+        let d = cleanPhoneDigits(val);
+        if (d.length >= 12 && d.startsWith('55')) d = d.slice(2);
+        return d;
+      };
+      const normCpf = (val?: string | null) => String(val || '').replace(/\D/g, '');
+
+      const cleanId = String(customerId || '').trim();
+      const inputCpf = normCpf(cpf);
+      const inputPhone = normPhone(phone);
+      const inputPhoneRawDigits = cleanPhoneDigits(phone);
+
+      let matched: any = null;
+      let matchedByCustomerId = false;
+
+      if (cleanId) {
+        matched = pool.find(c =>
+          c && (c.id === cleanId || (c.externalId && String(c.externalId) === cleanId) || c.id === `bf_cust_${cleanId}`)
+        ) || null;
+        if (matched) matchedByCustomerId = true;
+      }
+
+      if (!matched && inputCpf.length >= 5) {
+        const strippedInputCpf = inputCpf.replace(/^0+/, '');
+        matched = pool.find(c => {
+          const cCpf = normCpf(c?.cpf);
+          if (cCpf.length < 5) return false;
+          return cCpf === inputCpf || (strippedInputCpf.length >= 5 && cCpf.replace(/^0+/, '') === strippedInputCpf);
+        }) || null;
+      }
+
+      if (!matched && inputPhoneRawDigits.length >= 8) {
+        matched = pool.find(c => {
+          const cPhone = normPhone(c?.phone);
+          if (cPhone.length >= 8) {
+            if (cPhone === inputPhone) return true;
+            if (
+              cPhone.length >= 10 &&
+              inputPhone.length >= 10 &&
+              cPhone.slice(0, 2) === inputPhone.slice(0, 2) &&
+              cPhone.slice(-8) === inputPhone.slice(-8)
+            ) {
+              return true;
+            }
+          }
+          if (inputPhoneRawDigits.length >= 11) {
+            const cCpf = normCpf(c?.cpf);
+            if (cCpf.length >= 11 && cCpf === inputPhoneRawDigits) return true;
+          }
+          return false;
+        }) || null;
+      }
+
+      if (!matched) {
+        return res.json({
+          found: false,
+          pagamentoAPrazo: false,
+          rawPagamentoAPrazo: false,
+          status: null,
+          matchedByCustomerId: false
+        });
+      }
+
+      const custStatus = matched.status || 'approved';
+      const isApproved = custStatus !== 'pending' && custStatus !== 'rejected';
+      const rawFlag = Boolean(matched.pagamentoAPrazo);
+
+      return res.json({
+        found: true,
+        pagamentoAPrazo: rawFlag && isApproved,
+        rawPagamentoAPrazo: rawFlag,
+        status: custStatus,
+        matchedByCustomerId
+      });
+    } catch (err: any) {
+      return res.status(500).json({ error: err?.message || 'Erro ao verificar elegibilidade de pagamento à prazo.' });
     }
   });
 
