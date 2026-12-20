@@ -904,10 +904,10 @@ export default function Admin() {
   const [inStoreMaxRadiusMetersState, setInStoreMaxRadiusMetersState] = useState<number>(storeInfo.inStoreMaxRadiusMeters || 150);
   const [inStorePinValidationState, setInStorePinValidationState] = useState<boolean>(storeInfo.inStorePinValidation || false);
   const [inStorePinCodeState, setInStorePinCodeState] = useState<string>(storeInfo.inStorePinCode || '1234');
-  const [preferredPrinterNameState, setPreferredPrinterNameState] = useState<string>(storeInfo.preferredPrinterName || 'Impressora Padrão do Windows');
-  const [caixaPrinterNameState, setCaixaPrinterNameState] = useState<string>(storeInfo.caixaPrinterName || 'PADRAO_WINDOWS');
+  const [preferredPrinterNameState, setPreferredPrinterNameState] = useState<string>(storeInfo.preferredPrinterName || 'CLIENTE');
+  const [caixaPrinterNameState, setCaixaPrinterNameState] = useState<string>(storeInfo.caixaPrinterName || 'CLIENTE');
   const [autoPrintOrdersOnCaixaState, setAutoPrintOrdersOnCaixaState] = useState<boolean>(storeInfo.autoPrintOrdersOnCaixa ?? true);
-  const [printerConnectionTypeState, setPrinterConnectionTypeState] = useState<'network' | 'windows' | 'usb'>(storeInfo.printerConnectionType || 'network');
+  const [printerConnectionTypeState, setPrinterConnectionTypeState] = useState<'network' | 'windows' | 'usb'>(storeInfo.printerConnectionType || 'windows');
   const [networkPrinterIpState, setNetworkPrinterIpState] = useState<string>(storeInfo.networkPrinterIp || '192.168.0.171');
   const [networkPrinterPortState, setNetworkPrinterPortState] = useState<number>(storeInfo.networkPrinterPort || 9100);
   const [mercadoPagoEnabledState, setMercadoPagoEnabledState] = useState<boolean>(storeInfo.mercadoPagoEnabled !== false);
@@ -921,7 +921,7 @@ export default function Admin() {
   const [deliveryEstimatedTimeMinState, setDeliveryEstimatedTimeMinState] = useState<number>(storeInfo.deliveryEstimatedTimeMin || 35);
   const [deliveryEstimatedTimeMaxState, setDeliveryEstimatedTimeMaxState] = useState<number>(storeInfo.deliveryEstimatedTimeMax || 50);
   const [printerCutModeState, setPrinterCutModeState] = useState<'partial' | 'full' | 'none'>(storeInfo.printerCutMode || 'partial');
-  const [printerCopiesState, setPrinterCopiesState] = useState<number>(storeInfo.printerCopies ?? 2);
+  const [printerCopiesState, setPrinterCopiesState] = useState<number>(storeInfo.printerCopies ?? 1);
   const [configuredPrintersState, setConfiguredPrintersState] = useState<any[]>(() => {
     try {
       if (storeInfo.configuredPrinters) {
@@ -3027,12 +3027,17 @@ export default function Admin() {
       inStoreMaxRadiusMeters: Number(inStoreMaxRadiusMetersState) || 150,
       inStorePinValidation: inStorePinValidationState,
       inStorePinCode: (inStorePinCodeState || '1234').trim(),
-      preferredPrinterName: configuredPrintersState.find((p: any) => p.isOrderPrinter)?.name || preferredPrinterNameState.trim() || 'Elgin i9 / Térmica Padrão',
-      caixaPrinterName: (caixaPrinterNameState || 'Elgin i9 (Balcão / Caixa)').trim(),
+      preferredPrinterName: configuredPrintersState.find((p: any) => p.isOrderPrinter)?.name || preferredPrinterNameState.trim() || 'CLIENTE',
+      caixaPrinterName: (caixaPrinterNameState || 'CLIENTE').trim(),
       autoPrintOrdersOnCaixa: autoPrintOrdersOnCaixaState,
       printerConnectionType: printerConnectionTypeState,
       networkPrinterIp: networkPrinterIpState.trim() || '192.168.0.171',
       networkPrinterPort: Number(networkPrinterPortState) || 9100,
+      clientePrinterEnabled: storeInfo.clientePrinterEnabled !== false,
+      clientePrinterName: storeInfo.clientePrinterName || 'CLIENTE',
+      balcaoPrinterEnabled: storeInfo.balcaoPrinterEnabled === true,
+      balcaoPrinterName: storeInfo.balcaoPrinterName || 'BALCAO',
+      balcaoPrinterMode: (storeInfo.balcaoPrinterMode === 'network' ? 'network' : 'usb') as 'usb' | 'network',
       mercadoPagoEnabled: mercadoPagoEnabledState,
       mercadoPagoAccessToken: mercadoPagoAccessTokenState.trim(),
       mercadoPagoPublicKey: mercadoPagoPublicKeyState.trim(),

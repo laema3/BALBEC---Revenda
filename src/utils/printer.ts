@@ -161,6 +161,7 @@ export interface PrinterAgentRecentJob {
   orderNumber: string;
   customerName: string;
   targetMode: 'usb' | 'network';
+  targetRole?: 'cliente' | 'balcao';
   targetLabel: string;
   status: 'pending' | 'printed' | 'failed';
   error?: string;
@@ -178,6 +179,11 @@ export interface PrinterAgentStatusResponse {
   configuredPrinter?: string;
   configuredUsbPrinter?: string;
   configuredNetworkPrinter?: string;
+  clientePrinterEnabled?: boolean;
+  clientePrinterName?: string;
+  balcaoPrinterEnabled?: boolean;
+  balcaoPrinterName?: string;
+  balcaoPrinterMode?: 'usb' | 'network';
   activeUsbPrinter?: string;
   installedPrinters?: string[];
   recentJobs?: PrinterAgentRecentJob[];
@@ -194,7 +200,7 @@ export const fetchPrinterAgentStatus = async (): Promise<PrinterAgentStatusRespo
 };
 
 export const triggerPrinterAgentTestJob = async (
-  mode: 'both' | 'usb' | 'network' = 'both'
+  mode: 'active' | 'both' | 'cliente' | 'balcao' | 'usb' | 'network' = 'active'
 ): Promise<{ success: boolean; message: string }> => {
   try {
     const res = await fetch('/api/printer-agent/test-job', {
@@ -823,8 +829,12 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
 <body>
   ${(() => {
     const isKiosk = order.type === 'kiosk' || (order as any).channel === 'kiosk';
-    // Regra mandatória: Esse cupom quando for sair, tem que ser impresso em duas vias (1ª Via Cliente + 2ª Via Balcão).
-    const isSingleCopy = false;
+    // Impressão em 1 via única (Via Cliente por padrão quando a impressora CLIENTE está ativa; Via Balcão se apenas BALCAO estiver ativa).
+    const isSingleCopy = true;
+    const singleViaType: 'cliente' | 'balcao' =
+      storeInfo?.clientePrinterEnabled === false && storeInfo?.balcaoPrinterEnabled === true
+        ? 'balcao'
+        : 'cliente';
     const bottomSpaceCm = isKiosk
       ? (storeInfo?.totemPrinterBottomSpaceCm ?? 2.5)
       : (storeInfo?.windowsPrinterBottomSpaceCm ?? 8.0);
@@ -862,7 +872,9 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
       <div class="receipt-box ${!isClient ? 'receipt-box-attendant' : ''}">
         
         <div class="via-tag ${isClient ? 'via-tag-client' : 'via-tag-attendant'}">
-          ${isSingleCopy ? '*** VIA ÚNICA ***' : (isClient ? '*** 1ª VIA - CLIENTE ***' : '*** 2ª VIA - BALCÃO (ATENDENTE) ***')}
+          ${isSingleCopy
+            ? (isClient ? '*** VIA CLIENTE ***' : '*** VIA BALCÃO (ATENDENTE) ***')
+            : (isClient ? '*** 1ª VIA - CLIENTE ***' : '*** 2ª VIA - BALCÃO (ATENDENTE) ***')}
         </div>
 
         <div class="customer-order-box" style="margin-top: 2px !important; margin-bottom: 4px !important;">
@@ -972,7 +984,7 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
     };
 
     if (isSingleCopy) {
-      return `<div class="receipt-container">${renderSingleVia('cliente')}</div>`;
+      return `<div class="receipt-container">${renderSingleVia(singleViaType)}</div>`;
     }
 
     return `
@@ -1034,8 +1046,12 @@ export const getEscPosReceiptBase64 = (order: Order, storeInfo: StoreInfo): stri
     ? (storeInfo?.totemPrinterCutMode || storeInfo?.printerCutMode || 'partial')
     : (storeInfo?.windowsPrinterCutMode || storeInfo?.printerCutMode || 'partial');
 
-  // Regra mandatória: Esse cupom quando for sair, tem que ser impresso em duas vias (1ª Via Cliente + 2ª Via Balcão).
-  const isSingleCopy = false;
+  // Impressão em 1 via única (Via Cliente por padrão, ou Via Balcão se somente BALCAO estiver ativa)
+  const isSingleCopy = true;
+  const singleViaType: 'cliente' | 'balcao' =
+    storeInfo?.clientePrinterEnabled === false && storeInfo?.balcaoPrinterEnabled === true
+      ? 'balcao'
+      : 'cliente';
 
   const bottomSpaceCm = isKiosk
     ? (storeInfo?.totemPrinterBottomSpaceCm ?? 2.5)
@@ -1072,7 +1088,11 @@ export const getEscPosReceiptBase64 = (order: Order, storeInfo: StoreInfo): stri
 
     // Via Header
     if (single) {
-      lines.push('\x1B\x45\x01*** VIA UNICA ***\x1B\x45\x00\n');
+      lines.push(
+        isClient
+          ? '\x1B\x45\x01*** VIA CLIENTE ***\x1B\x45\x00\n'
+          : '\x1B\x45\x01*** VIA BALCAO (ATENDENTE) ***\x1B\x45\x00\n'
+      );
     } else if (isClient) {
       lines.push('\x1B\x45\x01*** 1a VIA - CLIENTE ***\x1B\x45\x00\n');
     } else {
@@ -1214,7 +1234,7 @@ export const getEscPosReceiptBase64 = (order: Order, storeInfo: StoreInfo): stri
 
   let allLines: string[] = [];
   if (isSingleCopy) {
-    allLines = buildViaLines('cliente', true);
+    allLines = buildViaLines(singleViaType, true);
   } else {
     // 2 vias: Via 1 para o cliente (com corte explícito) + Via 2 para a atendente do balcão
     const via1 = buildViaLines('cliente', false);

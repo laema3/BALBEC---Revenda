@@ -2,6 +2,7 @@ import { Express, Request, Response } from 'express';
 import { buildOrderEscPosBuffer } from './printerRoutes';
 
 export type AgentTargetMode = 'usb' | 'network';
+export type AgentPrinterRole = 'cliente' | 'balcao';
 
 export interface AgentPrintJob {
   id: string;
@@ -12,8 +13,10 @@ export interface AgentPrintJob {
   type: string;
   escPosBase64: string;
   targetMode: AgentTargetMode;
+  targetRole: AgentPrinterRole;
   targetLabel: string;
   targetUsbPrinter?: string;
+  allowFallback?: boolean;
   targetIp: string;
   targetPort: number;
   createdAt: number;
@@ -21,6 +24,20 @@ export interface AgentPrintJob {
   attempts: number;
   error?: string;
   printedAt?: number;
+}
+
+export interface ResolvedAgentPrinters {
+  cliente: {
+    enabled: boolean;
+    name: string;
+  };
+  balcao: {
+    enabled: boolean;
+    mode: 'usb' | 'network';
+    name: string;
+    ip: string;
+    port: number;
+  };
 }
 
 // Fila em memória dos pedidos pendentes para o Agente Windows
@@ -44,32 +61,58 @@ let agentStatus: {
   lastSeen: 0,
   hostname: '',
   ip: '',
-  version: '2.0.0',
-  targetPrinter: 'USB + Rede 192.168.0.171:9100',
-  usbPrinter: 'PADRAO_WINDOWS',
-  networkPrinter: '192.168.0.171:9100',
+  version: '3.0.0',
+  targetPrinter: 'CLIENTE',
+  usbPrinter: 'CLIENTE',
+  networkPrinter: 'BALCAO',
   installedPrinters: []
 };
 
-function resolveConfiguredUsbPrinter(storeInfo: any): string {
-  const raw = String(storeInfo?.caixaPrinterName || '').trim();
-  if (!raw || /\(Rede|\b192\.168\.|\b10\.|\b172\./i.test(raw)) {
-    return 'PADRAO_WINDOWS';
-  }
-  return raw;
-}
-
-function resolveConfiguredNetworkPrinter(storeInfo: any): { ip: string; port: number } {
+export function resolveConfiguredNetworkPrinter(storeInfo: any): { ip: string; port: number } {
   const rawIp = String(storeInfo?.networkPrinterIp || '').trim();
   const ip = (!rawIp || rawIp === '192.168.1.200' || rawIp === '192.168.0.90') ? '192.168.0.171' : rawIp;
   const port = Number(storeInfo?.networkPrinterPort) || 9100;
   return { ip, port };
 }
 
+export function resolveAgentPrinters(storeInfo: any): ResolvedAgentPrinters {
+  const clienteEnabled = storeInfo?.clientePrinterEnabled !== false;
+  const rawClienteName = String(storeInfo?.clientePrinterName || '').trim();
+  const clienteName =
+    rawClienteName && rawClienteName.toUpperCase() !== 'DESATIVADA'
+      ? rawClienteName
+      : 'CLIENTE';
+
+  const balcaoEnabled = storeInfo?.balcaoPrinterEnabled === true;
+  const balcaoMode: 'usb' | 'network' =
+    storeInfo?.balcaoPrinterMode === 'network' ? 'network' : 'usb';
+  const rawBalcaoName = String(storeInfo?.balcaoPrinterName || '').trim();
+  const balcaoName =
+    rawBalcaoName && rawBalcaoName.toUpperCase() !== 'DESATIVADA'
+      ? rawBalcaoName
+      : 'BALCAO';
+
+  const { ip, port } = resolveConfiguredNetworkPrinter(storeInfo);
+
+  return {
+    cliente: {
+      enabled: clienteEnabled,
+      name: clienteName
+    },
+    balcao: {
+      enabled: balcaoEnabled,
+      mode: balcaoMode,
+      name: balcaoName,
+      ip,
+      port
+    }
+  };
+}
+
 /**
- * Enfileira um pedido para impressão automática simultânea em DUAS impressoras pelo Agente Windows:
- * 1) Impressora USB conectada localmente ao computador do Caixa (Spooler RAW Windows)
- * 2) Impressora de Rede com IP fixo (TCP/IP porta 9100)
+ * Enfileira um pedido para impressão automática via Agente Windows (.bat):
+ * - Impressora 1 (CLIENTE): 1 via resumida (Via Cliente) -> ATIVA por padrão
+ * - Impressora 2 (BALCAO): 1 via completa (Via Balcão) -> DESATIVADA até ser ligada no painel
  */
 export function queueOrderForAgent(order: any, storeInfo: any): AgentPrintJob | null {
   if (!order || !order.id) return null;
@@ -86,73 +129,104 @@ export function queueOrderForAgent(order: any, storeInfo: any): AgentPrintJob | 
     return alreadyPrinted;
   }
 
-  const usbPrinterName = resolveConfiguredUsbPrinter(storeInfo);
-  const { ip: networkIp, port: networkPort } = resolveConfiguredNetworkPrinter(storeInfo);
+  const printers = resolveAgentPrinters(storeInfo);
+  const enabledCount = (printers.cliente.enabled ? 1 : 0) + (printers.balcao.enabled ? 1 : 0);
+
+  if (enabledCount === 0) {
+    console.log(`[Printer Agent] Nenhuma impressora ativa para pedido #${orderIdStr}. Pulando fila.`);
+    return null;
+  }
 
   try {
-    // 1 via por impressora:
-    // - Porta USB -> Via Balcão (completa com preços, códigos, total, pagamento e observações)
-    // - Rede IP Fixo -> Via Cliente (resumida, sem preços, códigos, total, pagamento e observações)
-    const balcaoBase64 = buildOrderEscPosBuffer(order, storeInfo, 'balcao').toString('base64');
-    const clienteBase64 = buildOrderEscPosBuffer(order, storeInfo, 'cliente').toString('base64');
     const orderNumber = order?.id ? String(order.id).slice(-4).padStart(4, '0') : '0001';
     const customerName = String(order.customerName || 'Cliente').trim();
     const total = Number(order.total) || 0;
     const type = String(order.type || 'smartphone');
     const now = Date.now();
-
     const createdJobs: AgentPrintJob[] = [];
 
-    // 1) Job para Impressora USB (porta USB no PC do Caixa) -> 1 via Balcão Completa
-    if (usbPrinterName.toUpperCase() !== 'DESATIVADA') {
-      const usbJob: AgentPrintJob = {
-        id: `job_usb_${now}_${Math.random().toString(36).slice(2, 6)}_${orderIdStr}`,
-        orderId: orderIdStr,
-        orderNumber,
-        customerName,
-        total,
-        type,
-        escPosBase64: balcaoBase64,
-        targetMode: 'usb',
-        targetUsbPrinter: usbPrinterName,
-        targetLabel: usbPrinterName === 'PADRAO_WINDOWS'
-          ? 'Via Balcão • USB (Padrão Windows)'
-          : `Via Balcão • USB (${usbPrinterName})`,
-        targetIp: '',
-        targetPort: 0,
-        createdAt: now,
-        status: 'pending',
-        attempts: 0
-      };
-      pendingJobs.push(usbJob);
-      createdJobs.push(usbJob);
-    }
-
-    // 2) Job para Impressora de Rede (IP Fixo) -> 1 via Cliente Resumida
-    if (networkIp && networkIp.toUpperCase() !== 'DESATIVADA') {
-      const netJob: AgentPrintJob = {
-        id: `job_net_${now}_${Math.random().toString(36).slice(2, 6)}_${orderIdStr}`,
+    // 1) Impressora CLIENTE -> APENAS 1 via (Via Cliente resumida)
+    if (printers.cliente.enabled && printers.cliente.name.toUpperCase() !== 'DESATIVADA') {
+      const clienteBase64 = buildOrderEscPosBuffer(order, storeInfo, 'cliente').toString('base64');
+      const clienteJob: AgentPrintJob = {
+        id: `job_cliente_${now}_${Math.random().toString(36).slice(2, 6)}_${orderIdStr}`,
         orderId: orderIdStr,
         orderNumber,
         customerName,
         total,
         type,
         escPosBase64: clienteBase64,
-        targetMode: 'network',
-        targetUsbPrinter: '',
-        targetLabel: `Via Cliente • Rede (${networkIp}:${networkPort})`,
-        targetIp: networkIp,
-        targetPort: networkPort,
+        targetMode: 'usb',
+        targetRole: 'cliente',
+        targetUsbPrinter: printers.cliente.name,
+        allowFallback: enabledCount === 1 || printers.cliente.name.toUpperCase() === 'PADRAO_WINDOWS',
+        targetLabel: printers.cliente.name === 'PADRAO_WINDOWS'
+          ? 'Via Cliente (1 via) • Padrão Windows'
+          : `Via Cliente (1 via) • ${printers.cliente.name}`,
+        targetIp: '',
+        targetPort: 0,
         createdAt: now,
         status: 'pending',
         attempts: 0
       };
-      pendingJobs.push(netJob);
-      createdJobs.push(netJob);
+      pendingJobs.push(clienteJob);
+      createdJobs.push(clienteJob);
+    }
+
+    // 2) Impressora BALCAO -> APENAS 1 via (Via Balcão completa) — somente quando ativada no painel
+    if (printers.balcao.enabled) {
+      const balcaoBase64 = buildOrderEscPosBuffer(order, storeInfo, 'balcao').toString('base64');
+      if (printers.balcao.mode === 'network' && printers.balcao.ip && printers.balcao.ip.toUpperCase() !== 'DESATIVADA') {
+        const balcaoNetJob: AgentPrintJob = {
+          id: `job_balcao_${now}_${Math.random().toString(36).slice(2, 6)}_${orderIdStr}`,
+          orderId: orderIdStr,
+          orderNumber,
+          customerName,
+          total,
+          type,
+          escPosBase64: balcaoBase64,
+          targetMode: 'network',
+          targetRole: 'balcao',
+          targetUsbPrinter: '',
+          allowFallback: false,
+          targetLabel: `Via Balcão (1 via) • Rede (${printers.balcao.ip}:${printers.balcao.port})`,
+          targetIp: printers.balcao.ip,
+          targetPort: printers.balcao.port,
+          createdAt: now,
+          status: 'pending',
+          attempts: 0
+        };
+        pendingJobs.push(balcaoNetJob);
+        createdJobs.push(balcaoNetJob);
+      } else if (printers.balcao.name.toUpperCase() !== 'DESATIVADA') {
+        const balcaoUsbJob: AgentPrintJob = {
+          id: `job_balcao_${now}_${Math.random().toString(36).slice(2, 6)}_${orderIdStr}`,
+          orderId: orderIdStr,
+          orderNumber,
+          customerName,
+          total,
+          type,
+          escPosBase64: balcaoBase64,
+          targetMode: 'usb',
+          targetRole: 'balcao',
+          targetUsbPrinter: printers.balcao.name,
+          allowFallback: printers.balcao.name.toUpperCase() === 'PADRAO_WINDOWS',
+          targetLabel: printers.balcao.name === 'PADRAO_WINDOWS'
+            ? 'Via Balcão (1 via) • Padrão Windows'
+            : `Via Balcão (1 via) • ${printers.balcao.name}`,
+          targetIp: '',
+          targetPort: 0,
+          createdAt: now,
+          status: 'pending',
+          attempts: 0
+        };
+        pendingJobs.push(balcaoUsbJob);
+        createdJobs.push(balcaoUsbJob);
+      }
     }
 
     console.log(
-      `[Printer Agent] Pedido #${orderIdStr} enfileirado (1 via por impressora): ` +
+      `[Printer Agent] Pedido #${orderIdStr} enfileirado (1 via por impressora ativa): ` +
       createdJobs.map(j => j.targetLabel).join(' + ') +
       `. Total na fila: ${pendingJobs.length}`
     );
@@ -163,82 +237,127 @@ export function queueOrderForAgent(order: any, storeInfo: any): AgentPrintJob | 
   }
 }
 
+export type AgentTestMode = 'active' | 'both' | 'cliente' | 'balcao' | 'usb' | 'network';
+
 /**
- * Cria cupons de teste para envio ao Agente Windows (Ambas, só USB [Balcão] ou só Rede IP [Cliente])
+ * Cria cupons de teste (1 via) para envio ao Agente Windows
  */
 export function queueTestJobForAgent(
   storeInfo: any,
-  mode: 'both' | 'usb' | 'network' = 'both'
+  mode: AgentTestMode = 'active'
 ): AgentPrintJob[] {
   const testCode = Date.now().toString().slice(-4);
   const sampleOrder = {
     id: `TEST-${testCode}`,
-    customerName: 'TESTE DUAS IMPRESSORAS',
+    customerName: 'TESTE IMPRESSORA',
     customerPhone: '(11) 99999-9999',
     type: 'smartphone',
-    paymentMethod: 'PIX',
+    paymentMethod: 'Pagamento a Prazo',
     scheduledTime: '14:00 (Retirada às 14:40)',
-    notes: 'Observacao de teste (sai apenas na Via Balcao USB)',
+    notes: 'Observacao de teste (sai apenas na Via Balcao)',
     total: 32.50,
     createdAt: Date.now(),
     items: [
-      { name: 'Pao Frances Quentinho (KG)', price: 12.50, quantity: 1, itemCode: '001' },
-      { name: 'Cafe com Leite Grande', price: 8.00, quantity: 1, itemCode: '042' },
-      { name: 'Misto Quente na Chapa', price: 12.00, quantity: 1, itemCode: '105' }
+      { name: 'Coxinha de Frango (Pacote)', price: 12.50, quantity: 1, itemCode: '001' },
+      { name: 'Bolinha de Queijo (Pacote)', price: 8.00, quantity: 1, itemCode: '042' },
+      { name: 'Kibe Recheado (Pacote)', price: 12.00, quantity: 1, itemCode: '105' }
     ]
   };
 
-  const usbPrinterName = resolveConfiguredUsbPrinter(storeInfo);
-  const { ip: networkIp, port: networkPort } = resolveConfiguredNetworkPrinter(storeInfo);
-  const balcaoBase64 = buildOrderEscPosBuffer(sampleOrder, storeInfo, 'balcao').toString('base64');
-  const clienteBase64 = buildOrderEscPosBuffer(sampleOrder, storeInfo, 'cliente').toString('base64');
+  const printers = resolveAgentPrinters(storeInfo);
   const now = Date.now();
   const created: AgentPrintJob[] = [];
 
-  if (mode === 'both' || mode === 'usb') {
-    const usbJob: AgentPrintJob = {
-      id: `test_usb_${now}_${Math.random().toString(36).slice(2, 5)}`,
+  const sendCliente =
+    mode === 'cliente' ||
+    mode === 'usb' ||
+    mode === 'both' ||
+    (mode === 'active' && printers.cliente.enabled);
+
+  const sendBalcao =
+    mode === 'balcao' ||
+    mode === 'network' ||
+    mode === 'both' ||
+    (mode === 'active' && printers.balcao.enabled);
+
+  const onlyOneTarget = (sendCliente ? 1 : 0) + (sendBalcao ? 1 : 0) === 1;
+
+  if (sendCliente) {
+    const clienteBase64 = buildOrderEscPosBuffer(sampleOrder, storeInfo, 'cliente').toString('base64');
+    const clienteJob: AgentPrintJob = {
+      id: `test_cliente_${now}_${Math.random().toString(36).slice(2, 5)}`,
       orderId: sampleOrder.id,
       orderNumber: testCode,
-      customerName: `${sampleOrder.customerName} [USB BALCAO]`,
+      customerName: `${sampleOrder.customerName} [${printers.cliente.name}]`,
       total: sampleOrder.total,
-      type: 'test_usb',
-      escPosBase64: balcaoBase64,
+      type: 'test_cliente',
+      escPosBase64: clienteBase64,
       targetMode: 'usb',
-      targetUsbPrinter: usbPrinterName,
-      targetLabel: usbPrinterName === 'PADRAO_WINDOWS'
-        ? 'Via Balcão • USB (Padrão Windows)'
-        : `Via Balcão • USB (${usbPrinterName})`,
+      targetRole: 'cliente',
+      targetUsbPrinter: printers.cliente.name,
+      allowFallback: onlyOneTarget || printers.cliente.name.toUpperCase() === 'PADRAO_WINDOWS',
+      targetLabel: printers.cliente.name === 'PADRAO_WINDOWS'
+        ? 'Via Cliente (1 via) • Padrão Windows'
+        : `Via Cliente (1 via) • ${printers.cliente.name}`,
       targetIp: '',
       targetPort: 0,
       createdAt: now,
       status: 'pending',
       attempts: 0
     };
-    pendingJobs.push(usbJob);
-    created.push(usbJob);
+    pendingJobs.push(clienteJob);
+    created.push(clienteJob);
   }
 
-  if (mode === 'both' || mode === 'network') {
-    const netJob: AgentPrintJob = {
-      id: `test_net_${now}_${Math.random().toString(36).slice(2, 5)}`,
-      orderId: sampleOrder.id,
-      orderNumber: testCode,
-      customerName: `${sampleOrder.customerName} [REDE CLIENTE]`,
-      total: sampleOrder.total,
-      type: 'test_network',
-      escPosBase64: clienteBase64,
-      targetMode: 'network',
-      targetUsbPrinter: '',
-      targetLabel: `Via Cliente • Rede (${networkIp}:${networkPort})`,
-      targetIp: networkIp,
-      targetPort: networkPort,
-      createdAt: now,
-      status: 'pending',
-      attempts: 0
-    };
-    pendingJobs.push(netJob);
-    created.push(netJob);
+  if (sendBalcao) {
+    const balcaoBase64 = buildOrderEscPosBuffer(sampleOrder, storeInfo, 'balcao').toString('base64');
+    if (printers.balcao.mode === 'network' || mode === 'network') {
+      const balcaoNetJob: AgentPrintJob = {
+        id: `test_balcao_${now}_${Math.random().toString(36).slice(2, 5)}`,
+        orderId: sampleOrder.id,
+        orderNumber: testCode,
+        customerName: `${sampleOrder.customerName} [BALCAO REDE]`,
+        total: sampleOrder.total,
+        type: 'test_balcao',
+        escPosBase64: balcaoBase64,
+        targetMode: 'network',
+        targetRole: 'balcao',
+        targetUsbPrinter: '',
+        allowFallback: false,
+        targetLabel: `Via Balcão (1 via) • Rede (${printers.balcao.ip}:${printers.balcao.port})`,
+        targetIp: printers.balcao.ip,
+        targetPort: printers.balcao.port,
+        createdAt: now,
+        status: 'pending',
+        attempts: 0
+      };
+      pendingJobs.push(balcaoNetJob);
+      created.push(balcaoNetJob);
+    } else {
+      const balcaoUsbJob: AgentPrintJob = {
+        id: `test_balcao_${now}_${Math.random().toString(36).slice(2, 5)}`,
+        orderId: sampleOrder.id,
+        orderNumber: testCode,
+        customerName: `${sampleOrder.customerName} [${printers.balcao.name}]`,
+        total: sampleOrder.total,
+        type: 'test_balcao',
+        escPosBase64: balcaoBase64,
+        targetMode: 'usb',
+        targetRole: 'balcao',
+        targetUsbPrinter: printers.balcao.name,
+        allowFallback: printers.balcao.name.toUpperCase() === 'PADRAO_WINDOWS',
+        targetLabel: printers.balcao.name === 'PADRAO_WINDOWS'
+          ? 'Via Balcão (1 via) • Padrão Windows'
+          : `Via Balcão (1 via) • ${printers.balcao.name}`,
+        targetIp: '',
+        targetPort: 0,
+        createdAt: now,
+        status: 'pending',
+        attempts: 0
+      };
+      pendingJobs.push(balcaoUsbJob);
+      created.push(balcaoUsbJob);
+    }
   }
 
   console.log(
@@ -253,34 +372,40 @@ function escapePsSingleQuote(str: string): string {
 }
 
 /**
- * Gera o script PowerShell nativo v2.0 para Windows 10/11:
- * - Imprime RAW ESC/POS direto na impressora USB (via winspool.drv, sem abrir janela e com picote)
- * - Imprime RAW ESC/POS direto na impressora de Rede por IP fixo (via TCP Socket porta 9100)
- * - Detecta e reporta todas as impressoras instaladas no Windows para o painel Admin
- * - Roda em memória via `irm ... | iex` (não é bloqueado pelo Controle Inteligente de Aplicativos do Windows 11)
+ * Gera o script PowerShell nativo v3.0 para Windows 10/11:
+ * - Suporta 2 impressoras independentes por nome no Windows (CLIENTE e BALCAO), imprimindo 1 via em cada
+ * - Permite instalar uma por vez: impressoras desativadas no painel não recebem trabalhos
+ * - Imprime RAW ESC/POS direto no Spooler do Windows (winspool.drv) ou TCP/IP porta 9100
+ * - Evita envio acidental para a impressora errada quando o nome específico (ex: BALCAO) não estiver instalado
  */
 function buildPowerShellAgentScript(
   baseUrl: string,
-  defaultUsbPrinter: string,
-  defaultNetworkIp: string,
-  defaultNetworkPort: number
+  printers: ResolvedAgentPrinters
 ): string {
   const safeBaseUrl = escapePsSingleQuote(baseUrl);
-  const safeUsb = escapePsSingleQuote(defaultUsbPrinter);
-  const safeIp = escapePsSingleQuote(defaultNetworkIp);
+  const safeCliente = escapePsSingleQuote(printers.cliente.name);
+  const safeBalcao = escapePsSingleQuote(printers.balcao.name);
+  const safeBalcaoIp = escapePsSingleQuote(printers.balcao.ip);
+  const clienteEnabledPs = printers.cliente.enabled ? '$true' : '$false';
+  const balcaoEnabledPs = printers.balcao.enabled ? '$true' : '$false';
+  const balcaoModePs = escapePsSingleQuote(printers.balcao.mode);
 
   return `$ErrorActionPreference = 'Continue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
-try { $Host.UI.RawUI.WindowTitle = 'BALBEC - Agente Dual Impressao (USB + Rede IP)' } catch {}
+try { $Host.UI.RawUI.WindowTitle = 'BALBEC - Agente Automatico de Impressao (CLIENTE / BALCAO)' } catch {}
 
 $serverUrl = '${safeBaseUrl}'
-$defaultUsbPrinter = '${safeUsb}'
-$defaultNetworkIp = '${safeIp}'
-$defaultNetworkPort = ${defaultNetworkPort}
-$agentVersion = '2.0.0'
+$clientePrinterName = '${safeCliente}'
+$clienteEnabled = ${clienteEnabledPs}
+$balcaoPrinterName = '${safeBalcao}'
+$balcaoEnabled = ${balcaoEnabledPs}
+$balcaoMode = '${balcaoModePs}'
+$defaultNetworkIp = '${safeBalcaoIp}'
+$defaultNetworkPort = ${printers.balcao.port}
+$agentVersion = '3.0.0'
 
-# Carrega driver nativo winspool.drv para envio RAW ESC/POS direto para impressoras USB do Windows
+# Carrega driver nativo winspool.drv para envio RAW ESC/POS direto para impressoras USB/Windows
 if (-not ('BalbecRawPrinter' -as [type])) {
   Add-Type -TypeDefinition @"
 using System;
@@ -358,6 +483,19 @@ public class BalbecRawPrinter {
 "@
 }
 
+function Normalize-PrinterKey {
+  param([string]$text)
+  if (-not $text) { return '' }
+  $norm = $text.Normalize([System.Text.NormalizationForm]::FormD)
+  $sb = New-Object System.Text.StringBuilder
+  foreach ($ch in $norm.ToCharArray()) {
+    if ([System.Globalization.CharUnicodeInfo]::GetUnicodeCategory($ch) -ne [System.Globalization.UnicodeCategory]::NonSpacingMark) {
+      [void]$sb.Append($ch)
+    }
+  }
+  return $sb.ToString().Trim().ToUpperInvariant()
+}
+
 function Get-WindowsPrintersList {
   try {
     $printers = @(Get-CimInstance -ClassName Win32_Printer -ErrorAction Stop)
@@ -372,45 +510,63 @@ function Get-WindowsPrintersList {
 }
 
 function Resolve-UsbPrinterName {
-  param([string]$requestedName)
+  param(
+    [string]$requestedName,
+    [bool]$allowFallback = $false
+  )
   $printers = Get-WindowsPrintersList
   if (-not $printers -or $printers.Count -eq 0) {
-    return $null
+    return @{ found = $false; name = $null; fallback = $false }
   }
 
   $cleanReq = if ($requestedName) { $requestedName.Trim() } else { '' }
+  $reqKey = Normalize-PrinterKey $cleanReq
 
-  if ($cleanReq -and $cleanReq -ne 'PADRAO_WINDOWS') {
-    $exact = $printers | Where-Object { $_.Name -ieq $cleanReq } | Select-Object -First 1
-    if ($exact) { return $exact.Name }
+  if ($cleanReq -and $reqKey -ne 'PADRAO_WINDOWS') {
+    $exact = $printers | Where-Object { (Normalize-PrinterKey $_.Name) -eq $reqKey } | Select-Object -First 1
+    if ($exact) { return @{ found = $true; name = $exact.Name; fallback = $false } }
 
-    $partial = $printers | Where-Object { $_.Name -like "*$cleanReq*" } | Select-Object -First 1
-    if ($partial) { return $partial.Name }
+    $partial = $printers | Where-Object { (Normalize-PrinterKey $_.Name) -like "*$reqKey*" } | Select-Object -First 1
+    if ($partial) { return @{ found = $true; name = $partial.Name; fallback = $false } }
+
+    if (-not $allowFallback) {
+      return @{ found = $false; name = $null; fallback = $false }
+    }
   }
 
-  $defaultPrt = $printers | Where-Object { $_.Default -eq $true } | Select-Object -First 1
-  if ($defaultPrt) { return $defaultPrt.Name }
+  $defaultPrt = $printers | Where-Object { $_.Default -eq $true -and $_.Name -notmatch 'PDF|XPS|OneNote|Fax' } | Select-Object -First 1
+  if ($defaultPrt) { return @{ found = $true; name = $defaultPrt.Name; fallback = ($reqKey -ne 'PADRAO_WINDOWS') } }
 
   $physical = $printers | Where-Object { $_.Name -notmatch 'PDF|XPS|OneNote|Fax' } | Select-Object -First 1
-  if ($physical) { return $physical.Name }
+  if ($physical) { return @{ found = $true; name = $physical.Name; fallback = ($reqKey -ne 'PADRAO_WINDOWS') } }
 
-  return $printers[0].Name
+  if ($reqKey -eq 'PADRAO_WINDOWS') {
+    $anyDefault = $printers | Where-Object { $_.Default -eq $true } | Select-Object -First 1
+    if ($anyDefault) { return @{ found = $true; name = $anyDefault.Name; fallback = $false } }
+    return @{ found = $true; name = $printers[0].Name; fallback = $false }
+  }
+
+  return @{ found = $false; name = $null; fallback = $false }
 }
 
 function Send-RawUsb {
-  param([string]$requestedPrinter, [byte[]]$bytes)
-  $resolvedName = Resolve-UsbPrinterName -requestedName $requestedPrinter
-  if (-not $resolvedName) {
-    return @{ ok = $false; printer = 'Nenhuma'; error = 'Nenhuma impressora instalada encontrada no Windows.' }
+  param(
+    [string]$requestedPrinter,
+    [byte[]]$bytes,
+    [bool]$allowFallback = $false
+  )
+  $resolved = Resolve-UsbPrinterName -requestedName $requestedPrinter -allowFallback $allowFallback
+  if (-not $resolved.found -or -not $resolved.name) {
+    return @{ ok = $false; printer = $requestedPrinter; fallback = $false; error = ('Impressora "' + $requestedPrinter + '" nao encontrada no Windows.') }
   }
   try {
-    $result = [BalbecRawPrinter]::SendBytesToPrinter($resolvedName, $bytes)
+    $result = [BalbecRawPrinter]::SendBytesToPrinter($resolved.name, $bytes)
     if ($result -eq 'OK') {
-      return @{ ok = $true; printer = $resolvedName; error = '' }
+      return @{ ok = $true; printer = $resolved.name; fallback = [bool]$resolved.fallback; error = '' }
     }
-    return @{ ok = $false; printer = $resolvedName; error = $result }
+    return @{ ok = $false; printer = $resolved.name; fallback = [bool]$resolved.fallback; error = $result }
   } catch {
-    return @{ ok = $false; printer = $resolvedName; error = $_.Exception.Message }
+    return @{ ok = $false; printer = $resolved.name; fallback = [bool]$resolved.fallback; error = $_.Exception.Message }
   }
 }
 
@@ -441,23 +597,29 @@ function Send-RawNetwork {
 
 Clear-Host
 Write-Host '==============================================================================' -ForegroundColor Yellow
-Write-Host '        BALBEC - AGENTE AUTOMATICO DUAL IMPRESSORA (USB + REDE IP) v2.0       ' -ForegroundColor Yellow
+Write-Host '        BALBEC - AGENTE AUTOMATICO DE IMPRESSAO (1 VIA POR IMPRESSORA) v3.0   ' -ForegroundColor Yellow
 Write-Host '==============================================================================' -ForegroundColor Yellow
 Write-Host ''
-Write-Host ('  Servidor em Nuvem     : ' + $serverUrl) -ForegroundColor Cyan
-Write-Host ('  Impressora 1 (USB)    : ' + $defaultUsbPrinter) -ForegroundColor Green
-Write-Host ('  Impressora 2 (Rede)   : ' + $defaultNetworkIp + ':' + $defaultNetworkPort) -ForegroundColor Green
+Write-Host ('  Servidor em Nuvem          : ' + $serverUrl) -ForegroundColor Cyan
+Write-Host ('  Impressora 1 (Via Cliente) : ' + $clientePrinterName + $(if ($clienteEnabled) { ' [ATIVA]' } else { ' [DESATIVADA]' })) -ForegroundColor $(if ($clienteEnabled) { 'Green' } else { 'DarkGray' })
+$balcaoTargetText = if ($balcaoMode -eq 'network') { $defaultNetworkIp + ':' + $defaultNetworkPort } else { $balcaoPrinterName }
+Write-Host ('  Impressora 2 (Via Balcao)  : ' + $balcaoTargetText + $(if ($balcaoEnabled) { ' [ATIVA]' } else { ' [DESATIVADA - instalar depois]' })) -ForegroundColor $(if ($balcaoEnabled) { 'Green' } else { 'DarkGray' })
 Write-Host ''
 
 $initialPrinters = Get-WindowsPrintersList
 $printerNames = @($initialPrinters | ForEach-Object { $_.Name } | Where-Object { $_ })
-$detectedDefaultUsb = Resolve-UsbPrinterName -requestedName $defaultUsbPrinter
+$detectedCliente = Resolve-UsbPrinterName -requestedName $clientePrinterName -allowFallback $true
+$detectedBalcao = Resolve-UsbPrinterName -requestedName $balcaoPrinterName -allowFallback $false
 
-Write-Host '  Impressoras detectadas neste Windows:' -ForegroundColor White
+Write-Host '  Impressoras instaladas neste Windows:' -ForegroundColor White
 if ($printerNames.Count -gt 0) {
   foreach ($p in $initialPrinters) {
-    $marker = if ($p.Name -eq $detectedDefaultUsb) { ' [SELECIONADA USB]' } elseif ($p.Default) { ' [PADRAO WINDOWS]' } else { '' }
-    $color = if ($p.Name -eq $detectedDefaultUsb) { 'Green' } else { 'Gray' }
+    $tags = @()
+    if ($detectedCliente.found -and $p.Name -eq $detectedCliente.name -and -not $detectedCliente.fallback) { $tags += '[CLIENTE]' }
+    if ($detectedBalcao.found -and $p.Name -eq $detectedBalcao.name) { $tags += '[BALCAO]' }
+    if ($p.Default) { $tags += '[PADRAO WINDOWS]' }
+    $marker = if ($tags.Count -gt 0) { ' ' + ($tags -join ' ') } else { '' }
+    $color = if ($marker -match 'CLIENTE|BALCAO') { 'Green' } elseif ($p.Default) { 'Cyan' } else { 'Gray' }
     Write-Host ('    - ' + $p.Name + ' (' + $p.PortName + ')' + $marker) -ForegroundColor $color
   }
 } else {
@@ -466,7 +628,7 @@ if ($printerNames.Count -gt 0) {
 
 Write-Host ''
 Write-Host '  [+] Deixe esta janela aberta (pode minimizar).' -ForegroundColor White
-Write-Host '  [+] Todo pedido novo sera impresso AUTOMATICAMENTE nas 2 impressoras!' -ForegroundColor White
+Write-Host '  [+] Cada pedido sai em 1 via apenas nas impressoras ATIVAS no painel!' -ForegroundColor White
 Write-Host '==============================================================================' -ForegroundColor Yellow
 Write-Host ''
 
@@ -476,22 +638,22 @@ $lastPrinterScan = Get-Date
 
 while ($true) {
   try {
-    # Atualiza lista de impressoras do Windows a cada 60 segundos
-    if (((Get-Date) - $lastPrinterScan).TotalSeconds -ge 60) {
+    # Atualiza lista de impressoras do Windows a cada 30 segundos (facilita instalar a 2a impressora sem reiniciar)
+    if (((Get-Date) - $lastPrinterScan).TotalSeconds -ge 30) {
       $freshPrinters = Get-WindowsPrintersList
       $printerNames = @($freshPrinters | ForEach-Object { $_.Name } | Where-Object { $_ })
-      $detectedDefaultUsb = Resolve-UsbPrinterName -requestedName $defaultUsbPrinter
+      $detectedCliente = Resolve-UsbPrinterName -requestedName $clientePrinterName -allowFallback $true
       $lastPrinterScan = Get-Date
     }
 
-    # 1) Heartbeat com a lista real de impressoras USB do Windows
+    # 1) Heartbeat com a lista real de impressoras do Windows
     $hbUrl = $serverUrl + '/api/printer-agent/heartbeat'
     $hbPayload = @{
       hostname = $env:COMPUTERNAME
       version = $agentVersion
-      printerIp = ($defaultNetworkIp + ':' + $defaultNetworkPort)
-      usbPrinter = if ($detectedDefaultUsb) { $detectedDefaultUsb } else { $defaultUsbPrinter }
-      networkPrinter = ($defaultNetworkIp + ':' + $defaultNetworkPort)
+      printerIp = $balcaoTargetText
+      usbPrinter = if ($detectedCliente.found -and $detectedCliente.name) { $detectedCliente.name } else { $clientePrinterName }
+      networkPrinter = $balcaoTargetText
       installedPrinters = @($printerNames)
     } | ConvertTo-Json -Depth 4
     $hbBytes = [System.Text.Encoding]::UTF8.GetBytes($hbPayload)
@@ -508,7 +670,7 @@ while ($true) {
       if ($jobs -and $jobs.Count -gt 0) {
         foreach ($job in $jobs) {
           if ($job -and $job.id -and -not $printedJobs.ContainsKey($job.id)) {
-            $mode = if ($job.targetMode) { $job.targetMode } else { 'network' }
+            $mode = if ($job.targetMode) { $job.targetMode } else { 'usb' }
             $stamp = Get-Date -Format 'HH:mm:ss'
             Write-Host ('[' + $stamp + '] PEDIDO #' + $job.orderNumber + ' (' + $job.customerName + ') -> ' + $job.targetLabel) -ForegroundColor Yellow
 
@@ -517,12 +679,17 @@ while ($true) {
             $printError = ''
 
             if ($mode -eq 'usb') {
-              $usbReq = if ($job.targetUsbPrinter) { $job.targetUsbPrinter } else { $defaultUsbPrinter }
-              $resUsb = Send-RawUsb -requestedPrinter $usbReq -bytes $bytes
+              $usbReq = if ($job.targetUsbPrinter) { $job.targetUsbPrinter } else { $clientePrinterName }
+              $jobFallback = if ($null -ne $job.allowFallback) { [bool]$job.allowFallback } else { $false }
+              $resUsb = Send-RawUsb -requestedPrinter $usbReq -bytes $bytes -allowFallback $jobFallback
               $printSuccess = [bool]$resUsb.ok
               $printError = [string]$resUsb.error
               if ($printSuccess) {
-                Write-Host ('    [OK USB] Impresso com sucesso em "' + $resUsb.printer + '"!') -ForegroundColor Green
+                if ($resUsb.fallback) {
+                  Write-Host ('    [OK USB - PADRAO] Impressora "' + $usbReq + '" nao encontrada; impresso na padrao "' + $resUsb.printer + '"!') -ForegroundColor Cyan
+                } else {
+                  Write-Host ('    [OK USB] Impresso (1 via) com sucesso em "' + $resUsb.printer + '"!') -ForegroundColor Green
+                }
               } else {
                 Write-Host ('    [FALHA USB] ' + $printError) -ForegroundColor Red
               }
@@ -533,7 +700,7 @@ while ($true) {
               $printSuccess = [bool]$resNet.ok
               $printError = [string]$resNet.error
               if ($printSuccess) {
-                Write-Host ('    [OK REDE IP] Impresso com sucesso em ' + $destIp + ':' + $destPort + '!') -ForegroundColor Green
+                Write-Host ('    [OK REDE IP] Impresso (1 via) com sucesso em ' + $destIp + ':' + $destPort + '!') -ForegroundColor Green
               } else {
                 Write-Host ('    [FALHA REDE IP] ' + $printError) -ForegroundColor Red
               }
@@ -552,7 +719,6 @@ while ($true) {
 
             if ($printSuccess) {
               $printedJobs[$job.id] = $true
-              # Mantem cache em memoria enxuto
               if ($printedJobs.Count -gt 500) {
                 $printedJobs.Clear()
               }
@@ -600,10 +766,10 @@ export function setupPrinterAgentRoutes(
       lastSeen: Date.now(),
       hostname: String(hostname || agentStatus.hostname || 'Windows-Caixa'),
       ip: String(ip || req.ip || ''),
-      version: String(version || '2.0.0'),
-      targetPrinter: String(printerIp || networkPrinter || agentStatus.targetPrinter || '192.168.0.171:9100'),
-      usbPrinter: String(usbPrinter || agentStatus.usbPrinter || 'PADRAO_WINDOWS'),
-      networkPrinter: String(networkPrinter || printerIp || agentStatus.networkPrinter || '192.168.0.171:9100'),
+      version: String(version || '3.0.0'),
+      targetPrinter: String(printerIp || networkPrinter || agentStatus.targetPrinter || 'CLIENTE'),
+      usbPrinter: String(usbPrinter || agentStatus.usbPrinter || 'CLIENTE'),
+      networkPrinter: String(networkPrinter || printerIp || agentStatus.networkPrinter || 'BALCAO'),
       installedPrinters: cleanPrinters
     };
 
@@ -619,8 +785,7 @@ export function setupPrinterAgentRoutes(
     const now = Date.now();
     const isOnline = agentStatus.lastSeen > 0 && (now - agentStatus.lastSeen) < 25000;
     const storeInfo = getStoreInfo?.() || {};
-    const configuredUsb = resolveConfiguredUsbPrinter(storeInfo);
-    const { ip: configuredIp, port: configuredPort } = resolveConfiguredNetworkPrinter(storeInfo);
+    const printers = resolveAgentPrinters(storeInfo);
 
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.json({
@@ -631,9 +796,14 @@ export function setupPrinterAgentRoutes(
       version: agentStatus.version,
       pendingCount: pendingJobs.filter(j => j.status === 'pending').length,
       totalPrinted: totalPrintedByAgent,
-      configuredPrinter: `${configuredIp}:${configuredPort}`,
-      configuredUsbPrinter: configuredUsb,
-      configuredNetworkPrinter: `${configuredIp}:${configuredPort}`,
+      configuredPrinter: printers.cliente.name,
+      configuredUsbPrinter: printers.cliente.name,
+      configuredNetworkPrinter: `${printers.balcao.ip}:${printers.balcao.port}`,
+      clientePrinterEnabled: printers.cliente.enabled,
+      clientePrinterName: printers.cliente.name,
+      balcaoPrinterEnabled: printers.balcao.enabled,
+      balcaoPrinterName: printers.balcao.name,
+      balcaoPrinterMode: printers.balcao.mode,
       activeUsbPrinter: agentStatus.usbPrinter,
       installedPrinters: agentStatus.installedPrinters || [],
       recentJobs: printedJobsHistory.slice(-8).map(j => ({
@@ -642,6 +812,7 @@ export function setupPrinterAgentRoutes(
         orderNumber: j.orderNumber,
         customerName: j.customerName,
         targetMode: j.targetMode,
+        targetRole: j.targetRole,
         targetLabel: j.targetLabel,
         status: j.status,
         error: j.error,
@@ -668,7 +839,7 @@ export function setupPrinterAgentRoutes(
     });
   });
 
-  // 4. Confirmação de Impressão (ACK) enviada pelo Agente após imprimir cada impressora (USB ou Rede)
+  // 4. Confirmação de Impressão (ACK) enviada pelo Agente após imprimir cada impressora
   app.post('/api/printer-agent/ack', (req: Request, res: Response) => {
     const { jobId, orderId, success, error } = req.body || {};
 
@@ -708,7 +879,6 @@ export function setupPrinterAgentRoutes(
           }
           pendingJobs.splice(jobIndex, 1);
         } else {
-          // Mantém pendente para o agente tentar novamente no próximo ciclo
           job.status = 'pending';
         }
       }
@@ -718,64 +888,73 @@ export function setupPrinterAgentRoutes(
     res.json({ success: true, message: 'Job não encontrado ou já processado' });
   });
 
-  // 5. Disparar teste manual direto para o Agente Windows (Ambas, só USB ou só Rede IP)
+  // 5. Disparar teste manual direto para o Agente Windows (Ativas, só CLIENTE, só BALCAO ou Ambas)
   app.post('/api/printer-agent/test-job', (req: Request, res: Response) => {
     const storeInfo = getStoreInfo?.() || {};
-    const rawMode = String(req.body?.mode || 'both').toLowerCase();
-    const mode: 'both' | 'usb' | 'network' =
-      rawMode === 'usb' || rawMode === 'network' ? rawMode : 'both';
+    const rawMode = String(req.body?.mode || 'active').toLowerCase();
+    const validModes: AgentTestMode[] = ['active', 'both', 'cliente', 'balcao', 'usb', 'network'];
+    const mode: AgentTestMode = validModes.includes(rawMode as AgentTestMode)
+      ? (rawMode as AgentTestMode)
+      : 'active';
 
     const jobs = queueTestJobForAgent(storeInfo, mode);
+    if (jobs.length === 0) {
+      return res.json({
+        success: false,
+        message: 'Nenhuma impressora está ativada no painel. Ative pelo menos uma impressora para testar.'
+      });
+    }
+
     const labelSummary = jobs.map(j => j.targetLabel).join(' + ');
     res.json({
       success: true,
-      message: `Cupom de teste enfileirado para: ${labelSummary}!`,
+      message: `Cupom de teste (1 via) enfileirado para: ${labelSummary}!`,
       jobId: jobs[0]?.id,
       jobIds: jobs.map(j => j.id)
     });
   });
 
   // 6. Script PowerShell direto para rodar sem bloqueio do Controle Inteligente do Windows 11
-  // Comando 1-linha: powershell -NoProfile -ExecutionPolicy Bypass -Command "irm '<URL>/api/printer-agent/script.ps1' | iex"
   app.get('/api/printer-agent/script.ps1', (req: Request, res: Response) => {
     const host = req.get('x-forwarded-host') || req.get('host') || 'localhost:3000';
     const protocol = req.protocol === 'https' || req.get('x-forwarded-proto') === 'https' ? 'https' : 'http';
     const baseUrl = `${protocol}://${host}`;
     const storeInfo = getStoreInfo?.() || {};
-    const usbPrinter = resolveConfiguredUsbPrinter(storeInfo);
-    const { ip: networkIp, port: networkPort } = resolveConfiguredNetworkPrinter(storeInfo);
+    const printers = resolveAgentPrinters(storeInfo);
 
-    const psScript = buildPowerShellAgentScript(baseUrl, usbPrinter, networkIp, networkPort);
+    const psScript = buildPowerShellAgentScript(baseUrl, printers);
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.send(psScript);
   });
 
-  // 7. Download do Arquivo em Lote (.BAT) v2.0 para Windows
+  // 7. Download do Arquivo em Lote (.BAT) v3.0 para Windows
   app.get('/api/printer-agent/download/bat', (req: Request, res: Response) => {
     const host = req.get('x-forwarded-host') || req.get('host') || 'localhost:3000';
     const protocol = req.protocol === 'https' || req.get('x-forwarded-proto') === 'https' ? 'https' : 'http';
     const baseUrl = `${protocol}://${host}`;
     const storeInfo = getStoreInfo?.() || {};
-    const usbPrinter = resolveConfiguredUsbPrinter(storeInfo);
-    const { ip: printerIp, port: printerPort } = resolveConfiguredNetworkPrinter(storeInfo);
+    const printers = resolveAgentPrinters(storeInfo);
+    const balcaoLabel = printers.balcao.mode === 'network'
+      ? `${printers.balcao.ip}:${printers.balcao.port}`
+      : printers.balcao.name;
 
     const batScript = `@echo off
 chcp 65001 >nul
-title BALBEC - Agente Dual Impressao (USB + Rede IP)
+title BALBEC - Agente Automatico de Impressao (CLIENTE / BALCAO)
 cls
 color 0E
 
 echo ==============================================================================
-echo          BALBEC - AGENTE AUTOMATICO DUAL IMPRESSORA (USB + REDE IP)
+echo          BALBEC - AGENTE AUTOMATICO DE IMPRESSAO (1 VIA POR IMPRESSORA)
 echo ==============================================================================
 echo.
-echo  Servidor em Nuvem   : ${baseUrl}
-echo  Impressora 1 (USB)  : ${usbPrinter}
-echo  Impressora 2 (Rede) : ${printerIp}:${printerPort}
+echo  Servidor em Nuvem          : ${baseUrl}
+echo  Impressora 1 (Via Cliente) : ${printers.cliente.name} [${printers.cliente.enabled ? 'ATIVA' : 'DESATIVADA'}]
+echo  Impressora 2 (Via Balcao)  : ${balcaoLabel} [${printers.balcao.enabled ? 'ATIVA' : 'DESATIVADA'}]
 echo.
 echo  [+] Mantenha esta janela aberta (pode minimizar).
-echo  [+] Todo pedido novo sera impresso nas DUAS impressoras automaticamente!
+echo  [+] Cada pedido novo sai em 1 via automaticamente nas impressoras ativas!
 echo.
 echo ==============================================================================
 echo.

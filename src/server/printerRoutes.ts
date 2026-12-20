@@ -440,8 +440,8 @@ export async function printOrderToNetworkPrinter(
   }
 
   try {
-    const escPosBuffer = buildOrderEscPosBuffer(order, storeInfo, 'cliente');
-    console.log(`[Printer Network] Enviando pedido #${order?.id} (Via Cliente - ${escPosBuffer.length} bytes) para ${targetIp}:${targetPort}...`);
+    const escPosBuffer = buildOrderEscPosBuffer(order, storeInfo, 'balcao');
+    console.log(`[Printer Network] Enviando pedido #${order?.id} (Via Balcão - ${escPosBuffer.length} bytes) para ${targetIp}:${targetPort}...`);
     return await sendRawToNetworkPrinter(targetIp, targetPort, escPosBuffer, 4000);
   } catch (err: any) {
     console.error(`[Printer Network] Erro ao imprimir pedido #${order?.id}:`, err);

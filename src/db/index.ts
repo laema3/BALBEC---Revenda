@@ -489,21 +489,26 @@ export async function ensureTablesExist() {
       in_store_max_radius_meters INTEGER DEFAULT 150,
       in_store_pin_validation BOOLEAN DEFAULT FALSE,
       in_store_pin_code TEXT DEFAULT '1234',
-      preferred_printer_name TEXT DEFAULT 'EPSON TM-T20X (Rede 192.168.0.90)',
+      preferred_printer_name TEXT DEFAULT 'CLIENTE',
       printer_cut_mode TEXT DEFAULT 'partial',
-      printer_copies INTEGER DEFAULT 2,
+      printer_copies INTEGER DEFAULT 1,
       totem_printer_cut_mode TEXT DEFAULT 'partial',
-      totem_printer_copies INTEGER DEFAULT 2,
+      totem_printer_copies INTEGER DEFAULT 1,
       totem_printer_bottom_space_cm DOUBLE PRECISION DEFAULT 2.5,
       windows_printer_cut_mode TEXT DEFAULT 'partial',
-      windows_printer_copies INTEGER DEFAULT 2,
+      windows_printer_copies INTEGER DEFAULT 1,
       windows_printer_bottom_space_cm DOUBLE PRECISION DEFAULT 8.0,
       configured_printers TEXT DEFAULT '[]',
-      caixa_printer_name TEXT DEFAULT 'EPSON TM-T20X (Rede 192.168.0.90)',
+      caixa_printer_name TEXT DEFAULT 'CLIENTE',
       auto_print_orders_on_caixa BOOLEAN DEFAULT TRUE,
-      printer_connection_type TEXT DEFAULT 'network',
-      network_printer_ip TEXT DEFAULT '192.168.0.90',
+      printer_connection_type TEXT DEFAULT 'windows',
+      network_printer_ip TEXT DEFAULT '192.168.0.171',
       network_printer_port INTEGER DEFAULT 9100,
+      cliente_printer_enabled BOOLEAN DEFAULT TRUE,
+      cliente_printer_name TEXT DEFAULT 'CLIENTE',
+      balcao_printer_enabled BOOLEAN DEFAULT FALSE,
+      balcao_printer_name TEXT DEFAULT 'BALCAO',
+      balcao_printer_mode TEXT DEFAULT 'usb',
       mercado_pago_enabled BOOLEAN DEFAULT TRUE,
       mercado_pago_access_token TEXT DEFAULT '',
       mercado_pago_public_key TEXT DEFAULT '',
@@ -667,6 +672,11 @@ export async function ensureTablesExist() {
     ALTER TABLE store_info ADD COLUMN IF NOT EXISTS salgado_prep_assado_enabled BOOLEAN DEFAULT TRUE;
     ALTER TABLE store_info ADD COLUMN IF NOT EXISTS salgado_prep_frito_congelado_enabled BOOLEAN DEFAULT TRUE;
     ALTER TABLE store_info ADD COLUMN IF NOT EXISTS salgado_prep_assado_congelado_enabled BOOLEAN DEFAULT TRUE;
+    ALTER TABLE store_info ADD COLUMN IF NOT EXISTS cliente_printer_enabled BOOLEAN DEFAULT TRUE;
+    ALTER TABLE store_info ADD COLUMN IF NOT EXISTS cliente_printer_name TEXT DEFAULT 'CLIENTE';
+    ALTER TABLE store_info ADD COLUMN IF NOT EXISTS balcao_printer_enabled BOOLEAN DEFAULT FALSE;
+    ALTER TABLE store_info ADD COLUMN IF NOT EXISTS balcao_printer_name TEXT DEFAULT 'BALCAO';
+    ALTER TABLE store_info ADD COLUMN IF NOT EXISTS balcao_printer_mode TEXT DEFAULT 'usb';
     ALTER TABLE store_info ADD COLUMN IF NOT EXISTS updated_at BIGINT;
     ALTER TABLE categories ADD COLUMN IF NOT EXISTS updated_at BIGINT;
     ALTER TABLE categories ADD COLUMN IF NOT EXISTS manual_fields JSONB DEFAULT '[]'::jsonb;

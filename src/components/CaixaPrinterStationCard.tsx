@@ -77,9 +77,13 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
   const [showInstructions, setShowInstructions] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [agentStatus, setAgentStatus] = useState<PrinterAgentStatusResponse>({ isOnline: false });
-  const [isTriggeringAgentTest, setIsTriggeringAgentTest] = useState<'both' | 'usb' | 'network' | null>(null);
+  const [isTriggeringAgentTest, setIsTriggeringAgentTest] = useState<'active' | 'both' | 'cliente' | 'balcao' | null>(null);
   const [showAgentDetails, setShowAgentDetails] = useState(false);
-  const [usbPrinterInput, setUsbPrinterInput] = useState('PADRAO_WINDOWS');
+  const [clientePrinterEnabled, setClientePrinterEnabled] = useState(true);
+  const [clientePrinterInput, setClientePrinterInput] = useState('CLIENTE');
+  const [balcaoPrinterEnabled, setBalcaoPrinterEnabled] = useState(false);
+  const [balcaoPrinterInput, setBalcaoPrinterInput] = useState('BALCAO');
+  const [balcaoPrinterMode, setBalcaoPrinterMode] = useState<'usb' | 'network'>('usb');
   const [copiedPsCommand, setCopiedPsCommand] = useState(false);
   const [isTestingDrawer, setIsTestingDrawer] = useState(false);
   const [showDrawerGuide, setShowDrawerGuide] = useState(false);
@@ -91,14 +95,19 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
     const netConf = getNetworkPrinterConfig(storeInfo);
     setNetworkIp(netConf.ip || '192.168.0.171');
     setNetworkPort(netConf.port || 9100);
-    setConnectionType(storeInfo?.printerConnectionType === 'windows' ? 'windows' : 'network');
+    setConnectionType(storeInfo?.printerConnectionType === 'network' ? 'network' : 'windows');
 
-    const rawUsb = (storeInfo?.caixaPrinterName || '').trim();
-    const cleanUsb = (!rawUsb || /\(Rede|\b192\.168\./i.test(rawUsb)) ? 'PADRAO_WINDOWS' : rawUsb;
-    setUsbPrinterInput(cleanUsb);
+    setClientePrinterEnabled(storeInfo?.clientePrinterEnabled !== false);
+    const rawCliente = (storeInfo?.clientePrinterName || '').trim();
+    setClientePrinterInput(rawCliente || 'CLIENTE');
+
+    setBalcaoPrinterEnabled(storeInfo?.balcaoPrinterEnabled === true);
+    const rawBalcao = (storeInfo?.balcaoPrinterName || '').trim();
+    setBalcaoPrinterInput(rawBalcao || 'BALCAO');
+    setBalcaoPrinterMode(storeInfo?.balcaoPrinterMode === 'network' ? 'network' : 'usb');
 
     const local = getLocalCaixaPrinter();
-    const current = local || storeInfo?.caixaPrinterName || storeInfo?.preferredPrinterName || 'PADRAO_WINDOWS';
+    const current = local || storeInfo?.clientePrinterName || storeInfo?.caixaPrinterName || storeInfo?.preferredPrinterName || 'CLIENTE';
     setSelectedPrinterName(current);
     setCustomPrinterInput(current);
 
@@ -124,39 +133,109 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
     };
   }, [storeInfo]);
 
-  const handleSaveDualPrinters = async () => {
-    const cleanUsb = usbPrinterInput.trim() || 'PADRAO_WINDOWS';
+  const normalizePrinterMatchKey = (name: string) =>
+    String(name || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim()
+      .toUpperCase();
+
+  const findDetectedWindowsPrinter = (requestedName: string): string | null => {
+    const installed = agentStatus.installedPrinters || [];
+    if (!installed.length) return null;
+    const key = normalizePrinterMatchKey(requestedName);
+    if (!key || key === 'PADRAO_WINDOWS') return agentStatus.activeUsbPrinter || installed[0] || null;
+    const exact = installed.find((p) => normalizePrinterMatchKey(p) === key);
+    if (exact) return exact;
+    const partial = installed.find((p) => normalizePrinterMatchKey(p).includes(key));
+    return partial || null;
+  };
+
+  const detectedClienteMatch = findDetectedWindowsPrinter(clientePrinterInput);
+  const detectedBalcaoMatch = findDetectedWindowsPrinter(balcaoPrinterInput);
+
+  const persistAgentPrintersConfig = async (overrides?: {
+    clienteEnabled?: boolean;
+    clienteName?: string;
+    balcaoEnabled?: boolean;
+    balcaoName?: string;
+    balcaoMode?: 'usb' | 'network';
+  }) => {
+    const finalClienteEnabled = overrides?.clienteEnabled ?? clientePrinterEnabled;
+    const finalClienteName = (overrides?.clienteName ?? clientePrinterInput).trim() || 'CLIENTE';
+    const finalBalcaoEnabled = overrides?.balcaoEnabled ?? balcaoPrinterEnabled;
+    const finalBalcaoName = (overrides?.balcaoName ?? balcaoPrinterInput).trim() || 'BALCAO';
+    const finalBalcaoMode = overrides?.balcaoMode ?? balcaoPrinterMode;
     const cleanIp = networkIp.trim() || '192.168.0.171';
     const cleanPort = Number(networkPort) || 9100;
 
     setIsSaving(true);
     setNetworkPrinterConfig(cleanIp, cleanPort);
-    setLocalCaixaPrinter(cleanUsb);
+    setLocalCaixaPrinter(finalClienteName);
     setIsAutoPrint(true);
     localStorage.setItem('balbec_auto_print_caixa', 'true');
 
     try {
       if (onUpdateStoreInfo) {
         await onUpdateStoreInfo({
-          caixaPrinterName: cleanUsb,
+          clientePrinterEnabled: finalClienteEnabled,
+          clientePrinterName: finalClienteName,
+          balcaoPrinterEnabled: finalBalcaoEnabled,
+          balcaoPrinterName: finalBalcaoName,
+          balcaoPrinterMode: finalBalcaoMode,
+          caixaPrinterName: finalClienteName,
+          preferredPrinterName: finalClienteName,
+          printerConnectionType: 'windows',
+          printerCopies: 1,
+          windowsPrinterCopies: 1,
+          totemPrinterCopies: 1,
           networkPrinterIp: cleanIp,
           networkPrinterPort: cleanPort,
           autoPrintOrdersOnCaixa: true
         });
       }
+
+      const activeSummary: string[] = [];
+      if (finalClienteEnabled) {
+        activeSummary.push(`${finalClienteName} (1 via Cliente)`);
+      }
+      if (finalBalcaoEnabled) {
+        activeSummary.push(
+          finalBalcaoMode === 'network'
+            ? `Rede ${cleanIp}:${cleanPort} (1 via Balcão)`
+            : `${finalBalcaoName} (1 via Balcão)`
+        );
+      }
+
       setFeedbackMsg({
         type: 'success',
-        text: `Configuração salva! Todo pedido novo será enviado automaticamente para: USB (${cleanUsb === 'PADRAO_WINDOWS' ? 'Padrão do Windows' : cleanUsb}) + Rede (${cleanIp}:${cleanPort}).`
+        text: activeSummary.length > 0
+          ? `Configuração salva! Impressoras ativas no .bat: ${activeSummary.join(' + ')}.`
+          : 'Configuração salva! Nenhuma impressora está ativa no momento.'
       });
       setTimeout(() => setFeedbackMsg(null), 7000);
     } catch (err: any) {
       setFeedbackMsg({
         type: 'error',
-        text: err?.message || 'Erro ao salvar configuração das duas impressoras.'
+        text: err?.message || 'Erro ao salvar configuração das impressoras.'
       });
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const handleSaveDualPrinters = async () => {
+    await persistAgentPrintersConfig();
+  };
+
+  const handleToggleClientePrinter = async (enabled: boolean) => {
+    setClientePrinterEnabled(enabled);
+    await persistAgentPrintersConfig({ clienteEnabled: enabled });
+  };
+
+  const handleToggleBalcaoPrinter = async (enabled: boolean) => {
+    setBalcaoPrinterEnabled(enabled);
+    await persistAgentPrintersConfig({ balcaoEnabled: enabled });
   };
 
   const handleCopyPowerShellCommand = async () => {
@@ -179,7 +258,7 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
     }
   };
 
-  const handleTriggerAgentTest = async (mode: 'both' | 'usb' | 'network' = 'both') => {
+  const handleTriggerAgentTest = async (mode: 'active' | 'both' | 'cliente' | 'balcao' = 'active') => {
     setIsTriggeringAgentTest(mode);
     setFeedbackMsg(null);
     try {
@@ -187,7 +266,7 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
       if (res.success) {
         setFeedbackMsg({
           type: 'success',
-          text: `${res.message} A impressão sairá em segundos se a janela do Agente estiver aberta.`
+          text: `${res.message} A impressão sairá em segundos se a janela do .bat estiver aberta.`
         });
       } else {
         setFeedbackMsg({
@@ -500,7 +579,7 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
         </button>
       </div>
 
-      {/* Bloco Principal: Agente Windows de Segundo Plano — Dual Impressora (USB + Rede IP Fixo) */}
+      {/* Bloco Principal: Agente Windows (.bat) — 1 Via por Impressora (CLIENTE + BALCAO) */}
       <div className={`p-4 sm:p-5 rounded-2xl border-2 transition-all shadow-sm space-y-4 ${
         agentStatus.isOnline
           ? 'bg-gradient-to-br from-emerald-50 via-white to-teal-50/70 border-emerald-400'
@@ -518,17 +597,17 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="font-black text-sm sm:text-base text-stone-900">
-                  Impressão Automática em 2 Impressoras (USB + Rede IP)
+                  Impressão Automática (.bat) — 1 Via por Impressora
                 </span>
                 {agentStatus.isOnline ? (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300">
                     <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                    ESCUTANDO ONLINE ({agentStatus.hostname || 'Caixa PC'}) • v{agentStatus.version || '2.0'}
+                    ESCUTANDO ONLINE ({agentStatus.hostname || 'Caixa PC'}) • v{agentStatus.version || '3.0'}
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
                     <span className="w-2 h-2 rounded-full bg-amber-500"></span>
-                    AGUARDANDO JANELA DO AGENTE
+                    AGUARDANDO JANELA DO .BAT
                   </span>
                 )}
               </div>
@@ -536,13 +615,13 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
               <p className="text-xs text-stone-600 mt-1 leading-relaxed">
                 {agentStatus.isOnline ? (
                   <>
-                    Janela do agente ativa há <strong>{agentStatus.secondsAgo ?? 0}s</strong>. Todo pedido novo que chegar no sistema é impresso{' '}
-                    <strong>automaticamente nas 2 impressoras simultaneamente</strong>, sem clicar em nada e com corte entre as vias.
+                    Janela do agente ativa há <strong>{agentStatus.secondsAgo ?? 0}s</strong>. Cada pedido novo imprime{' '}
+                    <strong>apenas 1 via</strong> em cada impressora ativada abaixo (<strong>CLIENTE</strong> e/ou <strong>BALCAO</strong>).
                   </>
                 ) : (
                   <>
-                    Deixe a janela do agente aberta em segundo plano no Windows do Caixa. Assim que qualquer pedido novo chegar, ele imprime{' '}
-                    <strong>automaticamente na impressora USB e na impressora de Rede (IP fixo)</strong> sem intervenção do operador.
+                    Instale uma impressora por vez: deixe <strong>CLIENTE</strong> ativa agora (1 via Cliente) e ative{' '}
+                    <strong>BALCAO</strong> (1 via Balcão) quando instalar a segunda impressora no Windows.
                   </>
                 )}
               </p>
@@ -572,46 +651,81 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
           </div>
         </div>
 
-        {/* Configuração das 2 Impressoras (USB + Rede IP Fixo) */}
+        {/* Configuração das 2 Impressoras Independentes (CLIENTE + BALCAO) */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-          {/* Impressora 1: Cabo USB — Via Balcão Completa */}
-          <div className="bg-white rounded-xl border border-stone-200 p-3.5 space-y-2.5 shadow-2xs">
-            <div className="flex items-center justify-between gap-2">
+          {/* Impressora 1: CLIENTE — 1 Via Cliente Resumida */}
+          <div className={`rounded-xl border-2 p-3.5 space-y-2.5 shadow-2xs transition-all ${
+            clientePrinterEnabled
+              ? 'bg-white border-emerald-300'
+              : 'bg-stone-50/90 border-stone-200 opacity-80'
+          }`}>
+            <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-lg bg-orange-100 text-orange-700 flex items-center justify-center">
+                <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                  clientePrinterEnabled ? 'bg-blue-100 text-blue-700' : 'bg-stone-200 text-stone-500'
+                }`}>
                   <Usb className="w-4 h-4" />
                 </div>
                 <div>
                   <div className="text-xs font-black text-stone-900 flex items-center gap-1.5 flex-wrap">
-                    <span>Impressora 1 — Porta USB</span>
-                    <span className="text-[10px] font-black uppercase bg-orange-100 text-orange-800 px-1.5 py-0.5 rounded">
-                      1 Via • Balcão Completa
+                    <span>Impressora 1 — CLIENTE</span>
+                    <span className="text-[10px] font-black uppercase bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded">
+                      1 Via • Via Cliente
                     </span>
                   </div>
-                  <div className="text-[10px] text-stone-500">Sai completa com preços, total, pagamento e observações</div>
+                  <div className="text-[10px] text-stone-500">
+                    Apenas 1 cópia resumida (sem preços, total, pagamento ou observações)
+                  </div>
                 </div>
               </div>
-              {agentStatus.isOnline && agentStatus.activeUsbPrinter && (
-                <span className="text-[10px] font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-md truncate max-w-[160px]" title={agentStatus.activeUsbPrinter}>
-                  {agentStatus.activeUsbPrinter}
-                </span>
+
+              <label className="relative inline-flex items-center cursor-pointer shrink-0" title={clientePrinterEnabled ? 'Desativar impressora CLIENTE' : 'Ativar impressora CLIENTE'}>
+                <input
+                  type="checkbox"
+                  checked={clientePrinterEnabled}
+                  disabled={isSaving}
+                  onChange={(e) => handleToggleClientePrinter(e.target.checked)}
+                  className="sr-only peer"
+                />
+                <div className="w-10 h-5 bg-stone-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-stone-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600"></div>
+              </label>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 text-[10px]">
+              <span className={`font-black uppercase px-2 py-0.5 rounded ${
+                clientePrinterEnabled
+                  ? 'bg-emerald-100 text-emerald-800'
+                  : 'bg-stone-200 text-stone-600'
+              }`}>
+                {clientePrinterEnabled ? 'Ativa no .bat' : 'Desativada'}
+              </span>
+              {agentStatus.isOnline && (
+                detectedClienteMatch ? (
+                  <span className="font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded truncate max-w-[200px]" title={`Detectada no Windows: ${detectedClienteMatch}`}>
+                    ✓ Detectada: {detectedClienteMatch}
+                  </span>
+                ) : (
+                  <span className="font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded truncate max-w-[210px]">
+                    Nome "{clientePrinterInput}" não encontrado ainda
+                  </span>
+                )
               )}
             </div>
 
             {agentStatus.installedPrinters && agentStatus.installedPrinters.length > 0 && (
               <select
                 value={
-                  usbPrinterInput === 'PADRAO_WINDOWS' ||
-                  agentStatus.installedPrinters.includes(usbPrinterInput)
-                    ? usbPrinterInput
+                  clientePrinterInput === 'PADRAO_WINDOWS' ||
+                  agentStatus.installedPrinters.includes(clientePrinterInput)
+                    ? clientePrinterInput
                     : '__CUSTOM__'
                 }
                 onChange={(e) => {
                   if (e.target.value !== '__CUSTOM__') {
-                    setUsbPrinterInput(e.target.value);
+                    setClientePrinterInput(e.target.value);
                   }
                 }}
-                className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 text-xs font-bold text-stone-800 focus:ring-2 focus:ring-orange-500 outline-none cursor-pointer"
+                className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 text-xs font-bold text-stone-800 focus:ring-2 focus:ring-blue-500 outline-none cursor-pointer"
               >
                 <option value="PADRAO_WINDOWS">Impressora Padrão do Windows (Automático)</option>
                 <optgroup label="Impressoras detectadas no Windows do Caixa">
@@ -621,78 +735,178 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
                     </option>
                   ))}
                 </optgroup>
-                <option value="__CUSTOM__">Usar nome digitado abaixo...</option>
+                <option value="__CUSTOM__">Usar nome digitado abaixo ({clientePrinterInput})</option>
               </select>
             )}
 
             <div className="space-y-1">
               <label className="block text-[10px] font-bold text-stone-500 uppercase tracking-wide">
-                Nome da Impressora USB no Windows (ou PADRAO_WINDOWS)
+                Nome da Impressora no Windows (Padrão: CLIENTE)
               </label>
               <input
                 type="text"
-                value={usbPrinterInput}
-                onChange={(e) => setUsbPrinterInput(e.target.value)}
-                placeholder="Ex: PADRAO_WINDOWS, Elgin i9, EPSON TM-T20X..."
-                className="w-full font-mono text-xs font-bold bg-stone-50 border border-stone-300 rounded-lg px-3 py-2 text-stone-900 focus:ring-2 focus:ring-orange-500 outline-none"
+                value={clientePrinterInput}
+                onChange={(e) => setClientePrinterInput(e.target.value)}
+                placeholder="CLIENTE"
+                className="w-full font-mono text-xs font-bold bg-stone-50 border border-stone-300 rounded-lg px-3 py-2 text-stone-900 focus:ring-2 focus:ring-blue-500 outline-none"
               />
             </div>
           </div>
 
-          {/* Impressora 2: Rede IP Fixo — Via Cliente Resumida */}
-          <div className="bg-white rounded-xl border border-stone-200 p-3.5 space-y-2.5 shadow-2xs">
-            <div className="flex items-center justify-between gap-2">
+          {/* Impressora 2: BALCAO — 1 Via Balcão Completa (Desativada até ser instalada) */}
+          <div className={`rounded-xl border-2 p-3.5 space-y-2.5 shadow-2xs transition-all ${
+            balcaoPrinterEnabled
+              ? 'bg-white border-orange-300'
+              : 'bg-stone-50/90 border-dashed border-stone-300'
+          }`}>
+            <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center">
-                  <Network className="w-4 h-4" />
+                <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                  balcaoPrinterEnabled ? 'bg-orange-100 text-orange-700' : 'bg-stone-200 text-stone-500'
+                }`}>
+                  {balcaoPrinterMode === 'network' ? <Network className="w-4 h-4" /> : <Usb className="w-4 h-4" />}
                 </div>
                 <div>
                   <div className="text-xs font-black text-stone-900 flex items-center gap-1.5 flex-wrap">
-                    <span>Impressora 2 — Rede (IP Fixo)</span>
-                    <span className="text-[10px] font-black uppercase bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded">
-                      1 Via • Cliente Resumida
+                    <span>Impressora 2 — BALCAO</span>
+                    <span className="text-[10px] font-black uppercase bg-orange-100 text-orange-800 px-1.5 py-0.5 rounded">
+                      1 Via • Via Balcão Completa
                     </span>
                   </div>
-                  <div className="text-[10px] text-stone-500">Sem preços, códigos, total, pagamento ou observações</div>
+                  <div className="text-[10px] text-stone-500">
+                    Apenas 1 cópia completa (preços, total, pagamento e observações)
+                  </div>
                 </div>
               </div>
-              <span className="text-[10px] font-mono font-bold bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-md">
-                {networkIp}:{networkPort}
-              </span>
+
+              <label className="relative inline-flex items-center cursor-pointer shrink-0" title={balcaoPrinterEnabled ? 'Desativar impressora BALCAO' : 'Ativar impressora BALCAO quando instalar'}>
+                <input
+                  type="checkbox"
+                  checked={balcaoPrinterEnabled}
+                  disabled={isSaving}
+                  onChange={(e) => handleToggleBalcaoPrinter(e.target.checked)}
+                  className="sr-only peer"
+                />
+                <div className="w-10 h-5 bg-stone-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-stone-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-orange-600"></div>
+              </label>
             </div>
 
-            <div className="grid grid-cols-3 gap-2 pt-0.5">
-              <div className="col-span-2 space-y-1">
-                <label className="block text-[10px] font-bold text-stone-500 uppercase tracking-wide">
-                  Endereço IP Fixo da Impressora
-                </label>
-                <input
-                  type="text"
-                  value={networkIp}
-                  onChange={(e) => setNetworkIp(e.target.value)}
-                  placeholder="Ex: 192.168.0.171"
-                  className="w-full font-mono text-xs font-bold bg-stone-50 border border-stone-300 rounded-lg px-3 py-2 text-stone-900 focus:ring-2 focus:ring-blue-500 outline-none"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="block text-[10px] font-bold text-stone-500 uppercase tracking-wide">
-                  Porta TCP
-                </label>
-                <input
-                  type="number"
-                  value={networkPort}
-                  onChange={(e) => setNetworkPort(Number(e.target.value) || 9100)}
-                  className="w-full font-mono text-xs font-bold bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 text-stone-900 text-center focus:ring-2 focus:ring-blue-500 outline-none"
-                />
+            <div className="flex items-center justify-between gap-2 text-[10px] flex-wrap">
+              <span className={`font-black uppercase px-2 py-0.5 rounded ${
+                balcaoPrinterEnabled
+                  ? 'bg-orange-100 text-orange-800'
+                  : 'bg-stone-200 text-stone-600'
+              }`}>
+                {balcaoPrinterEnabled ? 'Ativa no .bat' : 'Desativada (ative quando instalar)'}
+              </span>
+
+              <div className="flex items-center gap-1 bg-stone-100 p-0.5 rounded-lg border border-stone-200">
+                <button
+                  type="button"
+                  onClick={() => setBalcaoPrinterMode('usb')}
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition-all ${
+                    balcaoPrinterMode === 'usb' ? 'bg-white text-stone-900 shadow-2xs' : 'text-stone-500 hover:text-stone-800'
+                  }`}
+                >
+                  USB / Windows
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBalcaoPrinterMode('network')}
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition-all ${
+                    balcaoPrinterMode === 'network' ? 'bg-white text-stone-900 shadow-2xs' : 'text-stone-500 hover:text-stone-800'
+                  }`}
+                >
+                  Rede IP
+                </button>
               </div>
             </div>
-            <p className="text-[10px] text-stone-500 leading-snug">
-              Imprime via protocolo RAW TCP/IP (porta padrão 9100) sem precisar instalar driver de rede no Windows.
-            </p>
+
+            {balcaoPrinterMode === 'usb' ? (
+              <>
+                {agentStatus.isOnline && balcaoPrinterEnabled && (
+                  <div className="text-[10px]">
+                    {detectedBalcaoMatch ? (
+                      <span className="font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded inline-block">
+                        ✓ Detectada no Windows: {detectedBalcaoMatch}
+                      </span>
+                    ) : (
+                      <span className="font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded inline-block">
+                        Impressora "{balcaoPrinterInput}" ainda não encontrada no Windows
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {agentStatus.installedPrinters && agentStatus.installedPrinters.length > 0 && (
+                  <select
+                    value={
+                      agentStatus.installedPrinters.includes(balcaoPrinterInput)
+                        ? balcaoPrinterInput
+                        : '__CUSTOM__'
+                    }
+                    onChange={(e) => {
+                      if (e.target.value !== '__CUSTOM__') {
+                        setBalcaoPrinterInput(e.target.value);
+                      }
+                    }}
+                    className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 text-xs font-bold text-stone-800 focus:ring-2 focus:ring-orange-500 outline-none cursor-pointer"
+                  >
+                    <optgroup label="Impressoras detectadas no Windows do Caixa">
+                      {agentStatus.installedPrinters.map((printerName) => (
+                        <option key={printerName} value={printerName}>
+                          {printerName}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <option value="__CUSTOM__">Usar nome digitado abaixo ({balcaoPrinterInput})</option>
+                  </select>
+                )}
+
+                <div className="space-y-1">
+                  <label className="block text-[10px] font-bold text-stone-500 uppercase tracking-wide">
+                    Nome da 2ª Impressora no Windows (Padrão: BALCAO)
+                  </label>
+                  <input
+                    type="text"
+                    value={balcaoPrinterInput}
+                    onChange={(e) => setBalcaoPrinterInput(e.target.value)}
+                    placeholder="BALCAO"
+                    className="w-full font-mono text-xs font-bold bg-stone-50 border border-stone-300 rounded-lg px-3 py-2 text-stone-900 focus:ring-2 focus:ring-orange-500 outline-none"
+                  />
+                </div>
+              </>
+            ) : (
+              <div className="grid grid-cols-3 gap-2 pt-0.5">
+                <div className="col-span-2 space-y-1">
+                  <label className="block text-[10px] font-bold text-stone-500 uppercase tracking-wide">
+                    Endereço IP Fixo da Impressora BALCAO
+                  </label>
+                  <input
+                    type="text"
+                    value={networkIp}
+                    onChange={(e) => setNetworkIp(e.target.value)}
+                    placeholder="Ex: 192.168.0.171"
+                    className="w-full font-mono text-xs font-bold bg-stone-50 border border-stone-300 rounded-lg px-3 py-2 text-stone-900 focus:ring-2 focus:ring-orange-500 outline-none"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-[10px] font-bold text-stone-500 uppercase tracking-wide">
+                    Porta TCP
+                  </label>
+                  <input
+                    type="number"
+                    value={networkPort}
+                    onChange={(e) => setNetworkPort(Number(e.target.value) || 9100)}
+                    className="w-full font-mono text-xs font-bold bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 text-stone-900 text-center focus:ring-2 focus:ring-orange-500 outline-none"
+                  />
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Barra de Salvar, Iniciar Janela do Agente e Testar Impressoras */}
+        {/* Barra de Salvar, Baixar .bat e Testar Impressoras */}
         <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
           <div className="flex items-center gap-2 flex-wrap">
             <button
@@ -702,74 +916,78 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
               className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white rounded-xl text-xs font-black transition-all shadow-xs cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
             >
               <Check className="w-3.5 h-3.5" />
-              <span>{isSaving ? 'Salvando...' : 'Salvar 2 Impressoras'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleCopyPowerShellCommand}
-              className="px-3.5 py-2 bg-stone-900 hover:bg-black active:scale-[0.98] text-white rounded-xl text-xs font-black transition-all shadow-xs cursor-pointer flex items-center gap-1.5"
-              title="Copia o comando para abrir a janela do agente no PowerShell do Windows 11 sem bloqueio do Controle Inteligente"
-            >
-              {copiedPsCommand ? (
-                <Check className="w-3.5 h-3.5 text-emerald-400" />
-              ) : (
-                <Copy className="w-3.5 h-3.5 text-amber-400" />
-              )}
-              <span>
-                {copiedPsCommand
-                  ? 'Comando Copiado!'
-                  : 'Copiar Comando PowerShell (Windows 11)'}
-              </span>
+              <span>{isSaving ? 'Salvando...' : 'Salvar Configuração'}</span>
             </button>
 
             <button
               type="button"
               onClick={downloadWindowsAgentBat}
-              className="px-3 py-2 bg-white hover:bg-stone-100 text-stone-800 border border-stone-300 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
-              title="Baixar arquivo .bat (para PCs sem bloqueio do Controle Inteligente)"
+              className="px-3.5 py-2 bg-stone-900 hover:bg-black active:scale-[0.98] text-white rounded-xl text-xs font-black transition-all shadow-xs cursor-pointer flex items-center gap-1.5"
+              title="Baixar arquivo Iniciar-Agente-Balbec.bat para impressão automática"
             >
-              <Download className="w-3.5 h-3.5 text-stone-600" />
-              <span>Baixar .bat</span>
+              <Download className="w-3.5 h-3.5 text-amber-400" />
+              <span>Baixar .bat (Auto-Impressão)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCopyPowerShellCommand}
+              className="px-3 py-2 bg-white hover:bg-stone-100 text-stone-800 border border-stone-300 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
+              title="Copia o comando para abrir a janela do agente no PowerShell do Windows 11"
+            >
+              {copiedPsCommand ? (
+                <Check className="w-3.5 h-3.5 text-emerald-600" />
+              ) : (
+                <Copy className="w-3.5 h-3.5 text-stone-600" />
+              )}
+              <span>{copiedPsCommand ? 'Copiado!' : 'Comando PowerShell'}</span>
             </button>
           </div>
 
           <div className="flex items-center gap-1.5 flex-wrap">
             <button
               type="button"
-              onClick={() => handleTriggerAgentTest('both')}
-              disabled={isTriggeringAgentTest !== null}
+              onClick={() => handleTriggerAgentTest('active')}
+              disabled={isTriggeringAgentTest !== null || (!clientePrinterEnabled && !balcaoPrinterEnabled)}
               className="px-3.5 py-2 bg-orange-600 hover:bg-orange-700 active:scale-[0.98] text-white rounded-xl text-xs font-black transition-all shadow-xs cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
             >
               <Activity className="w-3.5 h-3.5" />
-              <span>{isTriggeringAgentTest === 'both' ? 'Enviando...' : 'Testar 2 Impressoras'}</span>
+              <span>
+                {isTriggeringAgentTest === 'active'
+                  ? 'Enviando...'
+                  : clientePrinterEnabled && balcaoPrinterEnabled
+                    ? 'Testar CLIENTE + BALCAO'
+                    : clientePrinterEnabled
+                      ? `Testar ${clientePrinterInput} (1 via)`
+                      : `Testar ${balcaoPrinterInput} (1 via)`}
+              </span>
             </button>
 
             <button
               type="button"
-              onClick={() => handleTriggerAgentTest('usb')}
-              disabled={isTriggeringAgentTest !== null}
-              className="px-2.5 py-2 bg-white hover:bg-orange-50 text-orange-800 border border-orange-200 rounded-xl text-[11px] font-bold transition-all cursor-pointer disabled:opacity-50"
-              title="Testa apenas a impressora USB (Via Balcão Completa)"
-            >
-              {isTriggeringAgentTest === 'usb' ? '...' : 'Só USB (Balcão)'}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleTriggerAgentTest('network')}
+              onClick={() => handleTriggerAgentTest('cliente')}
               disabled={isTriggeringAgentTest !== null}
               className="px-2.5 py-2 bg-white hover:bg-blue-50 text-blue-800 border border-blue-200 rounded-xl text-[11px] font-bold transition-all cursor-pointer disabled:opacity-50"
-              title="Testa apenas a impressora de Rede IP (Via Cliente Resumida)"
+              title="Testa apenas a impressora CLIENTE (1 Via Cliente Resumida)"
             >
-              {isTriggeringAgentTest === 'network' ? '...' : 'Só Rede IP (Cliente)'}
+              {isTriggeringAgentTest === 'cliente' ? '...' : 'Só CLIENTE'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleTriggerAgentTest('balcao')}
+              disabled={isTriggeringAgentTest !== null}
+              className="px-2.5 py-2 bg-white hover:bg-orange-50 text-orange-800 border border-orange-200 rounded-xl text-[11px] font-bold transition-all cursor-pointer disabled:opacity-50"
+              title="Testa apenas a impressora BALCAO (1 Via Balcão Completa)"
+            >
+              {isTriggeringAgentTest === 'balcao' ? '...' : 'Só BALCAO'}
             </button>
 
             <button
               type="button"
               onClick={() => setShowAgentDetails(!showAgentDetails)}
               className="p-2 text-stone-600 hover:text-stone-900 hover:bg-stone-200/60 rounded-xl transition-all cursor-pointer"
-              title="Como abrir a janela escutando pedidos no Windows 11"
+              title="Como usar o .bat com as impressoras CLIENTE e BALCAO"
             >
               {showAgentDetails ? <ChevronUp className="w-4 h-4" /> : <HelpCircle className="w-4 h-4 text-stone-500" />}
             </button>
@@ -780,7 +998,7 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
         {agentStatus.recentJobs && agentStatus.recentJobs.length > 0 && (
           <div className="bg-white/90 rounded-xl border border-stone-200 p-3 space-y-1.5">
             <div className="flex items-center justify-between text-[11px] font-bold text-stone-600">
-              <span>Últimas impressões automáticas pelo Agente</span>
+              <span>Últimas impressões automáticas pelo Agente (.bat)</span>
               <span className="font-mono text-stone-500">
                 Total: {agentStatus.totalPrinted || 0} • Na fila: {agentStatus.pendingCount || 0}
               </span>
@@ -802,11 +1020,11 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
                       <XCircle className="w-3.5 h-3.5 text-red-600 shrink-0" />
                     )}
                     <span className={`px-1.5 py-0.5 rounded font-black text-[9px] uppercase shrink-0 ${
-                      job.targetMode === 'usb'
+                      job.targetRole === 'balcao'
                         ? 'bg-orange-100 text-orange-800'
                         : 'bg-blue-100 text-blue-800'
                     }`}>
-                      {job.targetMode === 'usb' ? 'USB' : 'REDE'}
+                      {job.targetRole === 'balcao' ? 'BALCAO' : 'CLIENTE'}
                     </span>
                     <span className="font-bold truncate">#{job.orderNumber}</span>
                     <span className="text-stone-600 truncate">{job.targetLabel}</span>
@@ -822,27 +1040,21 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
           </div>
         )}
 
-        {/* Instruções de abertura sem bloqueio do Windows 11 */}
+        {/* Instruções passo a passo */}
         {showAgentDetails && (
           <div className="pt-3 border-t border-stone-200/70 text-xs text-stone-800 space-y-2.5">
             <div className="font-black text-stone-900">
-              Como deixar a janela escutando pedidos no Windows 11 (sem bloqueio do Controle Inteligente):
+              Como funciona com as duas impressoras (instalando uma por vez):
             </div>
             <ol className="list-decimal list-inside space-y-1.5 text-stone-700 leading-relaxed">
               <li>
-                Clique em <strong>"Copiar Comando PowerShell (Windows 11)"</strong> acima.
+                <strong>Agora (1ª impressora):</strong> renomeie sua impressora USB no Windows para <code>CLIENTE</code>, deixe a chave <strong>Impressora 1 — CLIENTE</strong> ligada e execute o arquivo <code>Iniciar-Agente-Balbec.bat</code>. Cada pedido sairá em <strong>apenas 1 via (Via Cliente)</strong>.
               </li>
               <li>
-                No computador do Caixa, aperte as teclas <code>Win + R</code>, digite <code>powershell</code> e aperte <strong>Enter</strong>.
+                <strong>Depois (2ª impressora):</strong> quando instalar a segunda impressora no Windows com o nome <code>BALCAO</code>, basta ligar a chave <strong>Impressora 2 — BALCAO</strong> aqui no painel — sem precisar mexer no <code>.bat</code>!
               </li>
               <li>
-                Cole o comando com <code>Ctrl + V</code> (ou clique com o botão direito na janela azul/preta) e aperte <strong>Enter</strong>.
-              </li>
-              <li>
-                A janela mostrará as impressoras detectadas e ficará escutando novos pedidos 24h. Pode <strong>minimizar</strong>!
-              </li>
-              <li>
-                Se mudar o nome da impressora USB ou o IP da impressora de rede aqui no painel e clicar em <strong>"Salvar 2 Impressoras"</strong>, o agente já usa a configuração nova no próximo pedido sem precisar reiniciar!
+                Se o Windows 11 bloquear o <code>.bat</code> pelo Controle Inteligente, clique em <strong>"Comando PowerShell"</strong>, abra <code>Win + R</code> → <code>powershell</code> → cole com <code>Ctrl + V</code> e aperte <strong>Enter</strong>.
               </li>
             </ol>
             <div className="bg-stone-900 text-amber-300 font-mono text-[11px] p-2.5 rounded-lg break-all select-all">

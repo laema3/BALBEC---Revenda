@@ -423,6 +423,11 @@ export interface StoreInfo {
   printerConnectionType?: 'network' | 'windows' | 'usb';
   networkPrinterIp?: string;
   networkPrinterPort?: number;
+  clientePrinterEnabled?: boolean;
+  clientePrinterName?: string;
+  balcaoPrinterEnabled?: boolean;
+  balcaoPrinterName?: string;
+  balcaoPrinterMode?: 'usb' | 'network';
   mercadoPagoEnabled?: boolean;
   mercadoPagoAccessToken?: string;
   mercadoPagoPublicKey?: string;
@@ -689,24 +694,29 @@ export const defaultStoreInfo: StoreInfo = {
   inStoreMaxRadiusMeters: 150,
   inStorePinValidation: false,
   inStorePinCode: '1234',
-  preferredPrinterName: 'HP LaserJet / Epson Padrão',
+  preferredPrinterName: 'CLIENTE',
   printerCutMode: 'partial',
-  printerCopies: 2,
+  printerCopies: 1,
   totemPrinterCutMode: 'partial',
-  totemPrinterCopies: 2,
+  totemPrinterCopies: 1,
   totemPrinterBottomSpaceCm: 2.5,
   windowsPrinterCutMode: 'partial',
-  windowsPrinterCopies: 2,
+  windowsPrinterCopies: 1,
   windowsPrinterBottomSpaceCm: 8.0,
   configuredPrinters: [
-    { id: 'p1', name: 'EPSON TM-T20X (Rede 192.168.0.171)', model: 'Epson Térmica 80mm (IP: 192.168.0.171)', isOrderPrinter: true, ip: '192.168.0.171' },
-    { id: 'p2', name: 'Elgin i9 (USB Balcão)', model: 'Térmica 80mm USB', isOrderPrinter: true }
+    { id: 'p1', name: 'CLIENTE', model: 'Impressora Térmica USB (Via Cliente)', isOrderPrinter: true },
+    { id: 'p2', name: 'BALCAO', model: 'Impressora Térmica USB (Via Balcão)', isOrderPrinter: true }
   ],
-  caixaPrinterName: 'PADRAO_WINDOWS',
+  caixaPrinterName: 'CLIENTE',
   autoPrintOrdersOnCaixa: true,
   printerConnectionType: 'windows',
   networkPrinterIp: '192.168.0.171',
   networkPrinterPort: 9100,
+  clientePrinterEnabled: true,
+  clientePrinterName: 'CLIENTE',
+  balcaoPrinterEnabled: false,
+  balcaoPrinterName: 'BALCAO',
+  balcaoPrinterMode: 'usb',
   deliveryScheduleEnabled: true,
   deliveryScheduleSlots: ['09:00', '09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30', '13:00', '13:30', '14:00', '14:30', '15:00', '15:30', '16:00', '16:30', '17:00', '17:30', '18:00', '18:30', '19:00', '19:30'],
   scheduleIntervalMinutes: 30,
@@ -752,10 +762,25 @@ const getInitialStoreInfo = (): StoreInfo => {
       info.networkPrinterPort = 9100;
     }
     if (!info.caixaPrinterName) {
-      info.caixaPrinterName = 'PADRAO_WINDOWS';
+      info.caixaPrinterName = 'CLIENTE';
     }
     if (!info.preferredPrinterName) {
-      info.preferredPrinterName = 'Impressora Padrão do Windows';
+      info.preferredPrinterName = 'CLIENTE';
+    }
+    if (info.clientePrinterEnabled === undefined) {
+      info.clientePrinterEnabled = true;
+    }
+    if (!info.clientePrinterName || !String(info.clientePrinterName).trim()) {
+      info.clientePrinterName = 'CLIENTE';
+    }
+    if (info.balcaoPrinterEnabled === undefined) {
+      info.balcaoPrinterEnabled = false;
+    }
+    if (!info.balcaoPrinterName || !String(info.balcaoPrinterName).trim()) {
+      info.balcaoPrinterName = 'BALCAO';
+    }
+    if (info.balcaoPrinterMode !== 'network' && info.balcaoPrinterMode !== 'usb') {
+      info.balcaoPrinterMode = 'usb';
     }
 
     // Migração local do agendamento: 30 em 30 minutos e capacidade 400 -> 200

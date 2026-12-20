@@ -102,24 +102,29 @@ const DEFAULT_STORE_INFO = {
   inStoreMaxRadiusMeters: 150,
   inStorePinValidation: false,
   inStorePinCode: '1234',
-  preferredPrinterName: 'HP LaserJet / Epson Padrão',
+  preferredPrinterName: 'CLIENTE',
   printerCutMode: 'partial',
-  printerCopies: 2,
+  printerCopies: 1,
   totemPrinterCutMode: 'partial',
-  totemPrinterCopies: 2,
+  totemPrinterCopies: 1,
   totemPrinterBottomSpaceCm: 2.5,
   windowsPrinterCutMode: 'partial',
-  windowsPrinterCopies: 2,
+  windowsPrinterCopies: 1,
   windowsPrinterBottomSpaceCm: 8.0,
   configuredPrinters: JSON.stringify([
-    { id: 'p1', name: 'EPSON TM-T20X (Rede 192.168.0.171)', model: 'Epson Térmica 80mm (IP: 192.168.0.171)', isOrderPrinter: true, ip: '192.168.0.171' },
-    { id: 'p2', name: 'Elgin i9 (USB Balcão)', model: 'Térmica 80mm USB', isOrderPrinter: true }
+    { id: 'p1', name: 'CLIENTE', model: 'Impressora Térmica USB (Via Cliente)', isOrderPrinter: true },
+    { id: 'p2', name: 'BALCAO', model: 'Impressora Térmica USB (Via Balcão)', isOrderPrinter: true }
   ]),
-  caixaPrinterName: 'PADRAO_WINDOWS',
+  caixaPrinterName: 'CLIENTE',
   autoPrintOrdersOnCaixa: true,
   printerConnectionType: 'windows',
   networkPrinterIp: '192.168.0.171',
   networkPrinterPort: 9100,
+  clientePrinterEnabled: true,
+  clientePrinterName: 'CLIENTE',
+  balcaoPrinterEnabled: false,
+  balcaoPrinterName: 'BALCAO',
+  balcaoPrinterMode: 'usb',
   mercadoPagoEnabled: true,
   mercadoPagoAccessToken: '',
   mercadoPagoPublicKey: '',
@@ -148,20 +153,39 @@ export function sanitizeStoreInfoPrinters(info: any) {
     info.networkPrinterPort = 9100;
   }
   if (!info.preferredPrinterName) {
-    info.preferredPrinterName = 'Impressora Padrão do Windows';
+    info.preferredPrinterName = 'CLIENTE';
   }
   if (!info.caixaPrinterName) {
-    info.caixaPrinterName = 'PADRAO_WINDOWS';
+    info.caixaPrinterName = 'CLIENTE';
+  }
+  if (info.clientePrinterEnabled === undefined) {
+    info.clientePrinterEnabled = true;
+  } else {
+    info.clientePrinterEnabled = info.clientePrinterEnabled !== false;
+  }
+  if (!info.clientePrinterName || !String(info.clientePrinterName).trim()) {
+    info.clientePrinterName = 'CLIENTE';
+  }
+  if (info.balcaoPrinterEnabled === undefined) {
+    info.balcaoPrinterEnabled = false;
+  } else {
+    info.balcaoPrinterEnabled = info.balcaoPrinterEnabled === true;
+  }
+  if (!info.balcaoPrinterName || !String(info.balcaoPrinterName).trim()) {
+    info.balcaoPrinterName = 'BALCAO';
+  }
+  if (info.balcaoPrinterMode !== 'network' && info.balcaoPrinterMode !== 'usb') {
+    info.balcaoPrinterMode = 'usb';
   }
 
-  if (info.totemPrinterCopies === undefined || info.totemPrinterCopies === 1) {
-    info.totemPrinterCopies = 2;
+  if (info.totemPrinterCopies === undefined) {
+    info.totemPrinterCopies = 1;
   }
   if (info.printerCopies === undefined) {
-    info.printerCopies = 2;
+    info.printerCopies = 1;
   }
   if (info.windowsPrinterCopies === undefined) {
-    info.windowsPrinterCopies = 2;
+    info.windowsPrinterCopies = 1;
   }
 
   // Migração de agendamento: horários de meia em meia hora (30 min) e capacidade de 400 -> 200
@@ -3145,17 +3169,22 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
     if (isAutoPrintEnabled) {
       queueOrderForAgent(newOrder, memStoreInfo);
 
-      const rawPrimaryIp = (memStoreInfo?.networkPrinterIp || '').trim();
-      const primaryIp = (!rawPrimaryIp || rawPrimaryIp === '192.168.1.200' || rawPrimaryIp === '192.168.0.90') ? '192.168.0.171' : rawPrimaryIp;
+      const shouldSendDirectNetwork =
+        memStoreInfo?.balcaoPrinterEnabled === true &&
+        memStoreInfo?.balcaoPrinterMode === 'network' &&
+        !isRailwayEnvironment;
 
-      // Tentativa direta via rede local (caso o servidor esteja rodando na mesma rede LAN)
-      if (primaryIp && !isRailwayEnvironment) {
-        printOrderToNetworkPrinter(newOrder, { ...memStoreInfo, networkPrinterIp: primaryIp }).then(printRes => {
-          if (printRes.success) {
-            console.log(`[Auto-Print Servidor] Pedido #${newOrder.id} impresso com sucesso na impressora ${primaryIp}!`);
-            markOrderAsPrintedOnServer(newOrder.id).catch(() => {});
-          }
-        }).catch(() => {});
+      if (shouldSendDirectNetwork) {
+        const rawPrimaryIp = (memStoreInfo?.networkPrinterIp || '').trim();
+        const primaryIp = (!rawPrimaryIp || rawPrimaryIp === '192.168.1.200' || rawPrimaryIp === '192.168.0.90') ? '192.168.0.171' : rawPrimaryIp;
+        if (primaryIp) {
+          printOrderToNetworkPrinter(newOrder, { ...memStoreInfo, networkPrinterIp: primaryIp }).then(printRes => {
+            if (printRes.success) {
+              console.log(`[Auto-Print Servidor] Pedido #${newOrder.id} impresso com sucesso na impressora ${primaryIp}!`);
+              markOrderAsPrintedOnServer(newOrder.id).catch(() => {});
+            }
+          }).catch(() => {});
+        }
       }
     } else {
       console.log(`[Auto-Print Servidor] Impressão automática desativada nas configurações. Pedido #${newOrder.id} aguardando impressão manual.`);
@@ -4155,13 +4184,18 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
       if (body.printerConnectionType !== undefined) sanitized.printerConnectionType = String(body.printerConnectionType);
       if (body.networkPrinterIp !== undefined) sanitized.networkPrinterIp = String(body.networkPrinterIp);
       if (body.networkPrinterPort !== undefined) sanitized.networkPrinterPort = Number(body.networkPrinterPort) || 9100;
+      if (body.clientePrinterEnabled !== undefined) sanitized.clientePrinterEnabled = Boolean(body.clientePrinterEnabled);
+      if (body.clientePrinterName !== undefined) sanitized.clientePrinterName = String(body.clientePrinterName).trim() || 'CLIENTE';
+      if (body.balcaoPrinterEnabled !== undefined) sanitized.balcaoPrinterEnabled = Boolean(body.balcaoPrinterEnabled);
+      if (body.balcaoPrinterName !== undefined) sanitized.balcaoPrinterName = String(body.balcaoPrinterName).trim() || 'BALCAO';
+      if (body.balcaoPrinterMode !== undefined) sanitized.balcaoPrinterMode = body.balcaoPrinterMode === 'network' ? 'network' : 'usb';
       if (body.printerCutMode !== undefined) sanitized.printerCutMode = String(body.printerCutMode);
-      if (body.printerCopies !== undefined) sanitized.printerCopies = Number(body.printerCopies) || 2;
+      if (body.printerCopies !== undefined) sanitized.printerCopies = Number(body.printerCopies) || 1;
       if (body.totemPrinterCutMode !== undefined) sanitized.totemPrinterCutMode = String(body.totemPrinterCutMode);
-      if (body.totemPrinterCopies !== undefined) sanitized.totemPrinterCopies = Number(body.totemPrinterCopies) || 2;
+      if (body.totemPrinterCopies !== undefined) sanitized.totemPrinterCopies = Number(body.totemPrinterCopies) || 1;
       if (body.totemPrinterBottomSpaceCm !== undefined) sanitized.totemPrinterBottomSpaceCm = Number(body.totemPrinterBottomSpaceCm) || 2.5;
       if (body.windowsPrinterCutMode !== undefined) sanitized.windowsPrinterCutMode = String(body.windowsPrinterCutMode);
-      if (body.windowsPrinterCopies !== undefined) sanitized.windowsPrinterCopies = Number(body.windowsPrinterCopies) || 2;
+      if (body.windowsPrinterCopies !== undefined) sanitized.windowsPrinterCopies = Number(body.windowsPrinterCopies) || 1;
       if (body.windowsPrinterBottomSpaceCm !== undefined) sanitized.windowsPrinterBottomSpaceCm = Number(body.windowsPrinterBottomSpaceCm) || 6.0;
       if (body.configuredPrinters !== undefined) {
         sanitized.configuredPrinters = typeof body.configuredPrinters === 'string'
@@ -6992,11 +7026,13 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
 
           if (needsPrint) {
             queueOrderForAgent(order, memStoreInfo);
-            printOrderToNetworkPrinter(order, memStoreInfo).then(res => {
-              console.log(`[Auto-Print] Pedido #${order.id} impresso automaticamente via .bat agent:`, res.success);
-            }).catch(err => {
-              console.warn('[Auto-Print] Erro na impressão automática:', err);
-            });
+            if (memStoreInfo?.balcaoPrinterEnabled === true && memStoreInfo?.balcaoPrinterMode === 'network' && !isRailwayEnvironment) {
+              printOrderToNetworkPrinter(order, memStoreInfo).then(res => {
+                console.log(`[Auto-Print] Pedido #${order.id} impresso automaticamente via rede:`, res.success);
+              }).catch(err => {
+                console.warn('[Auto-Print] Erro na impressão automática:', err);
+              });
+            }
 
             if (memStoreInfo.ntfyEnabled !== false) {
               const topic = String(memStoreInfo.ntfyTopic || 'balbecrevenda_pedidos').trim();
