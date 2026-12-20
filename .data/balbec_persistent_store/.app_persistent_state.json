@@ -61,7 +61,7 @@
     "inStoreMaxRadiusMeters": 150,
     "inStorePinValidation": false,
     "inStorePinCode": "1234",
-    "preferredPrinterName": "HP LaserJet / Epson Padrão",
+    "preferredPrinterName": "CLIENTE",
     "printerCutMode": "partial",
     "printerCopies": 2,
     "totemPrinterCutMode": "partial",
@@ -71,11 +71,16 @@
     "windowsPrinterCopies": 2,
     "windowsPrinterBottomSpaceCm": 8,
     "configuredPrinters": "[{\"id\":\"p1\",\"name\":\"Elgin i9 (Ignorada para Pedidos)\",\"model\":\"Térmica 80mm\",\"isOrderPrinter\":false},{\"id\":\"p2\",\"name\":\"HP LaserJet / Epson Padrão\",\"model\":\"A4 / Documentos\",\"isOrderPrinter\":true,\"ip\":\"192.168.0.90\"}]",
-    "caixaPrinterName": "EPSON TM-T20X (Rede 192.168.0.171)",
+    "caixaPrinterName": "CLIENTE",
     "autoPrintOrdersOnCaixa": true,
-    "printerConnectionType": "network",
+    "printerConnectionType": "windows",
     "networkPrinterIp": "192.168.0.171",
     "networkPrinterPort": 9100,
+    "clientePrinterEnabled": true,
+    "clientePrinterName": "CLIENTE",
+    "balcaoPrinterEnabled": true,
+    "balcaoPrinterName": "BALCAO",
+    "balcaoPrinterMode": "network",
     "mercadoPagoEnabled": true,
     "mercadoPagoAccessToken": "",
     "mercadoPagoPublicKey": "",
@@ -13949,34 +13954,34 @@
       "id": "0016",
       "items": [
         {
+          "productId": "s8lkgxy",
+          "externalId": "106",
           "code": "106",
           "name": "BOLINHO DE BACALHAU",
+          "description": "Cód: 106 • BOLINHO DE BACALHAU",
           "price": 4.6,
-          "addons": [],
-          "flavor": null,
+          "quantity": 10,
           "imageUrl": "https://www.app.bluefocus.com.br/BlueFocusCloud/b022f872-e257-4453-beba-3e4f4bf5ab19/mercadoria/106.jpg",
           "isFrozen": false,
           "prepType": "pronto_cru",
-          "quantity": 10,
           "prepLabel": "CRU",
-          "productId": "s8lkgxy",
-          "externalId": "106",
-          "description": "Cód: 106 • BOLINHO DE BACALHAU"
+          "addons": [],
+          "flavor": null
         },
         {
+          "productId": "s8lkgxy",
+          "externalId": "106",
           "code": "106",
           "name": "BOLINHO DE BACALHAU",
+          "description": "Cód: 106 • BOLINHO DE BACALHAU",
           "price": 4.6,
-          "addons": [],
-          "flavor": null,
+          "quantity": 10,
           "imageUrl": "https://www.app.bluefocus.com.br/BlueFocusCloud/b022f872-e257-4453-beba-3e4f4bf5ab19/mercadoria/106.jpg",
           "isFrozen": false,
           "prepType": "pronto_frito",
-          "quantity": 10,
           "prepLabel": "FRITO",
-          "productId": "s8lkgxy",
-          "externalId": "106",
-          "description": "Cód: 106 • BOLINHO DE BACALHAU"
+          "addons": [],
+          "flavor": null
         }
       ],
       "total": 92,
@@ -617187,7 +617192,7 @@
     },
     "totemBackups": {},
     "ordersClearedAt": 1795483549870,
-    "updatedAt": 1797806935356
+    "updatedAt": 1797810724580
   },
-  "savedAt": "2026-12-20T22:50:00.740Z"
+  "savedAt": "2026-12-20T23:52:17.938Z"
 }

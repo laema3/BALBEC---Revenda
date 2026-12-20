@@ -1236,12 +1236,12 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
 
               <button
                 type="button"
-                onClick={downloadChromeKioskShortcut}
+                onClick={downloadWindowsAgentBat}
                 className="px-3 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-300 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs"
-                title="Baixa um atalho do Windows para abrir o sistema em modo direto sem diálogo de confirmação"
+                title="Baixa o arquivo Iniciar-Agente-Balbec.bat para impressão automática nas 2 impressoras (sem abrir navegador)"
               >
                 <Download className="w-3.5 h-3.5 text-stone-600" />
-                <span>Atalho Sem Diálogo (--kiosk-printing)</span>
+                <span>Baixar Iniciar-Agente-Balbec.bat</span>
               </button>
             </div>
 
@@ -1371,15 +1371,15 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
                 </button>
               )}
 
-              {/* Download do Atalho Kiosk do Windows */}
+              {/* Download do Agente Automático .bat */}
               <button
                 type="button"
-                onClick={downloadChromeKioskShortcut}
+                onClick={downloadWindowsAgentBat}
                 className="px-3 py-1.5 bg-orange-50 hover:bg-orange-100 text-orange-800 border border-orange-200 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs"
-                title="Baixa um atalho pronto do Windows para abrir o sistema com impressão direta sem janela de diálogo"
+                title="Baixa o arquivo Iniciar-Agente-Balbec.bat para impressão automática nas impressoras CLIENTE e BALCAO"
               >
                 <Download className="w-3.5 h-3.5 text-orange-600" />
-                <span>Baixar Atalho Windows Sem Diálogo (--kiosk-printing)</span>
+                <span>Baixar Iniciar-Agente-Balbec.bat</span>
               </button>
             </div>
 

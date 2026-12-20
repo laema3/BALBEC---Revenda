@@ -1292,10 +1292,10 @@ export function AdminSettingsCollapsible(props: AdminSettingsCollapsibleProps) {
                       type="button"
                       onClick={downloadChromeKioskShortcut}
                       className="px-3 py-1.5 bg-white hover:bg-stone-50 border border-orange-300 text-orange-800 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer flex items-center gap-1.5 shrink-0"
-                      title="Gera o atalho do Windows para impressão direta sem janela de diálogo"
+                      title="Baixa o arquivo Iniciar-Agente-Balbec.bat para impressão automática nas impressoras CLIENTE e BALCAO"
                     >
                       <Download className="w-3.5 h-3.5 text-orange-600" />
-                      <span>Atalho Sem Diálogo (Kiosk)</span>
+                      <span>Baixar Iniciar-Agente-Balbec.bat</span>
                     </button>
                   </div>
 

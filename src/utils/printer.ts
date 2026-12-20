@@ -222,9 +222,31 @@ export const getWindowsAgentPowerShellCommand = (): string => {
   return `powershell -NoProfile -ExecutionPolicy Bypass -Command "irm '${origin}/api/printer-agent/script.ps1' | iex"`;
 };
 
-export const downloadWindowsAgentBat = () => {
+export const downloadWindowsAgentBat = async () => {
+  const endpoint = `/api/printer-agent/download/bat?v=${Date.now()}`;
+  try {
+    const res = await fetch(endpoint, { cache: 'no-store' });
+    if (res.ok) {
+      const text = await res.text();
+      const blob = new Blob([text], { type: 'application/x-bat;charset=utf-8' });
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = 'Iniciar-Agente-Balbec.bat';
+      document.body.appendChild(link);
+      link.click();
+      setTimeout(() => {
+        try {
+          document.body.removeChild(link);
+          URL.revokeObjectURL(blobUrl);
+        } catch (e) {}
+      }, 1000);
+      return;
+    }
+  } catch (e) {}
+
   const link = document.createElement('a');
-  link.href = '/api/printer-agent/download/bat';
+  link.href = endpoint;
   link.download = 'Iniciar-Agente-Balbec.bat';
   document.body.appendChild(link);
   link.click();
@@ -1410,59 +1432,12 @@ export const printViaWebSerial = async (order: Order, storeInfo: StoreInfo): Pro
 };
 
 /**
- * Faz download de um atalho do Windows (.bat) configurado com Chrome --kiosk-printing.
- * Usa perfil isolado (--user-data-dir) para garantir que o Chrome SEMPRE ative a impressão silenciosa
- * (0 cliques), mesmo se o Chrome normal já estiver aberto para navegação.
+ * Redireciona qualquer botão legado de "Atalho Sem Diálogo" para o Agente Windows oficial
+ * (Iniciar-Agente-Balbec.bat), que mantém a tela preta aberta e imprime automaticamente
+ * na USB (CLIENTE) e na Rede (BALCAO) sem abrir o Chrome na tela de login.
  */
 export const downloadChromeKioskShortcut = () => {
-  const currentUrl = window.location.origin + '/admin';
-  const batContent = `@echo off
-chcp 65001 > nul
-title BALBEC - Modo Caixa Terminal (Ativo em Segundo Plano e Minimizado)
-cls
-echo ======================================================================
-echo           BALBEC - MODO TERMINAL DE IMPRESSAO DO CAIXA
-echo ======================================================================
-echo.
-echo * As impressoes serao enviadas DIRETAMENTE para a Impressora Padrao
-echo   configurada no seu Windows, sem abrir nenhuma janela de confirmacao!
-echo.
-echo * FUNCIONA EM SEGUNDO PLANO, SEGUNDA AREA DE TRABALHO E MINIMIZADA!
-echo.
-echo * Abra o Painel de Controle do Windows e certifique-se de que a sua
-echo   impressora de cupom termica esta marcada como 'Impressora Padrao'.
-echo.
-echo Iniciando o sistema em modo Caixa Silencioso de Alta Performance...
-echo ======================================================================
-
-set BROWSER_EXE=
-if exist "%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe" set "BROWSER_EXE=%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe"
-if not defined BROWSER_EXE if exist "%ProgramFiles(x86)%\\Google\\Chrome\\Application\\chrome.exe" set "BROWSER_EXE=%ProgramFiles(x86)%\\Google\\Chrome\\Application\\chrome.exe"
-if not defined BROWSER_EXE if exist "%LocalAppData%\\Google\\Chrome\\Application\\chrome.exe" set "BROWSER_EXE=%LocalAppData%\\Google\\Chrome\\Application\\chrome.exe"
-if not defined BROWSER_EXE if exist "%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe" set "BROWSER_EXE=%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe"
-if not defined BROWSER_EXE if exist "%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe" set "BROWSER_EXE=%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe"
-if not defined BROWSER_EXE set "BROWSER_EXE=chrome.exe"
-
-echo Criando atalho permanente na Area de Trabalho...
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$ws = New-Object -ComObject WScript.Shell; $d = [Environment]::GetFolderPath('Desktop'); $s = $ws.CreateShortcut($d + '\Balbec Caixa - Impressao Direta.lnk'); $s.TargetPath = '%BROWSER_EXE%'; $s.Arguments = '--user-data-dir=\"%LOCALAPPDATA%\\Google\\Chrome\\CaixaKioskData\" --app=\"${currentUrl}\" --kiosk-printing'; $s.Description = 'Balbec Caixa com Impressao Direta na Impressora Padrao'; $s.Save();"
-
-start "" "%BROWSER_EXE%" --user-data-dir="%LOCALAPPDATA%\Google\Chrome\CaixaKioskData" --app="${currentUrl}" --kiosk-printing --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-features=CalculateNativeWinOcclusion --no-first-run --no-default-browser-check
-exit
-`;
-
-  const blob = new Blob([batContent], { type: 'application/x-bat;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'Balbec_Caixa_Impressao_Direta.bat';
-  document.body.appendChild(a);
-  a.click();
-  setTimeout(() => {
-    try {
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    } catch (e) {}
-  }, 1000);
+  void downloadWindowsAgentBat();
 };
 
 /**
