@@ -228,8 +228,8 @@ export function buildOrderEscPosBuffer(
       lines.push(
         Buffer.from(
           isSingleViaPrint
-            ? '\x1B\x45\x01*** VIA BALCAO (ATENDENTE) ***\x1B\x45\x00\n'
-            : '\x1B\x45\x01*** 2a VIA - BALCAO (ATENDENTE) ***\x1B\x45\x00\n',
+            ? '\x1B\x45\x01*** VIA BALCAO ***\x1B\x45\x00\n'
+            : '\x1B\x45\x01*** 2a VIA - BALCAO ***\x1B\x45\x00\n',
           'latin1'
         )
       );
@@ -311,8 +311,8 @@ export function buildOrderEscPosBuffer(
         lines.push(Buffer.from(`   \x1B\x45\x01* OPCAO: ${normalizeText(String(item.prepLabel).toUpperCase())}\x1B\x45\x00\n`, 'latin1'));
       }
 
-      // Código do produto removido em ambas as vias; preço/subtotal sai apenas na Via Balcão.
-      if (!isClient) {
+      // Código do produto removido em ambas as vias; preço/subtotal sai na Via Cliente (completa).
+      if (isClient) {
         lines.push(Buffer.from(`   Subtotal: ${formatCurrency(itemTotal)}\n`, 'latin1'));
       }
 
@@ -336,9 +336,9 @@ export function buildOrderEscPosBuffer(
 
     lines.push(Buffer.from('--------------------------------\n', 'ascii'));
 
-    // Na Via Cliente: retirar TOTAL, forma de pagamento, observações e mensagem final.
-    // Na Via Balcão: manter todas as informações completas como atualmente.
-    if (!isClient) {
+    // Na Via Cliente: sai completa com valores, TOTAL, forma de pagamento, observações e campo de assinatura.
+    // Na Via Balcão: sai resumida (sem preços, total, forma de pagamento, observações ou assinatura).
+    if (isClient) {
       // Alinhamento à direita para Total
       lines.push(Buffer.from('\x1B\x61\x02', 'ascii'));
       lines.push(Buffer.from('\x1B\x45\x01\x1D\x21\x01', 'ascii'));
@@ -388,8 +388,10 @@ export function buildOrderEscPosBuffer(
       }
 
       lines.push(Buffer.from('--------------------------------\n', 'ascii'));
-      lines.push(Buffer.from('Conferido: _____________________\n', 'latin1'));
-      lines.push(Buffer.from('*** CONTROLE INTERNO / BALCAO ***\n', 'latin1'));
+      lines.push(Buffer.from('\x1B\x61\x00', 'ascii'));
+      lines.push(Buffer.from('Assinatura: ____________________\n', 'latin1'));
+      lines.push(Buffer.from('\x1B\x61\x01', 'ascii'));
+      lines.push(Buffer.from('*** OBRIGADO PELA PREFERENCIA ***\n', 'latin1'));
     }
 
     // Avanço adequado antes do corte para garantir corte limpo
@@ -416,8 +418,8 @@ export function buildOrderEscPosBuffer(
   // Comando de Alerta Sonoro / Buzzer ESC/POS (ESC B 5 2 e BEL)
   lines.push(Buffer.from([0x1B, 0x42, 0x05, 0x02, 0x07]));
 
-  // Disparo de pulso de abertura de gaveta somente na Via Balcão / ambas (não na impressora de rede Via Cliente)
-  if (viaMode !== 'cliente') {
+  // Disparo de pulso de abertura de gaveta na Via Cliente / ambas (não na Via Balcão resumida)
+  if (viaMode !== 'balcao') {
     const isCashOrder = /dinheiro|especie|cash/i.test(String(order?.paymentMethod || ''));
     if (isCashOrder || storeInfo?.cashDrawerEnabled || storeInfo?.openDrawerOnAllOrders) {
       lines.push(buildOpenDrawerEscPosBuffer());

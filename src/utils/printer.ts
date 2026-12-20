@@ -925,7 +925,7 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
             return `
             <div class="item-row">
               <span class="item-name">${!isClient ? '<span class="check-box">[ ] </span>' : ''}${item.quantity || 1}x ${cleanName}</span>
-              ${!isClient ? `<span class="item-price">${formatCurrency(itemTotal)}</span>` : ''}
+              ${isClient ? `<span class="item-price">${formatCurrency(itemTotal)}</span>` : ''}
             </div>
             ${item.prepLabel ? `<div class="addons" style="font-weight: 900; font-size: 11px; color: #000; text-transform: uppercase;">[ ] OPÇÃO: ${item.prepLabel}</div>` : ''}
             ${cleanDesc ? `<div class="item-description">${cleanDesc}</div>` : ''}
@@ -943,7 +943,7 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
 
         <div class="divider"></div>
 
-        ${!isClient ? `
+        ${isClient ? `
         <div class="total-row">
           <span>TOTAL :</span>
           <span>${formatCurrency(order.total || 0)}</span>
@@ -967,12 +967,12 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
         </div>` : ''}
 
         <div class="attendant-box" style="margin-top: 8px; font-size: 11px; border-top: 1px dashed #000; padding-top: 5px; text-align: left;">
-          <div>Conferido / Atendente: ___________________</div>
+          <div>Assinatura / Conferido: ___________________</div>
         </div>
 
         <div class="divider-solid"></div>
         <div class="center text-sm" style="font-size: 11px; margin-top: 2px; font-weight: 900;">
-          *** CONTROLE INTERNO / BALCÃO ***
+          *** OBRIGADO PELA PREFERÊNCIA ***
         </div>
         ` : ''}
 
@@ -1168,7 +1168,7 @@ export const getEscPosReceiptBase64 = (order: Order, storeInfo: StoreInfo): stri
       if (item.prepLabel) {
         lines.push(`   \x1B\x45\x01* OPCAO: ${normalizeEscPosText(item.prepLabel.toUpperCase())}\x1B\x45\x00\n`);
       }
-      if (!isClient) {
+      if (isClient) {
         lines.push(`   Subtotal: ${formatCurrency(itemTotal)}\n`);
       }
       const cleanDesc = cleanReceiptItemDescription(item.description, item.name, itemCode);
@@ -1186,7 +1186,7 @@ export const getEscPosReceiptBase64 = (order: Order, storeInfo: StoreInfo): stri
     });
 
     lines.push('--------------------------------\n');
-    if (!isClient) {
+    if (isClient) {
       lines.push('\x1B\x61\x02'); // Right alignment
       lines.push('\x1B\x45\x01\x1D\x21\x01'); // Bold + Double height total
       lines.push(`TOTAL: ${formatCurrency(order.total || 0)}\n`);
@@ -1213,8 +1213,10 @@ export const getEscPosReceiptBase64 = (order: Order, storeInfo: StoreInfo): stri
         lines.push(`${normalizeEscPosText(order.notes.trim())}\n`);
       }
       lines.push('--------------------------------\n');
-      lines.push('Conferido: _____________________\n');
-      lines.push('*** CONTROLE INTERNO / BALCAO ***\n');
+      lines.push('\x1B\x61\x00');
+      lines.push('Assinatura: ____________________\n');
+      lines.push('\x1B\x61\x01');
+      lines.push('*** OBRIGADO PELA PREFERENCIA ***\n');
     }
 
     // Avanço adequado antes do corte para garantir separação física limpa entre as vias

@@ -670,11 +670,11 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
                   <div className="text-xs font-black text-stone-900 flex items-center gap-1.5 flex-wrap">
                     <span>Impressora 1 — CLIENTE</span>
                     <span className="text-[10px] font-black uppercase bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded">
-                      1 Via • Via Cliente
+                      1 Via • Via Cliente Completa
                     </span>
                   </div>
                   <div className="text-[10px] text-stone-500">
-                    Apenas 1 cópia resumida (sem preços, total, pagamento ou observações)
+                    Apenas 1 cópia completa (com valores, total, pagamento, observações e assinatura)
                   </div>
                 </div>
               </div>
@@ -770,11 +770,11 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
                   <div className="text-xs font-black text-stone-900 flex items-center gap-1.5 flex-wrap">
                     <span>Impressora 2 — BALCAO</span>
                     <span className="text-[10px] font-black uppercase bg-orange-100 text-orange-800 px-1.5 py-0.5 rounded">
-                      1 Via • Via Balcão Completa
+                      1 Via • Via Balcão Resumida
                     </span>
                   </div>
                   <div className="text-[10px] text-stone-500">
-                    Apenas 1 cópia completa (preços, total, pagamento e observações)
+                    Apenas 1 cópia resumida para separação (sem valores, total, pagamento ou assinatura)
                   </div>
                 </div>
               </div>
@@ -968,7 +968,7 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
               onClick={() => handleTriggerAgentTest('cliente')}
               disabled={isTriggeringAgentTest !== null}
               className="px-2.5 py-2 bg-white hover:bg-blue-50 text-blue-800 border border-blue-200 rounded-xl text-[11px] font-bold transition-all cursor-pointer disabled:opacity-50"
-              title="Testa apenas a impressora CLIENTE (1 Via Cliente Resumida)"
+              title="Testa apenas a impressora CLIENTE (1 Via Cliente Completa com valores e assinatura)"
             >
               {isTriggeringAgentTest === 'cliente' ? '...' : 'Só CLIENTE'}
             </button>
@@ -978,7 +978,7 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
               onClick={() => handleTriggerAgentTest('balcao')}
               disabled={isTriggeringAgentTest !== null}
               className="px-2.5 py-2 bg-white hover:bg-orange-50 text-orange-800 border border-orange-200 rounded-xl text-[11px] font-bold transition-all cursor-pointer disabled:opacity-50"
-              title="Testa apenas a impressora BALCAO (1 Via Balcão Completa)"
+              title="Testa apenas a impressora BALCAO (1 Via Balcão Resumida sem valores)"
             >
               {isTriggeringAgentTest === 'balcao' ? '...' : 'Só BALCAO'}
             </button>

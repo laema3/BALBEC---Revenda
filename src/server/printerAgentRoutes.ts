@@ -111,8 +111,8 @@ export function resolveAgentPrinters(storeInfo: any): ResolvedAgentPrinters {
 
 /**
  * Enfileira um pedido para impressão automática via Agente Windows (.bat):
- * - Impressora 1 (CLIENTE): 1 via resumida (Via Cliente) -> ATIVA por padrão
- * - Impressora 2 (BALCAO): 1 via completa (Via Balcão) -> DESATIVADA até ser ligada no painel
+ * - Impressora 1 (CLIENTE): 1 via completa (Via Cliente — valores, pagamento, observações e assinatura) -> ATIVA por padrão
+ * - Impressora 2 (BALCAO): 1 via resumida (Via Balcão — separação sem valores/assinatura) -> DESATIVADA até ser ligada no painel
  */
 export function queueOrderForAgent(order: any, storeInfo: any): AgentPrintJob | null {
   if (!order || !order.id) return null;
@@ -254,7 +254,7 @@ export function queueTestJobForAgent(
     type: 'smartphone',
     paymentMethod: 'Pagamento a Prazo',
     scheduledTime: '14:00 (Retirada às 14:40)',
-    notes: 'Observacao de teste (sai apenas na Via Balcao)',
+    notes: 'Observacao de teste (sai na Via Cliente completa)',
     total: 32.50,
     createdAt: Date.now(),
     items: [
