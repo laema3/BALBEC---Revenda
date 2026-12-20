@@ -967,56 +967,59 @@ export function setupPrinterAgentRoutes(
       ? `${printers.balcao.name} (${printers.balcao.ip}:${printers.balcao.port})`
       : printers.balcao.name;
 
-    const batScript = `@echo off
-chcp 65001 >nul
-set "BAT_SELF=%~f0"
+    const batLines = [
+      '@echo off',
+      'chcp 65001 >nul',
+      'set "BAT_SELF=%~f0"',
+      '',
+      'rem Remove bloqueio de arquivo baixado da internet (SmartScreen / Mark-of-the-Web)',
+      'powershell -NoProfile -ExecutionPolicy Bypass -Command "try { Unblock-File -Path $env:BAT_SELF -ErrorAction SilentlyContinue } catch {}" >nul 2>&1',
+      '',
+      'rem Garante execucao como Administrador automaticamente ao dar duplo clique',
+      'net session >nul 2>&1',
+      'if %errorlevel% neq 0 (',
+      '  echo Solicitando permissao de Administrador para iniciar o Agente BALBEC...',
+      '  powershell -NoProfile -ExecutionPolicy Bypass -Command "try { $q=[char]34; Start-Process -FilePath \'cmd.exe\' -ArgumentList (\'/k \' + $q + $env:BAT_SELF + $q) -Verb RunAs } catch { exit 1 }"',
+      '  if %errorlevel% neq 0 (',
+      '    echo.',
+      '    echo [AVISO] Nao foi possivel abrir como Administrador automaticamente.',
+      '    echo Clique com o botao direito neste arquivo e escolha "Executar como administrador".',
+      '    pause',
+      '  )',
+      '  exit /b',
+      ')',
+      '',
+      'title BALBEC - Agente Automatico de Impressao (CLIENTE USB / BALCAO REDE)',
+      'cls',
+      'color 0E',
+      '',
+      'echo ==============================================================================',
+      'echo          BALBEC - AGENTE AUTOMATICO DE IMPRESSAO (1 VIA POR IMPRESSORA)',
+      'echo ==============================================================================',
+      'echo.',
+      `echo  Servidor em Nuvem                : ${baseUrl}`,
+      `echo  Impressora 1 (USB - Via Cliente) : ${printers.cliente.name} [${printers.cliente.enabled ? 'ATIVA' : 'DESATIVADA'}]`,
+      `echo  Impressora 2 (Rede - Via Balcao) : ${balcaoLabel} [${printers.balcao.enabled ? 'ATIVA' : 'DESATIVADA'}]`,
+      'echo.',
+      'echo  [+] Executando como Administrador (janela fixa - nao abre navegador).',
+      'echo  [+] Mantenha esta janela preta aberta (pode minimizar).',
+      'echo  [+] Cada pedido novo sai em 1 via automaticamente nas impressoras ativas!',
+      'echo.',
+      'echo ==============================================================================',
+      'echo.',
+      '',
+      ':AGENT_LOOP',
+      `powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; irm '${baseUrl}/api/printer-agent/script.ps1' | iex"`,
+      '',
+      'echo.',
+      'echo [AUTO-RECOVERY] Reiniciando Agente BALBEC em 5 segundos...',
+      'timeout /t 5 /nobreak >nul',
+      'goto AGENT_LOOP',
+      ''
+    ];
+    const batScript = batLines.join('\r\n');
 
-:: Remove bloqueio de arquivo baixado da internet (SmartScreen / Mark-of-the-Web)
-powershell -NoProfile -ExecutionPolicy Bypass -Command "try { Unblock-File -Path $env:BAT_SELF -ErrorAction SilentlyContinue } catch {}" >nul 2>&1
-
-:: Garante execucao como Administrador automaticamente ao dar duplo clique
-net session >nul 2>&1
-if %errorlevel% neq 0 (
-  echo Solicitando permissao de Administrador para iniciar o Agente BALBEC...
-  powershell -NoProfile -ExecutionPolicy Bypass -Command "try { Start-Process -FilePath $env:BAT_SELF -Verb RunAs } catch { exit 1 }"
-  if %errorlevel% neq 0 (
-    echo.
-    echo [AVISO] Nao foi possivel abrir como Administrador automaticamente.
-    echo Clique com o botao direito neste arquivo e escolha "Executar como administrador".
-    pause
-  )
-  exit /b
-)
-
-title BALBEC - Agente Automatico de Impressao (CLIENTE USB / BALCAO REDE)
-cls
-color 0E
-
-echo ==============================================================================
-echo          BALBEC - AGENTE AUTOMATICO DE IMPRESSAO (1 VIA POR IMPRESSORA)
-echo ==============================================================================
-echo.
-echo  Servidor em Nuvem                : ${baseUrl}
-echo  Impressora 1 (USB - Via Cliente) : ${printers.cliente.name} [${printers.cliente.enabled ? 'ATIVA' : 'DESATIVADA'}]
-echo  Impressora 2 (Rede - Via Balcao) : ${balcaoLabel} [${printers.balcao.enabled ? 'ATIVA' : 'DESATIVADA'}]
-echo.
-echo  [+] Executando como Administrador (sem bloqueio do Windows).
-echo  [+] Mantenha esta janela aberta (pode minimizar).
-echo  [+] Cada pedido novo sai em 1 via automaticamente nas impressoras ativas!
-echo.
-echo ==============================================================================
-echo.
-
-:AGENT_LOOP
-powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; irm '${baseUrl}/api/printer-agent/script.ps1' | iex"
-
-echo.
-echo [AUTO-RECOVERY] Reiniciando Agente BALBEC em 5 segundos...
-timeout /t 5 /nobreak >nul
-goto AGENT_LOOP
-`;
-
-    res.setHeader('Content-Type', 'application/x-bat');
+    res.setHeader('Content-Type', 'application/x-bat; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="Iniciar-Agente-Balbec.bat"');
     res.send(batScript);
   });

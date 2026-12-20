@@ -560,22 +560,22 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
         </div>
       )}
 
-      {/* Banner Informativo de Impressão Sem Diálogo (0 Cliques) */}
+      {/* Banner Principal: Download do Agente Automático (.bat da Tela Preta) */}
       <div className="bg-amber-50/90 border border-amber-300 p-3 rounded-xl text-xs text-amber-900 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-2xs">
         <div className="flex items-start gap-2.5">
           <Zap className="w-4 h-4 text-amber-600 fill-amber-500 shrink-0 mt-0.5" />
           <div className="leading-relaxed">
-            <strong className="text-amber-950 font-black">Como imprimir sem precisar clicar no botão "Imprimir" (0 Cliques):</strong><br />
-            Para que o Google Chrome envie a impressão direto para a impressora e feche a janela sozinho em meio segundo, baixe o atalho do Windows e abra o painel por ele.
+            <strong className="text-amber-950 font-black">Impressão Automática nas 2 Impressoras (0 Cliques — Tela Preta):</strong><br />
+            Baixe e abra o arquivo <code>Iniciar-Agente-Balbec.bat</code>. Ele fica aberto em segundo plano e envia automaticamente a Via Cliente (USB <strong>{clientePrinterInput || 'CLIENTE'}</strong>) e a Via Balcão (Rede <strong>{balcaoPrinterInput || 'BALCAO'} • {networkIp}</strong>) sem abrir o navegador nem janela de impressão.
           </div>
         </div>
         <button
           type="button"
-          onClick={downloadChromeKioskShortcut}
+          onClick={downloadWindowsAgentBat}
           className="px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-black text-xs shrink-0 transition-all cursor-pointer shadow-xs flex items-center gap-1.5"
         >
           <Download className="w-3.5 h-3.5" />
-          <span>Baixar Atalho Sem Diálogo (.bat)</span>
+          <span>Baixar Iniciar-Agente-Balbec.bat</span>
         </button>
       </div>
 
@@ -944,10 +944,10 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
               type="button"
               onClick={downloadWindowsAgentBat}
               className="px-3.5 py-2 bg-stone-900 hover:bg-black active:scale-[0.98] text-white rounded-xl text-xs font-black transition-all shadow-xs cursor-pointer flex items-center gap-1.5"
-              title="Baixar arquivo Iniciar-Agente-Balbec.bat para impressão automática"
+              title="Baixar arquivo Iniciar-Agente-Balbec.bat para impressão automática nas impressoras CLIENTE e BALCAO"
             >
               <Download className="w-3.5 h-3.5 text-amber-400" />
-              <span>Baixar .bat (Auto-Impressão)</span>
+              <span>Baixar Iniciar-Agente-Balbec.bat</span>
             </button>
 
             <button
