@@ -705,7 +705,7 @@ export const defaultStoreInfo: StoreInfo = {
   windowsPrinterBottomSpaceCm: 8.0,
   configuredPrinters: [
     { id: 'p1', name: 'CLIENTE', model: 'Impressora Térmica USB (Via Cliente)', isOrderPrinter: true },
-    { id: 'p2', name: 'BALCAO', model: 'Impressora Térmica USB (Via Balcão)', isOrderPrinter: true }
+    { id: 'p2', name: 'BALCAO', model: 'Impressora Térmica Rede 192.168.0.171 (Via Balcão)', isOrderPrinter: true, ip: '192.168.0.171' }
   ],
   caixaPrinterName: 'CLIENTE',
   autoPrintOrdersOnCaixa: true,
@@ -714,9 +714,9 @@ export const defaultStoreInfo: StoreInfo = {
   networkPrinterPort: 9100,
   clientePrinterEnabled: true,
   clientePrinterName: 'CLIENTE',
-  balcaoPrinterEnabled: false,
+  balcaoPrinterEnabled: true,
   balcaoPrinterName: 'BALCAO',
-  balcaoPrinterMode: 'usb',
+  balcaoPrinterMode: 'network',
   deliveryScheduleEnabled: true,
   deliveryScheduleSlots: ['09:00', '09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30', '13:00', '13:30', '14:00', '14:30', '15:00', '15:30', '16:00', '16:30', '17:00', '17:30', '18:00', '18:30', '19:00', '19:30'],
   scheduleIntervalMinutes: 30,
@@ -761,6 +761,19 @@ const getInitialStoreInfo = (): StoreInfo => {
     if (!info.networkPrinterPort) {
       info.networkPrinterPort = 9100;
     }
+    // Migração única de configurações antigas (EPSON Rede -> CLIENTE USB + BALCAO Rede 192.168.0.171)
+    if (String(info.caixaPrinterName || '').includes('EPSON')) {
+      info.caixaPrinterName = 'CLIENTE';
+      info.preferredPrinterName = 'CLIENTE';
+      info.printerConnectionType = 'windows';
+      info.clientePrinterEnabled = true;
+      info.clientePrinterName = 'CLIENTE';
+      info.balcaoPrinterEnabled = true;
+      info.balcaoPrinterName = 'BALCAO';
+      info.balcaoPrinterMode = 'network';
+      info.networkPrinterIp = '192.168.0.171';
+      info.networkPrinterPort = 9100;
+    }
     if (!info.caixaPrinterName) {
       info.caixaPrinterName = 'CLIENTE';
     }
@@ -774,13 +787,13 @@ const getInitialStoreInfo = (): StoreInfo => {
       info.clientePrinterName = 'CLIENTE';
     }
     if (info.balcaoPrinterEnabled === undefined) {
-      info.balcaoPrinterEnabled = false;
+      info.balcaoPrinterEnabled = true;
     }
     if (!info.balcaoPrinterName || !String(info.balcaoPrinterName).trim()) {
       info.balcaoPrinterName = 'BALCAO';
     }
     if (info.balcaoPrinterMode !== 'network' && info.balcaoPrinterMode !== 'usb') {
-      info.balcaoPrinterMode = 'usb';
+      info.balcaoPrinterMode = 'network';
     }
 
     // Migração local do agendamento: 30 em 30 minutos e capacidade 400 -> 200

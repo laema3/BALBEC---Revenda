@@ -81,9 +81,9 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
   const [showAgentDetails, setShowAgentDetails] = useState(false);
   const [clientePrinterEnabled, setClientePrinterEnabled] = useState(true);
   const [clientePrinterInput, setClientePrinterInput] = useState('CLIENTE');
-  const [balcaoPrinterEnabled, setBalcaoPrinterEnabled] = useState(false);
+  const [balcaoPrinterEnabled, setBalcaoPrinterEnabled] = useState(true);
   const [balcaoPrinterInput, setBalcaoPrinterInput] = useState('BALCAO');
-  const [balcaoPrinterMode, setBalcaoPrinterMode] = useState<'usb' | 'network'>('usb');
+  const [balcaoPrinterMode, setBalcaoPrinterMode] = useState<'usb' | 'network'>('network');
   const [copiedPsCommand, setCopiedPsCommand] = useState(false);
   const [isTestingDrawer, setIsTestingDrawer] = useState(false);
   const [showDrawerGuide, setShowDrawerGuide] = useState(false);
@@ -101,10 +101,10 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
     const rawCliente = (storeInfo?.clientePrinterName || '').trim();
     setClientePrinterInput(rawCliente || 'CLIENTE');
 
-    setBalcaoPrinterEnabled(storeInfo?.balcaoPrinterEnabled === true);
+    setBalcaoPrinterEnabled(storeInfo?.balcaoPrinterEnabled !== false);
     const rawBalcao = (storeInfo?.balcaoPrinterName || '').trim();
     setBalcaoPrinterInput(rawBalcao || 'BALCAO');
-    setBalcaoPrinterMode(storeInfo?.balcaoPrinterMode === 'network' ? 'network' : 'usb');
+    setBalcaoPrinterMode(storeInfo?.balcaoPrinterMode === 'usb' ? 'usb' : 'network');
 
     const local = getLocalCaixaPrinter();
     const current = local || storeInfo?.clientePrinterName || storeInfo?.caixaPrinterName || storeInfo?.preferredPrinterName || 'CLIENTE';
@@ -202,7 +202,7 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
       if (finalBalcaoEnabled) {
         activeSummary.push(
           finalBalcaoMode === 'network'
-            ? `Rede ${cleanIp}:${cleanPort} (1 via Balcão)`
+            ? `${finalBalcaoName} (${cleanIp}:${cleanPort} • 1 via Balcão)`
             : `${finalBalcaoName} (1 via Balcão)`
         );
       }
@@ -620,8 +620,8 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
                   </>
                 ) : (
                   <>
-                    Instale uma impressora por vez: deixe <strong>CLIENTE</strong> ativa agora (1 via Cliente) e ative{' '}
-                    <strong>BALCAO</strong> (1 via Balcão) quando instalar a segunda impressora no Windows.
+                    Configurado para <strong>CLIENTE</strong> na porta USB (1 via completa) e{' '}
+                    <strong>BALCAO</strong> na rede <code>{networkIp}:{networkPort}</code> (1 via resumida). Baixe e abra o novo <code>.bat</code>.
                   </>
                 )}
               </p>
@@ -877,30 +877,51 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
                 </div>
               </>
             ) : (
-              <div className="grid grid-cols-3 gap-2 pt-0.5">
-                <div className="col-span-2 space-y-1">
+              <div className="space-y-2 pt-0.5">
+                <div className="space-y-1">
                   <label className="block text-[10px] font-bold text-stone-500 uppercase tracking-wide">
-                    Endereço IP Fixo da Impressora BALCAO
+                    Nome Associado da Impressora (Padrão: BALCAO)
                   </label>
                   <input
                     type="text"
-                    value={networkIp}
-                    onChange={(e) => setNetworkIp(e.target.value)}
-                    placeholder="Ex: 192.168.0.171"
+                    value={balcaoPrinterInput}
+                    onChange={(e) => setBalcaoPrinterInput(e.target.value)}
+                    placeholder="BALCAO"
                     className="w-full font-mono text-xs font-bold bg-stone-50 border border-stone-300 rounded-lg px-3 py-2 text-stone-900 focus:ring-2 focus:ring-orange-500 outline-none"
                   />
                 </div>
-                <div className="space-y-1">
-                  <label className="block text-[10px] font-bold text-stone-500 uppercase tracking-wide">
-                    Porta TCP
-                  </label>
-                  <input
-                    type="number"
-                    value={networkPort}
-                    onChange={(e) => setNetworkPort(Number(e.target.value) || 9100)}
-                    className="w-full font-mono text-xs font-bold bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 text-stone-900 text-center focus:ring-2 focus:ring-orange-500 outline-none"
-                  />
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="col-span-2 space-y-1">
+                    <label className="block text-[10px] font-bold text-stone-500 uppercase tracking-wide">
+                      IP Fixo da Impressora {balcaoPrinterInput || 'BALCAO'}
+                    </label>
+                    <input
+                      type="text"
+                      value={networkIp}
+                      onChange={(e) => setNetworkIp(e.target.value)}
+                      placeholder="Ex: 192.168.0.171"
+                      className="w-full font-mono text-xs font-bold bg-stone-50 border border-stone-300 rounded-lg px-3 py-2 text-stone-900 focus:ring-2 focus:ring-orange-500 outline-none"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="block text-[10px] font-bold text-stone-500 uppercase tracking-wide">
+                      Porta TCP
+                    </label>
+                    <input
+                      type="number"
+                      value={networkPort}
+                      onChange={(e) => setNetworkPort(Number(e.target.value) || 9100)}
+                      className="w-full font-mono text-xs font-bold bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 text-stone-900 text-center focus:ring-2 focus:ring-orange-500 outline-none"
+                    />
+                  </div>
                 </div>
+                {agentStatus.isOnline && detectedBalcaoMatch && (
+                  <div className="text-[10px]">
+                    <span className="font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded inline-block">
+                      ✓ Também detectada no Windows como: {detectedBalcaoMatch}
+                    </span>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -1048,13 +1069,13 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
             </div>
             <ol className="list-decimal list-inside space-y-1.5 text-stone-700 leading-relaxed">
               <li>
-                <strong>Agora (1ª impressora):</strong> renomeie sua impressora USB no Windows para <code>CLIENTE</code>, deixe a chave <strong>Impressora 1 — CLIENTE</strong> ligada e execute o arquivo <code>Iniciar-Agente-Balbec.bat</code>. Cada pedido sairá em <strong>apenas 1 via (Via Cliente)</strong>.
+                <strong>Impressora 1 (CLIENTE — USB):</strong> renomeie sua impressora USB no Windows para <code>CLIENTE</code>. Ela recebe automaticamente <strong>1 Via Cliente (completa</strong> com valores, total, pagamento e assinatura).
               </li>
               <li>
-                <strong>Depois (2ª impressora):</strong> quando instalar a segunda impressora no Windows com o nome <code>BALCAO</code>, basta ligar a chave <strong>Impressora 2 — BALCAO</strong> aqui no painel — sem precisar mexer no <code>.bat</code>!
+                <strong>Impressora 2 (BALCAO — Rede {networkIp}:{networkPort}):</strong> associada ao nome <code>BALCAO</code> e IP <code>{networkIp}</code>. Ela recebe automaticamente <strong>1 Via Balcão (resumida</strong> para separação). Se ainda não estiver ligada, você pode desligar a chave dela acima a qualquer momento.
               </li>
               <li>
-                Se o Windows 11 bloquear o <code>.bat</code> pelo Controle Inteligente, clique em <strong>"Comando PowerShell"</strong>, abra <code>Win + R</code> → <code>powershell</code> → cole com <code>Ctrl + V</code> e aperte <strong>Enter</strong>.
+                <strong>Permissão automática no Windows:</strong> o novo arquivo <code>Iniciar-Agente-Balbec.bat</code> já solicita permissão de <strong>Administrador</strong> automaticamente ao dar duplo clique para não fechar sozinho nem ser bloqueado. Se preferir, também pode usar o botão <strong>"Comando PowerShell"</strong>.
               </li>
             </ol>
             <div className="bg-stone-900 text-amber-300 font-mono text-[11px] p-2.5 rounded-lg break-all select-all">

@@ -61,10 +61,10 @@ let agentStatus: {
   lastSeen: 0,
   hostname: '',
   ip: '',
-  version: '3.0.0',
+  version: '3.1.0',
   targetPrinter: 'CLIENTE',
   usbPrinter: 'CLIENTE',
-  networkPrinter: 'BALCAO',
+  networkPrinter: 'BALCAO (192.168.0.171:9100)',
   installedPrinters: []
 };
 
@@ -83,9 +83,9 @@ export function resolveAgentPrinters(storeInfo: any): ResolvedAgentPrinters {
       ? rawClienteName
       : 'CLIENTE';
 
-  const balcaoEnabled = storeInfo?.balcaoPrinterEnabled === true;
+  const balcaoEnabled = storeInfo?.balcaoPrinterEnabled !== false;
   const balcaoMode: 'usb' | 'network' =
-    storeInfo?.balcaoPrinterMode === 'network' ? 'network' : 'usb';
+    storeInfo?.balcaoPrinterMode === 'usb' ? 'usb' : 'network';
   const rawBalcaoName = String(storeInfo?.balcaoPrinterName || '').trim();
   const balcaoName =
     rawBalcaoName && rawBalcaoName.toUpperCase() !== 'DESATIVADA'
@@ -111,8 +111,8 @@ export function resolveAgentPrinters(storeInfo: any): ResolvedAgentPrinters {
 
 /**
  * Enfileira um pedido para impressão automática via Agente Windows (.bat):
- * - Impressora 1 (CLIENTE): 1 via completa (Via Cliente — valores, pagamento, observações e assinatura) -> ATIVA por padrão
- * - Impressora 2 (BALCAO): 1 via resumida (Via Balcão — separação sem valores/assinatura) -> DESATIVADA até ser ligada no painel
+ * - Impressora 1 (CLIENTE - USB): 1 via completa (Via Cliente — valores, pagamento, observações e assinatura)
+ * - Impressora 2 (BALCAO - Rede 192.168.0.171:9100): 1 via resumida (Via Balcão — separação sem valores/assinatura)
  */
 export function queueOrderForAgent(order: any, storeInfo: any): AgentPrintJob | null {
   if (!order || !order.id) return null;
@@ -173,7 +173,7 @@ export function queueOrderForAgent(order: any, storeInfo: any): AgentPrintJob | 
       createdJobs.push(clienteJob);
     }
 
-    // 2) Impressora BALCAO -> APENAS 1 via (Via Balcão completa) — somente quando ativada no painel
+    // 2) Impressora BALCAO -> APENAS 1 via (Via Balcão resumida)
     if (printers.balcao.enabled) {
       const balcaoBase64 = buildOrderEscPosBuffer(order, storeInfo, 'balcao').toString('base64');
       if (printers.balcao.mode === 'network' && printers.balcao.ip && printers.balcao.ip.toUpperCase() !== 'DESATIVADA') {
@@ -187,9 +187,9 @@ export function queueOrderForAgent(order: any, storeInfo: any): AgentPrintJob | 
           escPosBase64: balcaoBase64,
           targetMode: 'network',
           targetRole: 'balcao',
-          targetUsbPrinter: '',
+          targetUsbPrinter: printers.balcao.name,
           allowFallback: false,
-          targetLabel: `Via Balcão (1 via) • Rede (${printers.balcao.ip}:${printers.balcao.port})`,
+          targetLabel: `Via Balcão (1 via) • ${printers.balcao.name} (${printers.balcao.ip}:${printers.balcao.port})`,
           targetIp: printers.balcao.ip,
           targetPort: printers.balcao.port,
           createdAt: now,
@@ -316,15 +316,15 @@ export function queueTestJobForAgent(
         id: `test_balcao_${now}_${Math.random().toString(36).slice(2, 5)}`,
         orderId: sampleOrder.id,
         orderNumber: testCode,
-        customerName: `${sampleOrder.customerName} [BALCAO REDE]`,
+        customerName: `${sampleOrder.customerName} [${printers.balcao.name} ${printers.balcao.ip}]`,
         total: sampleOrder.total,
         type: 'test_balcao',
         escPosBase64: balcaoBase64,
         targetMode: 'network',
         targetRole: 'balcao',
-        targetUsbPrinter: '',
+        targetUsbPrinter: printers.balcao.name,
         allowFallback: false,
-        targetLabel: `Via Balcão (1 via) • Rede (${printers.balcao.ip}:${printers.balcao.port})`,
+        targetLabel: `Via Balcão (1 via) • ${printers.balcao.name} (${printers.balcao.ip}:${printers.balcao.port})`,
         targetIp: printers.balcao.ip,
         targetPort: printers.balcao.port,
         createdAt: now,
@@ -403,11 +403,12 @@ $balcaoEnabled = ${balcaoEnabledPs}
 $balcaoMode = '${balcaoModePs}'
 $defaultNetworkIp = '${safeBalcaoIp}'
 $defaultNetworkPort = ${printers.balcao.port}
-$agentVersion = '3.0.0'
+$agentVersion = '3.1.0'
 
 # Carrega driver nativo winspool.drv para envio RAW ESC/POS direto para impressoras USB/Windows
 if (-not ('BalbecRawPrinter' -as [type])) {
-  Add-Type -TypeDefinition @"
+  try {
+    Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
 
@@ -481,6 +482,9 @@ public class BalbecRawPrinter {
     }
 }
 "@
+  } catch {
+    Write-Host ('  [AVISO] Driver RAW winspool.drv: ' + $_.Exception.Message) -ForegroundColor DarkYellow
+  }
 }
 
 function Normalize-PrinterKey {
@@ -576,13 +580,13 @@ function Send-RawNetwork {
   try {
     $client = New-Object System.Net.Sockets.TcpClient
     $asyncResult = $client.BeginConnect($ip, $port, $null, $null)
-    $connected = $asyncResult.AsyncWaitHandle.WaitOne(4000, $false)
+    $connected = $asyncResult.AsyncWaitHandle.WaitOne(2500, $false)
     if (-not $connected) {
       try { $client.Close() } catch {}
       return @{ ok = $false; error = ('Timeout ao conectar em ' + $ip + ':' + $port) }
     }
     $client.EndConnect($asyncResult)
-    $client.SendTimeout = 4000
+    $client.SendTimeout = 3000
     $stream = $client.GetStream()
     $stream.Write($bytes, 0, $bytes.Length)
     $stream.Flush()
@@ -597,13 +601,17 @@ function Send-RawNetwork {
 
 Clear-Host
 Write-Host '==============================================================================' -ForegroundColor Yellow
-Write-Host '        BALBEC - AGENTE AUTOMATICO DE IMPRESSAO (1 VIA POR IMPRESSORA) v3.0   ' -ForegroundColor Yellow
+Write-Host '        BALBEC - AGENTE AUTOMATICO DE IMPRESSAO (1 VIA POR IMPRESSORA) v3.1   ' -ForegroundColor Yellow
 Write-Host '==============================================================================' -ForegroundColor Yellow
 Write-Host ''
-Write-Host ('  Servidor em Nuvem          : ' + $serverUrl) -ForegroundColor Cyan
-Write-Host ('  Impressora 1 (Via Cliente) : ' + $clientePrinterName + $(if ($clienteEnabled) { ' [ATIVA]' } else { ' [DESATIVADA]' })) -ForegroundColor $(if ($clienteEnabled) { 'Green' } else { 'DarkGray' })
-$balcaoTargetText = if ($balcaoMode -eq 'network') { $defaultNetworkIp + ':' + $defaultNetworkPort } else { $balcaoPrinterName }
-Write-Host ('  Impressora 2 (Via Balcao)  : ' + $balcaoTargetText + $(if ($balcaoEnabled) { ' [ATIVA]' } else { ' [DESATIVADA - instalar depois]' })) -ForegroundColor $(if ($balcaoEnabled) { 'Green' } else { 'DarkGray' })
+$cStatus = if ($clienteEnabled) { ' [ATIVA]' } else { ' [DESATIVADA]' }
+$cColor = if ($clienteEnabled) { 'Green' } else { 'DarkGray' }
+$bStatus = if ($balcaoEnabled) { ' [ATIVA]' } else { ' [DESATIVADA]' }
+$bColor = if ($balcaoEnabled) { 'Green' } else { 'DarkGray' }
+$balcaoTargetText = if ($balcaoMode -eq 'network') { $balcaoPrinterName + ' (' + $defaultNetworkIp + ':' + $defaultNetworkPort + ')' } else { $balcaoPrinterName }
+Write-Host ('  Servidor em Nuvem                : ' + $serverUrl) -ForegroundColor Cyan
+Write-Host ('  Impressora 1 (USB - Via Cliente) : ' + $clientePrinterName + $cStatus) -ForegroundColor $cColor
+Write-Host ('  Impressora 2 (Rede - Via Balcao) : ' + $balcaoTargetText + $bStatus) -ForegroundColor $bColor
 Write-Host ''
 
 $initialPrinters = Get-WindowsPrintersList
@@ -702,7 +710,26 @@ while ($true) {
               if ($printSuccess) {
                 Write-Host ('    [OK REDE IP] Impresso (1 via) com sucesso em ' + $destIp + ':' + $destPort + '!') -ForegroundColor Green
               } else {
-                Write-Host ('    [FALHA REDE IP] ' + $printError) -ForegroundColor Red
+                # Se a impressora BALCAO tambem existir instalada por nome no Windows, tenta envio RAW direto nela (sem cair na CLIENTE)
+                $altWinName = if ($job.targetUsbPrinter) { [string]$job.targetUsbPrinter } else { '' }
+                if ($altWinName -and $altWinName.Trim().Length -gt 0) {
+                  $checkWin = Resolve-UsbPrinterName -requestedName $altWinName -allowFallback $false
+                  if ($checkWin.found -and $checkWin.name) {
+                    $resAlt = Send-RawUsb -requestedPrinter $checkWin.name -bytes $bytes -allowFallback $false
+                    if ($resAlt.ok) {
+                      $printSuccess = $true
+                      $printError = ''
+                      Write-Host ('    [OK BALCAO WINDOWS] Impresso (1 via) via fila "' + $resAlt.printer + '"!') -ForegroundColor Green
+                    } else {
+                      $printError = $printError + ' | Windows(' + $checkWin.name + '): ' + $resAlt.error
+                      Write-Host ('    [FALHA REDE/BALCAO] ' + $printError) -ForegroundColor Red
+                    }
+                  } else {
+                    Write-Host ('    [FALHA REDE IP] ' + $printError) -ForegroundColor Red
+                  }
+                } else {
+                  Write-Host ('    [FALHA REDE IP] ' + $printError) -ForegroundColor Red
+                }
               }
             }
 
@@ -869,8 +896,9 @@ export function setupPrinterAgentRoutes(
         }
       } else {
         job.error = String(error || 'Erro desconhecido');
-        console.warn(`[Printer Agent ACK] Falha (tentativa ${job.attempts}) em ${job.targetLabel} para #${job.orderId}: ${job.error}`);
-        if (job.attempts >= 5) {
+        const maxAttempts = job.targetMode === 'network' ? 2 : 5;
+        console.warn(`[Printer Agent ACK] Falha (tentativa ${job.attempts}/${maxAttempts}) em ${job.targetLabel} para #${job.orderId}: ${job.error}`);
+        if (job.attempts >= maxAttempts) {
           job.status = 'failed';
           job.printedAt = Date.now();
           printedJobsHistory.push(job);
@@ -928,7 +956,7 @@ export function setupPrinterAgentRoutes(
     res.send(psScript);
   });
 
-  // 7. Download do Arquivo em Lote (.BAT) v3.0 para Windows
+  // 7. Download do Arquivo em Lote (.BAT) v3.1 para Windows (com elevação automática para Administrador)
   app.get('/api/printer-agent/download/bat', (req: Request, res: Response) => {
     const host = req.get('x-forwarded-host') || req.get('host') || 'localhost:3000';
     const protocol = req.protocol === 'https' || req.get('x-forwarded-proto') === 'https' ? 'https' : 'http';
@@ -936,12 +964,31 @@ export function setupPrinterAgentRoutes(
     const storeInfo = getStoreInfo?.() || {};
     const printers = resolveAgentPrinters(storeInfo);
     const balcaoLabel = printers.balcao.mode === 'network'
-      ? `${printers.balcao.ip}:${printers.balcao.port}`
+      ? `${printers.balcao.name} (${printers.balcao.ip}:${printers.balcao.port})`
       : printers.balcao.name;
 
     const batScript = `@echo off
 chcp 65001 >nul
-title BALBEC - Agente Automatico de Impressao (CLIENTE / BALCAO)
+set "BAT_SELF=%~f0"
+
+:: Remove bloqueio de arquivo baixado da internet (SmartScreen / Mark-of-the-Web)
+powershell -NoProfile -ExecutionPolicy Bypass -Command "try { Unblock-File -Path $env:BAT_SELF -ErrorAction SilentlyContinue } catch {}" >nul 2>&1
+
+:: Garante execucao como Administrador automaticamente ao dar duplo clique
+net session >nul 2>&1
+if %errorlevel% neq 0 (
+  echo Solicitando permissao de Administrador para iniciar o Agente BALBEC...
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "try { Start-Process -FilePath $env:BAT_SELF -Verb RunAs } catch { exit 1 }"
+  if %errorlevel% neq 0 (
+    echo.
+    echo [AVISO] Nao foi possivel abrir como Administrador automaticamente.
+    echo Clique com o botao direito neste arquivo e escolha "Executar como administrador".
+    pause
+  )
+  exit /b
+)
+
+title BALBEC - Agente Automatico de Impressao (CLIENTE USB / BALCAO REDE)
 cls
 color 0E
 
@@ -949,10 +996,11 @@ echo ===========================================================================
 echo          BALBEC - AGENTE AUTOMATICO DE IMPRESSAO (1 VIA POR IMPRESSORA)
 echo ==============================================================================
 echo.
-echo  Servidor em Nuvem          : ${baseUrl}
-echo  Impressora 1 (Via Cliente) : ${printers.cliente.name} [${printers.cliente.enabled ? 'ATIVA' : 'DESATIVADA'}]
-echo  Impressora 2 (Via Balcao)  : ${balcaoLabel} [${printers.balcao.enabled ? 'ATIVA' : 'DESATIVADA'}]
+echo  Servidor em Nuvem                : ${baseUrl}
+echo  Impressora 1 (USB - Via Cliente) : ${printers.cliente.name} [${printers.cliente.enabled ? 'ATIVA' : 'DESATIVADA'}]
+echo  Impressora 2 (Rede - Via Balcao) : ${balcaoLabel} [${printers.balcao.enabled ? 'ATIVA' : 'DESATIVADA'}]
 echo.
+echo  [+] Executando como Administrador (sem bloqueio do Windows).
 echo  [+] Mantenha esta janela aberta (pode minimizar).
 echo  [+] Cada pedido novo sai em 1 via automaticamente nas impressoras ativas!
 echo.

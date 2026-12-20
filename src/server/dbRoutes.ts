@@ -113,7 +113,7 @@ const DEFAULT_STORE_INFO = {
   windowsPrinterBottomSpaceCm: 8.0,
   configuredPrinters: JSON.stringify([
     { id: 'p1', name: 'CLIENTE', model: 'Impressora Térmica USB (Via Cliente)', isOrderPrinter: true },
-    { id: 'p2', name: 'BALCAO', model: 'Impressora Térmica USB (Via Balcão)', isOrderPrinter: true }
+    { id: 'p2', name: 'BALCAO', model: 'Impressora Térmica Rede 192.168.0.171 (Via Balcão)', isOrderPrinter: true, ip: '192.168.0.171' }
   ]),
   caixaPrinterName: 'CLIENTE',
   autoPrintOrdersOnCaixa: true,
@@ -122,9 +122,9 @@ const DEFAULT_STORE_INFO = {
   networkPrinterPort: 9100,
   clientePrinterEnabled: true,
   clientePrinterName: 'CLIENTE',
-  balcaoPrinterEnabled: false,
+  balcaoPrinterEnabled: true,
   balcaoPrinterName: 'BALCAO',
-  balcaoPrinterMode: 'usb',
+  balcaoPrinterMode: 'network',
   mercadoPagoEnabled: true,
   mercadoPagoAccessToken: '',
   mercadoPagoPublicKey: '',
@@ -152,6 +152,21 @@ export function sanitizeStoreInfoPrinters(info: any) {
   if (!info.networkPrinterPort) {
     info.networkPrinterPort = 9100;
   }
+
+  // Migração única da configuração legada (EPSON Rede -> CLIENTE USB + BALCAO Rede 192.168.0.171)
+  if (String(info.caixaPrinterName || '').includes('EPSON')) {
+    info.caixaPrinterName = 'CLIENTE';
+    info.preferredPrinterName = 'CLIENTE';
+    info.printerConnectionType = 'windows';
+    info.clientePrinterEnabled = true;
+    info.clientePrinterName = 'CLIENTE';
+    info.balcaoPrinterEnabled = true;
+    info.balcaoPrinterName = 'BALCAO';
+    info.balcaoPrinterMode = 'network';
+    info.networkPrinterIp = '192.168.0.171';
+    info.networkPrinterPort = 9100;
+  }
+
   if (!info.preferredPrinterName) {
     info.preferredPrinterName = 'CLIENTE';
   }
@@ -167,7 +182,7 @@ export function sanitizeStoreInfoPrinters(info: any) {
     info.clientePrinterName = 'CLIENTE';
   }
   if (info.balcaoPrinterEnabled === undefined) {
-    info.balcaoPrinterEnabled = false;
+    info.balcaoPrinterEnabled = true;
   } else {
     info.balcaoPrinterEnabled = info.balcaoPrinterEnabled === true;
   }
@@ -175,7 +190,7 @@ export function sanitizeStoreInfoPrinters(info: any) {
     info.balcaoPrinterName = 'BALCAO';
   }
   if (info.balcaoPrinterMode !== 'network' && info.balcaoPrinterMode !== 'usb') {
-    info.balcaoPrinterMode = 'usb';
+    info.balcaoPrinterMode = 'network';
   }
 
   if (info.totemPrinterCopies === undefined) {

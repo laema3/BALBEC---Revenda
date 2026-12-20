@@ -506,9 +506,9 @@ export async function ensureTablesExist() {
       network_printer_port INTEGER DEFAULT 9100,
       cliente_printer_enabled BOOLEAN DEFAULT TRUE,
       cliente_printer_name TEXT DEFAULT 'CLIENTE',
-      balcao_printer_enabled BOOLEAN DEFAULT FALSE,
+      balcao_printer_enabled BOOLEAN DEFAULT TRUE,
       balcao_printer_name TEXT DEFAULT 'BALCAO',
-      balcao_printer_mode TEXT DEFAULT 'usb',
+      balcao_printer_mode TEXT DEFAULT 'network',
       mercado_pago_enabled BOOLEAN DEFAULT TRUE,
       mercado_pago_access_token TEXT DEFAULT '',
       mercado_pago_public_key TEXT DEFAULT '',
@@ -674,9 +674,9 @@ export async function ensureTablesExist() {
     ALTER TABLE store_info ADD COLUMN IF NOT EXISTS salgado_prep_assado_congelado_enabled BOOLEAN DEFAULT TRUE;
     ALTER TABLE store_info ADD COLUMN IF NOT EXISTS cliente_printer_enabled BOOLEAN DEFAULT TRUE;
     ALTER TABLE store_info ADD COLUMN IF NOT EXISTS cliente_printer_name TEXT DEFAULT 'CLIENTE';
-    ALTER TABLE store_info ADD COLUMN IF NOT EXISTS balcao_printer_enabled BOOLEAN DEFAULT FALSE;
+    ALTER TABLE store_info ADD COLUMN IF NOT EXISTS balcao_printer_enabled BOOLEAN DEFAULT TRUE;
     ALTER TABLE store_info ADD COLUMN IF NOT EXISTS balcao_printer_name TEXT DEFAULT 'BALCAO';
-    ALTER TABLE store_info ADD COLUMN IF NOT EXISTS balcao_printer_mode TEXT DEFAULT 'usb';
+    ALTER TABLE store_info ADD COLUMN IF NOT EXISTS balcao_printer_mode TEXT DEFAULT 'network';
     ALTER TABLE store_info ADD COLUMN IF NOT EXISTS updated_at BIGINT;
     ALTER TABLE categories ADD COLUMN IF NOT EXISTS updated_at BIGINT;
     ALTER TABLE categories ADD COLUMN IF NOT EXISTS manual_fields JSONB DEFAULT '[]'::jsonb;
