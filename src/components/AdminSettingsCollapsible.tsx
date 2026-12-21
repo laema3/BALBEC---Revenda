@@ -44,7 +44,7 @@ import {
   CreditCard
 } from 'lucide-react';
 import { StoreInfo, AiTrainingExample, DEFAULT_AI_TRAINING_EXAMPLES } from '../store/useStore';
-import { DaySchedule, formatWeeklyScheduleSummary, getStoreCurrentStatus, generateScheduleTimeSlots } from '../utils/scheduleHelper';
+import { DaySchedule, formatWeeklyScheduleSummary, getStoreCurrentStatus, getOrderWindowStatus, generateScheduleTimeSlots } from '../utils/scheduleHelper';
 import { sendNtfyNotification } from '../utils/ntfy';
 import { AiAssistantModal } from './AiAssistantModal';
 import { 
@@ -136,6 +136,13 @@ interface AdminSettingsCollapsibleProps {
   handleResetScheduleHours: () => void;
   autoOpenCloseState: boolean;
   setAutoOpenCloseState: (v: boolean) => void;
+  orderWindowEnabledState?: boolean;
+  setOrderWindowEnabledState?: (v: boolean) => void;
+  orderWindowStartState?: string;
+  setOrderWindowStartState?: (v: string) => void;
+  orderWindowEndState?: string;
+  setOrderWindowEndState?: (v: string) => void;
+  handleDirectSaveOrderWindow?: () => void;
   closedMessageState: string;
   setClosedMessageState: (v: string) => void;
 
@@ -299,6 +306,13 @@ export function AdminSettingsCollapsible(props: AdminSettingsCollapsibleProps) {
     handleResetScheduleHours,
     autoOpenCloseState,
     setAutoOpenCloseState,
+    orderWindowEnabledState = true,
+    setOrderWindowEnabledState,
+    orderWindowStartState = '05:30',
+    setOrderWindowStartState,
+    orderWindowEndState = '16:00',
+    setOrderWindowEndState,
+    handleDirectSaveOrderWindow,
     closedMessageState,
     setClosedMessageState,
     aiAgentEnabledState,
@@ -2575,14 +2589,25 @@ export function AdminSettingsCollapsible(props: AdminSettingsCollapsibleProps) {
                 <Calendar className="w-5 h-5" />
               </div>
               <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-base font-bold text-stone-800">Horários de Funcionamento por Dia</h3>
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${currentStoreStatus.isOpenNow ? 'bg-emerald-100 text-emerald-800' : 'bg-stone-200 text-stone-700'}`}>
-                    Hoje: {currentStoreStatus.statusBadge}
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-base font-bold text-stone-800">Horários de Funcionamento & Limite de Pedidos</h3>
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${currentStoreStatus.isOpenNow || forceOpenState ? 'bg-emerald-100 text-emerald-800' : 'bg-stone-200 text-stone-700'}`}>
+                    {forceOpenState ? 'Aberto Agora (Manual)' : `Hoje: ${currentStoreStatus.statusBadge}`}
+                  </span>
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                    forceOpenState || !orderWindowEnabledState
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-amber-100 text-amber-800'
+                  }`}>
+                    {forceOpenState
+                      ? 'Pedidos Liberados (Teste/Extra)'
+                      : orderWindowEnabledState
+                      ? `Pedidos: ${orderWindowStartState} às ${orderWindowEndState}`
+                      : 'Sem limite de horário'}
                   </span>
                 </div>
                 <p className="text-xs text-stone-500 mt-0.5">
-                  Escala semanal completa, abertura e fechamento automático com relógio
+                  Controle o horário permitido para envio de pedidos e a escala semanal de abertura/fechamento
                 </p>
               </div>
             </div>
@@ -2598,6 +2623,115 @@ export function AdminSettingsCollapsible(props: AdminSettingsCollapsibleProps) {
           </button>
 
           <div className={`px-5 pb-5 pt-3 border-t border-stone-100 ${openSections.schedule ? 'block' : 'hidden'}`}>
+            {/* Limite de Horário para Fazer Pedidos */}
+            {(() => {
+              const liveWindow = getOrderWindowStatus({
+                orderWindowEnabled: orderWindowEnabledState,
+                orderWindowStart: orderWindowStartState,
+                orderWindowEnd: orderWindowEndState,
+                forceOpen: !!forceOpenState,
+              });
+              return (
+                <div className="bg-amber-50/80 border border-amber-200 rounded-xl p-4 mb-4 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <Clock className="w-4 h-4 text-amber-600" />
+                        <span className="text-sm font-bold text-stone-900">Limite de Horário para Fazer Pedidos</span>
+                      </div>
+                      <p className="text-[11px] text-stone-600 mt-0.5">
+                        Bloqueia novos pedidos e impressões fora dessa faixa. Quando o modo <strong>Aberto Agora</strong> está ativo lá em cima, os pedidos ficam liberados imediatamente para testes.
+                      </p>
+                    </div>
+                    <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full border shrink-0 self-start sm:self-center ${
+                      forceOpenState
+                        ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                        : !orderWindowEnabledState
+                        ? 'bg-stone-100 text-stone-700 border-stone-300'
+                        : liveWindow.isAllowed
+                        ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                        : 'bg-red-100 text-red-800 border-red-300'
+                    }`}>
+                      {forceOpenState
+                        ? `Liberado via Aberto Agora (${liveWindow.currentTimeString})`
+                        : !orderWindowEnabledState
+                        ? 'Sem limite ativo'
+                        : liveWindow.isAllowed
+                        ? `Liberado Agora (${liveWindow.currentTimeString})`
+                        : `Bloqueado Agora (${liveWindow.currentTimeString})`}
+                    </span>
+                  </div>
+
+                  {forceOpenState && (
+                    <div className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
+                      ⚡ Modo <strong>Aberto Agora</strong> ativo: clientes conseguem fazer pedidos agora mesmo (independente da faixa abaixo). Volte para <strong>Automático</strong> quando terminar os testes.
+                    </div>
+                  )}
+
+                  <label className="flex items-center justify-between bg-white px-3.5 py-2.5 rounded-xl border border-amber-200/80 cursor-pointer">
+                    <div>
+                      <div className="text-xs font-bold text-stone-800">Restringir pedidos ao horário abaixo</div>
+                      <p className="text-[11px] text-stone-500">Desative esta chave se quiser liberar pedidos em qualquer horário.</p>
+                    </div>
+                    <div className="relative shrink-0 ml-3">
+                      <input
+                        type="checkbox"
+                        checked={orderWindowEnabledState}
+                        onChange={(e) => setOrderWindowEnabledState?.(e.target.checked)}
+                        className="sr-only peer"
+                      />
+                      <div className="w-11 h-6 bg-stone-300 rounded-full peer peer-checked:bg-amber-600 transition-colors after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
+                    </div>
+                  </label>
+
+                  <div className={`grid grid-cols-1 sm:grid-cols-2 gap-3 transition-opacity ${orderWindowEnabledState ? 'opacity-100' : 'opacity-50 pointer-events-none'}`}>
+                    <div className="bg-white p-3 rounded-xl border border-stone-200">
+                      <label className="block text-[11px] font-bold text-stone-700 mb-1">Início dos Pedidos</label>
+                      <input
+                        type="time"
+                        value={orderWindowStartState}
+                        onChange={(e) => setOrderWindowStartState?.(e.target.value)}
+                        className="w-full px-3 py-1.5 text-sm font-bold text-stone-900 bg-stone-50 border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      />
+                    </div>
+                    <div className="bg-white p-3 rounded-xl border border-stone-200">
+                      <label className="block text-[11px] font-bold text-stone-700 mb-1">Encerramento dos Pedidos</label>
+                      <input
+                        type="time"
+                        value={orderWindowEndState}
+                        onChange={(e) => setOrderWindowEndState?.(e.target.value)}
+                        className="w-full px-3 py-1.5 text-sm font-bold text-stone-900 bg-stone-50 border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOrderWindowEnabledState?.(true);
+                        setOrderWindowStartState?.('05:30');
+                        setOrderWindowEndState?.('16:00');
+                      }}
+                      className="text-[11px] font-semibold text-stone-600 hover:text-stone-900 bg-white hover:bg-stone-100 border border-stone-300 px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
+                    >
+                      Restaurar Padrão (05:30 às 16:00)
+                    </button>
+                    {handleDirectSaveOrderWindow && (
+                      <button
+                        type="button"
+                        onClick={handleDirectSaveOrderWindow}
+                        className="text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 px-3.5 py-2 rounded-lg shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Save className="w-3.5 h-3.5" />
+                        <span>Salvar Horário de Pedidos</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+
             {/* Auto Open/Close Box */}
             <div className="bg-orange-50/60 p-4 rounded-xl border border-orange-200/80 mb-3 space-y-3">
               <label className="flex items-center justify-between cursor-pointer">

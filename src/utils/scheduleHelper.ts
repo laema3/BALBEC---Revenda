@@ -120,6 +120,7 @@ export function getOrderWindowStatus(
     orderWindowEnabled?: boolean;
     orderWindowStart?: string;
     orderWindowEnd?: string;
+    forceOpen?: boolean;
   } | null,
   referenceDate?: Date
 ): OrderWindowStatus {
@@ -142,6 +143,17 @@ export function getOrderWindowStatus(
   }
 
   const currentTimeString = `${String(currentHour).padStart(2, '0')}:${String(currentMinute).padStart(2, '0')}`;
+
+  if (config?.forceOpen === true) {
+    return {
+      isAllowed: true,
+      enabled,
+      start,
+      end,
+      currentTimeString,
+      message: 'Pedidos liberados manualmente (modo Aberto Agora ativo no painel).'
+    };
+  }
 
   if (!enabled) {
     return {

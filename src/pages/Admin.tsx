@@ -8000,6 +8000,13 @@ export default function Admin() {
       handleResetScheduleHours={handleResetScheduleHours}
       autoOpenCloseState={autoOpenCloseState}
       setAutoOpenCloseState={handleToggleAutoOpenClose}
+      orderWindowEnabledState={orderWindowEnabledState}
+      setOrderWindowEnabledState={setOrderWindowEnabledState}
+      orderWindowStartState={orderWindowStartState}
+      setOrderWindowStartState={setOrderWindowStartState}
+      orderWindowEndState={orderWindowEndState}
+      setOrderWindowEndState={setOrderWindowEndState}
+      handleDirectSaveOrderWindow={handleDirectSaveOrderWindow}
       closedMessageState={closedMessageState}
       setClosedMessageState={setClosedMessageState}
       aiAgentEnabledState={aiAgentEnabledState}

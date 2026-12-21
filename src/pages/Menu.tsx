@@ -454,7 +454,7 @@ export default function Menu() {
 
   const orderWindowStatus = useMemo(
     () => getOrderWindowStatus(storeInfo),
-    [storeInfo.orderWindowEnabled, storeInfo.orderWindowStart, storeInfo.orderWindowEnd, orderWindowClockTick]
+    [storeInfo.orderWindowEnabled, storeInfo.orderWindowStart, storeInfo.orderWindowEnd, storeInfo.forceOpen, orderWindowClockTick]
   );
 
   const currentStatus = getStoreCurrentStatus(
