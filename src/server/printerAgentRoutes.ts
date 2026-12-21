@@ -63,7 +63,7 @@ let agentStatus: {
   lastSeen: 0,
   hostname: '',
   ip: '',
-  version: '3.2.0',
+  version: '3.3.0',
   targetPrinter: 'CLIENTE',
   usbPrinter: 'CLIENTE',
   networkPrinter: 'BALCAO (192.168.1.87:9100)',
@@ -351,6 +351,8 @@ function buildPowerShellAgentScript(
 
   return `$ErrorActionPreference = 'Continue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+[Net.ServicePointManager]::Expect100Continue = $false
+[Net.ServicePointManager]::DefaultConnectionLimit = 10
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
 try { $Host.UI.RawUI.WindowTitle = 'BALBEC - Agente Automatico de Impressao (CLIENTE / BALCAO)' } catch {}
 
@@ -362,7 +364,17 @@ $balcaoEnabled = ${balcaoEnabledPs}
 $balcaoMode = '${balcaoModePs}'
 $defaultNetworkIp = '${safeBalcaoIp}'
 $defaultNetworkPort = ${printers.balcao.port}
-$agentVersion = '3.2.0'
+$agentVersion = '3.3.0'
+$maxConsecutiveErrors = 5
+$autoRenewMinutes = 30
+$httpHeaders = @{ 'Connection' = 'close'; 'Cache-Control' = 'no-cache' }
+
+# Evita sockets TLS presos no Windows quando ha oscilacao de Wi-Fi/roteador
+try {
+  $sp = [Net.ServicePointManager]::FindServicePoint([Uri]$serverUrl)
+  $sp.ConnectionLeaseTimeout = 30000
+  $sp.MaxIdleTime = 15000
+} catch {}
 
 # Carrega driver nativo winspool.drv para envio RAW ESC/POS direto para impressoras USB/Windows
 if (-not ('BalbecRawPrinter' -as [type])) {
@@ -560,7 +572,7 @@ function Send-RawNetwork {
 
 Clear-Host
 Write-Host '==============================================================================' -ForegroundColor Yellow
-Write-Host '    BALBEC - AGENTE DE IMPRESSAO POR NOME NO WINDOWS (CLIENTE / BALCAO) v3.2  ' -ForegroundColor Yellow
+Write-Host '    BALBEC - AGENTE DE IMPRESSAO POR NOME NO WINDOWS (CLIENTE / BALCAO) v3.3  ' -ForegroundColor Yellow
 Write-Host '==============================================================================' -ForegroundColor Yellow
 Write-Host ''
 $cStatus = if ($clienteEnabled) { ' [ATIVA]' } else { ' [DESATIVADA]' }
@@ -594,6 +606,7 @@ if ($printerNames.Count -gt 0) {
 }
 
 Write-Host ''
+Write-Host '  [+] Auto-renovacao ativa: reinicia sozinho apos 5 falhas de rede ou a cada 30 min.' -ForegroundColor Cyan
 Write-Host '  [+] Deixe esta janela aberta (pode minimizar).' -ForegroundColor White
 Write-Host '  [+] Cada pedido sai em 1 via apenas nas impressoras ATIVAS no painel!' -ForegroundColor White
 Write-Host '==============================================================================' -ForegroundColor Yellow
@@ -602,8 +615,16 @@ Write-Host ''
 $printedJobs = @{}
 $errCount = 0
 $lastPrinterScan = Get-Date
+$sessionStartedAt = Get-Date
 
 while ($true) {
+  # Renovacao preventiva periodica (a cada 30 min) para limpar sockets e atualizar configuracoes do painel
+  if (((Get-Date) - $sessionStartedAt).TotalMinutes -ge $autoRenewMinutes) {
+    $stamp = Get-Date -Format 'HH:mm:ss'
+    Write-Host ('[' + $stamp + '] [RENOVACAO AUTOMATICA] Reiniciando agente para renovar a conexao de rede (ciclo de ' + $autoRenewMinutes + ' min)...') -ForegroundColor Cyan
+    break
+  }
+
   try {
     # Atualiza lista de impressoras do Windows a cada 30 segundos (facilita instalar a 2a impressora sem reiniciar)
     if (((Get-Date) - $lastPrinterScan).TotalSeconds -ge 30) {
@@ -624,13 +645,17 @@ while ($true) {
       installedPrinters = @($printerNames)
     } | ConvertTo-Json -Depth 4
     $hbBytes = [System.Text.Encoding]::UTF8.GetBytes($hbPayload)
-    Invoke-RestMethod -Uri $hbUrl -Method Post -Body $hbBytes -ContentType 'application/json; charset=utf-8' -TimeoutSec 5 -ErrorAction SilentlyContinue | Out-Null
+    Invoke-RestMethod -Uri $hbUrl -Method Post -Body $hbBytes -Headers $httpHeaders -ContentType 'application/json; charset=utf-8' -TimeoutSec 5 -ErrorAction SilentlyContinue | Out-Null
 
     # 2) Busca novos pedidos na fila
     $jobsUrl = $serverUrl + '/api/printer-agent/jobs'
-    $response = Invoke-RestMethod -Uri $jobsUrl -Method Get -TimeoutSec 6 -ErrorAction Stop
+    $response = Invoke-RestMethod -Uri $jobsUrl -Method Get -Headers $httpHeaders -TimeoutSec 6 -ErrorAction Stop
 
     if ($response.success) {
+      if ($errCount -gt 0) {
+        $stampOk = Get-Date -Format 'HH:mm:ss'
+        Write-Host ('[' + $stampOk + '] [CONEXAO RESTABELECIDA] Comunicacao com o servidor normalizada!') -ForegroundColor Green
+      }
       $errCount = 0
       $jobs = @($response.jobs)
 
@@ -694,7 +719,7 @@ while ($true) {
               error = $printError
             } | ConvertTo-Json -Depth 3
             $ackBytes = [System.Text.Encoding]::UTF8.GetBytes($ackPayload)
-            Invoke-RestMethod -Uri $ackUrl -Method Post -Body $ackBytes -ContentType 'application/json; charset=utf-8' -TimeoutSec 5 -ErrorAction SilentlyContinue | Out-Null
+            Invoke-RestMethod -Uri $ackUrl -Method Post -Body $ackBytes -Headers $httpHeaders -ContentType 'application/json; charset=utf-8' -TimeoutSec 5 -ErrorAction SilentlyContinue | Out-Null
 
             if ($printSuccess) {
               $printedJobs[$job.id] = $true
@@ -709,7 +734,21 @@ while ($true) {
   } catch {
     $errCount++
     $stamp = Get-Date -Format 'HH:mm:ss'
-    Write-Host ('[' + $stamp + '] Conexao instavel (' + $errCount + ') - tentando novamente em 3s... ' + $_.Exception.Message) -ForegroundColor DarkYellow
+    Write-Host ('[' + $stamp + '] Conexao instavel (' + $errCount + '/' + $maxConsecutiveErrors + ') - tentando novamente em 3s... ' + $_.Exception.Message) -ForegroundColor DarkYellow
+
+    # Apos 5 falhas seguidas, limpa cache DNS/socket e encerra este ciclo para o .bat reiniciar limpo e renovar a conexao
+    if ($errCount -ge $maxConsecutiveErrors) {
+      Write-Host ('[' + $stamp + '] [AUTO-REINICIO] ' + $maxConsecutiveErrors + ' falhas seguidas de rede. Renovando conexao automaticamente...') -ForegroundColor Cyan
+      try { Clear-DnsClientCache -ErrorAction SilentlyContinue } catch {}
+      try {
+        $spReset = [Net.ServicePointManager]::FindServicePoint([Uri]$serverUrl)
+        $spReset.ConnectionLeaseTimeout = 0
+        $spReset.CloseConnectionGroup('') | Out-Null
+      } catch {}
+      Start-Sleep -Seconds 2
+      break
+    }
+
     Start-Sleep -Seconds 3
     continue
   }
@@ -800,7 +839,7 @@ export function setupPrinterAgentRoutes(
       lastSeen: Date.now(),
       hostname: String(hostname || agentStatus.hostname || 'Windows-Caixa'),
       ip: String(ip || req.ip || ''),
-      version: String(version || '3.2.0'),
+      version: String(version || '3.3.0'),
       targetPrinter: String(printerIp || networkPrinter || agentStatus.targetPrinter || 'CLIENTE'),
       usbPrinter: String(usbPrinter || agentStatus.usbPrinter || 'CLIENTE'),
       networkPrinter: String(networkPrinter || printerIp || agentStatus.networkPrinter || 'BALCAO (192.168.1.87:9100)'),
@@ -1024,7 +1063,7 @@ export function setupPrinterAgentRoutes(
       'powershell -NoProfile -ExecutionPolicy Bypass -Command "try { Unblock-File -Path $env:BAT_SELF -ErrorAction SilentlyContinue } catch {}" >nul 2>&1',
       '',
       'echo ==============================================================================',
-      'echo      BALBEC - AGENTE AUTOMATICO POR NOME NO WINDOWS (USB OU REDE) v3.2',
+      'echo      BALBEC - AGENTE AUTOMATICO POR NOME NO WINDOWS (USB OU REDE) v3.3',
       'echo ==============================================================================',
       'echo.',
       `echo  Servidor em Nuvem          : ${baseUrl}`,
@@ -1033,6 +1072,7 @@ export function setupPrinterAgentRoutes(
       'echo.',
       'echo  [+] Busca sempre pelos nomes CLIENTE e BALCAO no Windows (USB, Rede ou Wi-Fi).',
       'echo  [+] Se alterar o IP no Painel de Controle, vale na hora sem editar o .bat!',
+      'echo  [+] Auto-renovacao: reinicia sozinho se a rede oscilar ou a cada 30 minutos.',
       'echo  [+] Mantenha esta janela preta aberta (pode minimizar).',
       'echo.',
       'echo ==============================================================================',
@@ -1042,8 +1082,9 @@ export function setupPrinterAgentRoutes(
       `powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; irm '${baseUrl}/api/printer-agent/script.ps1' | iex"`,
       '',
       'echo.',
-      'echo [AUTO-RECOVERY] Reiniciando Agente BALBEC em 5 segundos...',
-      'timeout /t 5 /nobreak >nul',
+      'echo [AUTO-RENOVACAO] Renovando conexao e reiniciando Agente BALBEC em 3 segundos...',
+      'timeout /t 3 /nobreak >nul',
+      'cls',
       'goto AGENT_LOOP',
       ''
     ];
