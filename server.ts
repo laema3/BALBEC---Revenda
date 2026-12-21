@@ -9,7 +9,7 @@ import { exportOrderToBlueFocusSoap, parseBlueFocusExportConfig, upsertBlueFocus
 import { setupPrinterRoutes } from "./src/server/printerRoutes";
 import { setupPrinterAgentRoutes } from "./src/server/printerAgentRoutes";
 import { setupWhatsAppRoutes } from "./src/server/whatsappRoutes";
-import { initWhatsAppAutoConnect } from "./src/server/whatsappBaileys";
+import { initWhatsAppAutoConnect, gracefulShutdownWhatsApp } from "./src/server/whatsappBaileys";
 import { ensureTablesExist, testDatabaseConnection } from "./src/db/index";
 import { cleanProductDescription } from "./src/constants";
 
@@ -1285,6 +1285,26 @@ xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
     });
     server.keepAliveTimeout = 120000;
     server.headersTimeout = 120000;
+
+    // Graceful shutdown para deploys (Cloud Run / Railway / Docker):
+    // Fecha o WebSocket do WhatsApp sem deslogar e grava as chaves mais recentes na nuvem antes de encerrar.
+    let shutdownInProgress = false;
+    const handleGracefulShutdown = async (signal: string) => {
+      if (shutdownInProgress) return;
+      shutdownInProgress = true;
+      console.log(`[Process] Sinal ${signal} recebido — iniciando encerramento seguro do servidor e WhatsApp...`);
+      try {
+        await gracefulShutdownWhatsApp();
+      } catch (err) {
+        console.warn('[Process] Aviso ao encerrar WhatsApp:', err);
+      }
+      server.close(() => {
+        process.exit(0);
+      });
+      setTimeout(() => process.exit(0), 5000).unref();
+    };
+    process.once('SIGTERM', () => { void handleGracefulShutdown('SIGTERM'); });
+    process.once('SIGINT', () => { void handleGracefulShutdown('SIGINT'); });
 
     (async () => {
       try {

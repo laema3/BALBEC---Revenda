@@ -639,3 +639,286 @@ export function smartMergeCollectionItems(
   }
   return finalArray;
 }
+
+// =========================================================================
+// Encrypted WhatsApp Session Cloud Persistence & Rolling-Deploy Instance Lease
+// Uses AES-256-GCM + chunking so Baileys sessions survive ANY container deploy
+// (Cloud Run, Railway, Docker) without exposing raw credentials in Firestore.
+// =========================================================================
+
+const WA_AUTH_META_DOC = 'wa_auth_meta';
+const WA_AUTH_CHUNK_PREFIX = 'wa_auth_chunk_';
+const WA_LEASE_DOC = 'single_wa_lease';
+const WA_AUTH_CHUNK_SIZE = 420_000; // Safe margin well below Firestore 1MB limit
+
+export interface WhatsAppCloudAuthSnapshot {
+  entries: Record<string, string>;
+  updatedAt: number;
+  clearedAt: number;
+  existsInCloud: boolean;
+}
+
+export interface WhatsAppInstanceLease {
+  instanceId: string;
+  claimedAt: number;
+  heartbeatAt: number;
+  deploymentId?: string;
+}
+
+function deriveWhatsAppAesKey(): Buffer {
+  const cfg = loadFirebaseConfig();
+  const rawSecret =
+    process.env.WHATSAPP_SESSION_SECRET ||
+    `${cfg?.projectId || 'balbec'}:${cfg?.firestoreDatabaseId || 'default'}:balbec-wa-session-aes256gcm-v1`;
+  return crypto.createHash('sha256').update(rawSecret).digest();
+}
+
+function encryptWhatsAppPayload(plaintext: string): string {
+  const key = deriveWhatsAppAesKey();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+  const authTag = cipher.getAuthTag();
+  return JSON.stringify({
+    v: 1,
+    iv: iv.toString('base64'),
+    tag: authTag.toString('base64'),
+    data: encrypted.toString('base64'),
+  });
+}
+
+function decryptWhatsAppPayload(envelopeStr: string): string | null {
+  try {
+    const env = JSON.parse(envelopeStr);
+    if (!env || env.v !== 1 || !env.iv || !env.tag || !env.data) return null;
+    const key = deriveWhatsAppAesKey();
+    const iv = Buffer.from(env.iv, 'base64');
+    const authTag = Buffer.from(env.tag, 'base64');
+    const ciphertext = Buffer.from(env.data, 'base64');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+    decipher.setAuthTag(authTag);
+    const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+    return decrypted.toString('utf8');
+  } catch (err: any) {
+    console.warn('[CloudPersistence] Falha ao descriptografar sessão WhatsApp da nuvem:', err?.message || err);
+    return null;
+  }
+}
+
+export async function saveEncryptedWhatsAppAuthToCloud(
+  entries: Record<string, string>,
+  updatedAt: number = Date.now(),
+  force: boolean = false
+): Promise<boolean> {
+  const db = getCloudFirestore();
+  if (!db) return false;
+
+  try {
+    // Canonical sorted serialization so SHA-256 digest reliably skips no-op writes
+    const sortedKeys = Object.keys(entries).sort();
+    if (sortedKeys.length === 0) return false;
+
+    const canonicalObj: Record<string, string> = {};
+    for (const k of sortedKeys) {
+      canonicalObj[k] = entries[k];
+    }
+    const plaintext = JSON.stringify(canonicalObj);
+    const digest = hashPayload(plaintext);
+
+    if (!force && lastCloudHashes['wa_auth'] === digest) {
+      return true;
+    }
+
+    const encryptedBlob = encryptWhatsAppPayload(plaintext);
+    const chunks: string[] = [];
+    for (let i = 0; i < encryptedBlob.length; i += WA_AUTH_CHUNK_SIZE) {
+      chunks.push(encryptedBlob.slice(i, i + WA_AUTH_CHUNK_SIZE));
+    }
+
+    const writeChunksOk = await withTimeout(
+      Promise.all(
+        chunks.map((chunkData, idx) =>
+          setDoc(doc(db, COLLECTION_NAME, `${WA_AUTH_CHUNK_PREFIX}${idx}`), {
+            syncKey: SYNC_KEY,
+            updatedAt,
+            chunkIndex: idx,
+            payloadEnc: chunkData,
+          })
+        )
+      ).then(() => true),
+      8000,
+      false
+    );
+
+    if (!writeChunksOk) return false;
+
+    const metaOk = await withTimeout(
+      setDoc(doc(db, COLLECTION_NAME, WA_AUTH_META_DOC), {
+        syncKey: SYNC_KEY,
+        updatedAt,
+        clearedAt: 0,
+        chunkCount: chunks.length,
+        keyCount: sortedKeys.length,
+        digest,
+      }).then(() => true),
+      8000,
+      false
+    );
+
+    if (metaOk) {
+      lastCloudHashes['wa_auth'] = digest;
+      lastCloudWriteError = null;
+      return true;
+    }
+    return false;
+  } catch (err: any) {
+    recordCloudWriteError('whatsapp_auth', err);
+    return false;
+  }
+}
+
+export async function loadEncryptedWhatsAppAuthFromCloud(): Promise<WhatsAppCloudAuthSnapshot | null> {
+  const db = getCloudFirestore();
+  if (!db) return null;
+
+  try {
+    const metaRef = doc(db, COLLECTION_NAME, WA_AUTH_META_DOC);
+    const metaSnap = await withTimeout(getDoc(metaRef), 5000, null);
+    if (!metaSnap) return null;
+    if (!metaSnap.exists()) {
+      return { entries: {}, updatedAt: 0, clearedAt: 0, existsInCloud: false };
+    }
+
+    const meta = metaSnap.data() || {};
+    const updatedAt = Number(meta.updatedAt || 0);
+    const clearedAt = Number(meta.clearedAt || 0);
+    const chunkCount = Number(meta.chunkCount || 0);
+
+    if (clearedAt > 0 && (chunkCount <= 0 || clearedAt >= updatedAt)) {
+      return { entries: {}, updatedAt, clearedAt, existsInCloud: true };
+    }
+    if (chunkCount <= 0) {
+      return { entries: {}, updatedAt, clearedAt, existsInCloud: true };
+    }
+
+    const chunkSnaps = await withTimeout(
+      Promise.all(
+        Array.from({ length: chunkCount }, (_, idx) =>
+          getDoc(doc(db, COLLECTION_NAME, `${WA_AUTH_CHUNK_PREFIX}${idx}`))
+        )
+      ),
+      6000,
+      []
+    );
+
+    if (chunkSnaps.length !== chunkCount) {
+      return null;
+    }
+
+    let combinedEnc = '';
+    for (const snap of chunkSnaps) {
+      if (!snap.exists()) return null;
+      const d = snap.data();
+      if (!d || typeof d.payloadEnc !== 'string') return null;
+      combinedEnc += d.payloadEnc;
+    }
+
+    const plaintext = decryptWhatsAppPayload(combinedEnc);
+    if (!plaintext) return null;
+
+    const parsed = JSON.parse(plaintext);
+    if (!parsed || typeof parsed !== 'object') return null;
+
+    if (typeof meta.digest === 'string') {
+      lastCloudHashes['wa_auth'] = meta.digest;
+    } else {
+      lastCloudHashes['wa_auth'] = hashPayload(plaintext);
+    }
+
+    return {
+      entries: parsed as Record<string, string>,
+      updatedAt,
+      clearedAt,
+      existsInCloud: true,
+    };
+  } catch (err: any) {
+    console.warn('[CloudPersistence] Aviso ao carregar sessão WhatsApp da nuvem:', err?.message || err);
+    return null;
+  }
+}
+
+export async function clearEncryptedWhatsAppAuthFromCloud(clearedAt: number = Date.now()): Promise<boolean> {
+  const db = getCloudFirestore();
+  if (!db) return false;
+
+  try {
+    // Use setDoc (not deleteDoc) so server syncKey rules always permit clearing without client auth
+    const ok = await withTimeout(
+      setDoc(doc(db, COLLECTION_NAME, WA_AUTH_META_DOC), {
+        syncKey: SYNC_KEY,
+        updatedAt: clearedAt,
+        clearedAt,
+        chunkCount: 0,
+        keyCount: 0,
+        digest: '',
+      }).then(() => true),
+      8000,
+      false
+    );
+    // Also overwrite chunk 0 to scrub encrypted data from the primary chunk
+    await withTimeout(
+      setDoc(doc(db, COLLECTION_NAME, `${WA_AUTH_CHUNK_PREFIX}0`), {
+        syncKey: SYNC_KEY,
+        updatedAt: clearedAt,
+        chunkIndex: 0,
+        payloadEnc: '',
+      }).then(() => true),
+      5000,
+      false
+    );
+    delete lastCloudHashes['wa_auth'];
+    return ok;
+  } catch (err: any) {
+    recordCloudWriteError('whatsapp_auth_clear', err);
+    return false;
+  }
+}
+
+export async function saveWhatsAppLeaseToCloud(lease: WhatsAppInstanceLease): Promise<boolean> {
+  const db = getCloudFirestore();
+  if (!db) return false;
+  try {
+    const ref = doc(db, COLLECTION_NAME, WA_LEASE_DOC);
+    return await withTimeout(
+      setDoc(ref, {
+        syncKey: SYNC_KEY,
+        updatedAt: Date.now(),
+        payloadJson: JSON.stringify(lease),
+      }).then(() => true),
+      5000,
+      false
+    );
+  } catch {
+    return false;
+  }
+}
+
+export async function loadWhatsAppLeaseFromCloud(): Promise<WhatsAppInstanceLease | null> {
+  const db = getCloudFirestore();
+  if (!db) return null;
+  try {
+    const ref = doc(db, COLLECTION_NAME, WA_LEASE_DOC);
+    const snap = await withTimeout(getDoc(ref), 4000, null);
+    if (snap && snap.exists()) {
+      const d = snap.data();
+      if (d && typeof d.payloadJson === 'string') {
+        const parsed = JSON.parse(d.payloadJson);
+        if (parsed && typeof parsed.instanceId === 'string') {
+          return parsed as WhatsAppInstanceLease;
+        }
+      }
+    }
+  } catch {}
+  return null;
+}
+

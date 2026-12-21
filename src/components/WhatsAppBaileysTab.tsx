@@ -35,6 +35,9 @@ interface WhatsAppStatusResponse {
   reconnectAttempt: number;
   queueLength: number;
   whatsappAutoSendEnabled: boolean;
+  cloudBackupActive?: boolean;
+  lastCloudBackupAt?: number | null;
+  persistenceSource?: 'firestore' | 'postgres' | 'disk' | 'none';
   stats: {
     totalLogs: number;
     sent: number;
@@ -401,7 +404,7 @@ export const WhatsAppBaileysTab: React.FC<{ adminEmail?: string }> = ({ adminEma
               Conexão do WhatsApp da Loja
             </h3>
             <p className="text-xs text-stone-500 mt-1">
-              A sessão fica salva no servidor para permanecer conectada o tempo todo, mesmo após reinicializações.
+              A sessão fica criptografada e sincronizada na nuvem (Firestore + banco) com troca limpa de instância para permanecer conectada mesmo após deploys e reinicializações.
             </p>
           </div>
 
@@ -427,6 +430,12 @@ export const WhatsAppBaileysTab: React.FC<{ adminEmail?: string }> = ({ adminEma
                 {waStatus?.connectedSince && (
                   <div className="text-[11px] text-emerald-700/80 mt-2">
                     Conectado desde {new Date(waStatus.connectedSince).toLocaleString('pt-BR')}
+                  </div>
+                )}
+                {waStatus?.cloudBackupActive && (
+                  <div className="inline-flex items-center gap-1.5 mt-2 px-2.5 py-1 rounded-lg bg-white/90 border border-emerald-200 text-[11px] font-semibold text-emerald-800">
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <span>Sessão salva na nuvem (protegida contra deploys)</span>
                   </div>
                 )}
               </div>

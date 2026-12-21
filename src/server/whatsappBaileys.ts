@@ -1,8 +1,17 @@
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import QRCode from 'qrcode';
 import pino from 'pino';
-import { pool, isDatabaseConfigured } from '../db/index';
+import { pool, isDatabaseConfigured, withDbRetry } from '../db/index';
+import {
+  saveEncryptedWhatsAppAuthToCloud,
+  loadEncryptedWhatsAppAuthFromCloud,
+  clearEncryptedWhatsAppAuthFromCloud,
+  saveWhatsAppLeaseToCloud,
+  loadWhatsAppLeaseFromCloud,
+  type WhatsAppInstanceLease,
+} from './cloudPersistence';
 import { WHATSAPP_NOTIFICATION_RULES } from './whatsappMessages';
 
 export type WhatsAppConnectionState =
@@ -39,6 +48,17 @@ interface QueuedWhatsAppTask {
 const STORAGE_DIR = path.resolve(process.cwd(), '.data', 'balbec_persistent_store');
 const AUTH_DIR = path.resolve(STORAGE_DIR, 'baileys_auth');
 const LOGS_FILE = path.resolve(STORAGE_DIR, '.whatsapp_dispatch_log.json');
+const DISK_CLEARED_FILE = path.resolve(STORAGE_DIR, '.whatsapp_cleared_at.json');
+
+const PG_META_LEASE_KEY = '__wa_instance_lease';
+const PG_META_CLEARED_KEY = '__wa_cleared_at';
+
+const INSTANCE_ID = `wa_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+const DEPLOYMENT_ID =
+  process.env.RAILWAY_DEPLOYMENT_ID ||
+  process.env.K_REVISION ||
+  process.env.HOSTNAME ||
+  'local';
 
 // Ensure base directories exist safely
 try {
@@ -73,9 +93,26 @@ let lastErrorMessage: string | null = null;
 let lastDisconnectCode: number | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let reconnectAttempt = 0;
+let consecutive401Count = 0;
+let consecutive440Count = 0;
 let manualDisconnectRequested = false;
+let isShuttingDown = false;
+let stoodDownForNewDeploy = false;
 let isConnectingLock = false;
+let connectingStartedAt = 0;
 let socketGeneration = 0;
+
+// Lease & triple-layer persistence state
+let myLeaseClaimedAt = 0;
+let lastCloudLeaseSyncAt = 0;
+let lastCloudBackupAt: number | null = null;
+let lastPersistenceSource: 'firestore' | 'postgres' | 'disk' | 'none' = 'none';
+let loadedSnapshotUpdatedAt = 0;
+let liveAuthCache = new Map<string, string>();
+let liveAuthUpdatedAt = 0;
+let cloudSyncTimer: ReturnType<typeof setTimeout> | null = null;
+let cloudSyncInFlight: Promise<boolean> | null = null;
+let watchdogTimer: ReturnType<typeof setInterval> | null = null;
 
 let getStoreInfoProvider: () => any = () => ({});
 let broadcastSSEProvider: (payload: any) => void = () => {};
@@ -125,26 +162,29 @@ function emitStatusUpdate() {
       connectedPhone: connectedPhoneNumber,
       connectedName: connectedProfileName,
       hasQr: Boolean(currentQrDataUrl),
+      cloudBackupActive: Boolean(lastCloudBackupAt),
       time: Date.now(),
     });
   } catch {}
 }
 
 // =========================================================================
-// Hybrid PostgreSQL + Disk Auth State so WhatsApp stays connected 24/7
-// even across container redeploys or server restarts
+// Triple-Layer Persistence (Disk + PostgreSQL + Encrypted Cloud Firestore)
+// + Rolling-Deploy Instance Lease so deploys NEVER drop or revoke WhatsApp
 // =========================================================================
 
 async function ensureAuthTableExists(): Promise<boolean> {
   if (!isDatabaseConfigured()) return false;
   try {
-    await pool.query(`
-      CREATE TABLE IF NOT EXISTS whatsapp_auth_keys (
-        key TEXT PRIMARY KEY,
-        value TEXT NOT NULL,
-        updated_at BIGINT
-      )
-    `);
+    await withDbRetry(async () => {
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS whatsapp_auth_keys (
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL,
+          updated_at BIGINT
+        )
+      `);
+    }, 2);
     return true;
   } catch (err: any) {
     console.warn('[WhatsApp Baileys] Aviso ao garantir tabela whatsapp_auth_keys:', err?.message);
@@ -165,25 +205,402 @@ function resolveConfinedAuthPath(key: string): string {
   return resolved;
 }
 
-async function hasSavedSession(): Promise<boolean> {
+function isRegisteredCredsString(rawCreds?: string | null): boolean {
+  if (!rawCreds || typeof rawCreds !== 'string') return false;
   try {
-    const credsDiskPath = resolveConfinedAuthPath('creds');
-    if (fs.existsSync(credsDiskPath)) return true;
+    const parsed = JSON.parse(rawCreds);
+    if (!parsed || typeof parsed !== 'object') return false;
+    return Boolean(parsed.registered === true || parsed.me?.id);
+  } catch {
+    return false;
+  }
+}
+
+function readDiskClearedAt(): number {
+  try {
+    if (fs.existsSync(DISK_CLEARED_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(DISK_CLEARED_FILE, 'utf-8'));
+      return Number(parsed?.clearedAt || 0);
+    }
+  } catch {}
+  return 0;
+}
+
+function writeDiskClearedAt(ts: number) {
+  try {
+    fs.writeFileSync(DISK_CLEARED_FILE, JSON.stringify({ clearedAt: ts }), 'utf-8');
+  } catch {}
+}
+
+function readDiskAuthSnapshot(): {
+  entries: Record<string, string>;
+  updatedAt: number;
+  clearedAt: number;
+} {
+  const entries: Record<string, string> = {};
+  let maxUpdatedAt = 0;
+  const clearedAt = readDiskClearedAt();
+
+  try {
+    if (fs.existsSync(AUTH_DIR)) {
+      const files = fs.readdirSync(AUTH_DIR).filter((f) => f.endsWith('.json'));
+      for (const file of files) {
+        const full = path.resolve(AUTH_DIR, file);
+        if (!full.startsWith(AUTH_DIR + path.sep)) continue;
+        const key = file.slice(0, -5);
+        if (key.startsWith('__wa_')) continue;
+        const stat = fs.statSync(full);
+        const raw = fs.readFileSync(full, 'utf-8');
+        if (raw) {
+          entries[key] = raw;
+          if (stat.mtimeMs > maxUpdatedAt) {
+            maxUpdatedAt = Math.floor(stat.mtimeMs);
+          }
+        }
+      }
+    }
   } catch {}
 
-  if (isDatabaseConfigured()) {
-    try {
-      const ok = await ensureAuthTableExists();
-      if (ok) {
-        const res = await pool.query(`SELECT 1 FROM whatsapp_auth_keys WHERE key = $1 LIMIT 1`, ['creds']);
-        if (res.rows && res.rows.length > 0) return true;
-      }
-    } catch {}
+  return { entries, updatedAt: maxUpdatedAt, clearedAt };
+}
+
+async function readPostgresAuthSnapshot(): Promise<{
+  entries: Record<string, string>;
+  updatedAt: number;
+  clearedAt: number;
+  lease: WhatsAppInstanceLease | null;
+  available: boolean;
+}> {
+  const ok = await ensureAuthTableExists();
+  if (!ok) {
+    return { entries: {}, updatedAt: 0, clearedAt: 0, lease: null, available: false };
   }
-  return false;
+
+  try {
+    const rowsRes = await withDbRetry(
+      () => pool.query('SELECT key, value, updated_at FROM whatsapp_auth_keys'),
+      2
+    );
+    const entries: Record<string, string> = {};
+    let maxUpdatedAt = 0;
+    let clearedAt = 0;
+    let lease: WhatsAppInstanceLease | null = null;
+
+    for (const row of rowsRes.rows || []) {
+      if (!row?.key || typeof row?.value !== 'string') continue;
+      if (row.key === PG_META_CLEARED_KEY) {
+        clearedAt = Math.max(clearedAt, Number(row.value || 0), Number(row.updated_at || 0));
+        continue;
+      }
+      if (row.key === PG_META_LEASE_KEY) {
+        try {
+          const parsed = JSON.parse(row.value);
+          if (parsed && typeof parsed.instanceId === 'string') {
+            lease = parsed as WhatsAppInstanceLease;
+          }
+        } catch {}
+        continue;
+      }
+      entries[row.key] = row.value;
+      const rowTs = Number(row.updated_at || 0);
+      if (rowTs > maxUpdatedAt) maxUpdatedAt = rowTs;
+    }
+
+    return { entries, updatedAt: maxUpdatedAt, clearedAt, lease, available: true };
+  } catch (err: any) {
+    console.warn('[WhatsApp Baileys] Aviso ao ler sessão do PostgreSQL:', err?.message);
+    return { entries: {}, updatedAt: 0, clearedAt: 0, lease: null, available: false };
+  }
+}
+
+async function loadBestAuthSnapshot(): Promise<{
+  entries: Record<string, string>;
+  updatedAt: number;
+  source: 'firestore' | 'postgres' | 'disk' | 'none';
+  hasRegisteredCreds: boolean;
+}> {
+  const [pgSnap, cloudSnap] = await Promise.all([
+    readPostgresAuthSnapshot(),
+    loadEncryptedWhatsAppAuthFromCloud(),
+  ]);
+  const diskSnap = readDiskAuthSnapshot();
+
+  const maxClearedAt = Math.max(
+    pgSnap.clearedAt || 0,
+    cloudSnap?.clearedAt || 0,
+    diskSnap.clearedAt || 0
+  );
+
+  type Candidate = {
+    source: 'firestore' | 'postgres' | 'disk';
+    entries: Record<string, string>;
+    updatedAt: number;
+    priority: number;
+  };
+
+  const candidates: Candidate[] = [];
+
+  if (cloudSnap && isRegisteredCredsString(cloudSnap.entries.creds)) {
+    const ts = cloudSnap.updatedAt || 1;
+    if (maxClearedAt === 0 || ts > maxClearedAt) {
+      candidates.push({
+        source: 'firestore',
+        entries: cloudSnap.entries,
+        updatedAt: ts,
+        priority: 3,
+      });
+      if (!lastCloudBackupAt) {
+        lastCloudBackupAt = ts;
+      }
+    }
+  }
+
+  if (pgSnap.available && isRegisteredCredsString(pgSnap.entries.creds)) {
+    const ts = pgSnap.updatedAt || 1;
+    if (maxClearedAt === 0 || ts > maxClearedAt) {
+      candidates.push({
+        source: 'postgres',
+        entries: pgSnap.entries,
+        updatedAt: ts,
+        priority: 2,
+      });
+    }
+  }
+
+  if (isRegisteredCredsString(diskSnap.entries.creds)) {
+    const ts = diskSnap.updatedAt || 1;
+    if (maxClearedAt === 0 || ts > maxClearedAt) {
+      candidates.push({
+        source: 'disk',
+        entries: diskSnap.entries,
+        updatedAt: ts,
+        priority: 1,
+      });
+    }
+  }
+
+  if (candidates.length === 0) {
+    return { entries: {}, updatedAt: 0, source: 'none', hasRegisteredCreds: false };
+  }
+
+  // Sort freshest first; on near-tie (< 2s), prefer cloud/postgres over ephemeral disk
+  candidates.sort((a, b) => {
+    if (Math.abs(b.updatedAt - a.updatedAt) > 2000) {
+      return b.updatedAt - a.updatedAt;
+    }
+    return b.priority - a.priority;
+  });
+
+  const winner = candidates[0];
+  // Merge missing Signal keys from secondary valid sources without overriding winner's fresher keys
+  const mergedEntries: Record<string, string> = {};
+  for (let i = candidates.length - 1; i >= 0; i--) {
+    Object.assign(mergedEntries, candidates[i].entries);
+  }
+
+  return {
+    entries: mergedEntries,
+    updatedAt: winner.updatedAt,
+    source: winner.source,
+    hasRegisteredCreds: true,
+  };
+}
+
+function mirrorEntriesToDisk(entries: Record<string, string>) {
+  try {
+    if (!fs.existsSync(AUTH_DIR)) fs.mkdirSync(AUTH_DIR, { recursive: true });
+    for (const [key, raw] of Object.entries(entries)) {
+      if (key.startsWith('__wa_')) continue;
+      const diskPath = resolveConfinedAuthPath(key);
+      const tmpPath = `${diskPath}.tmp`;
+      fs.writeFileSync(tmpPath, raw, 'utf-8');
+      fs.renameSync(tmpPath, diskPath);
+    }
+  } catch {}
+}
+
+async function mirrorEntriesToPostgres(entries: Record<string, string>, updatedAt: number): Promise<void> {
+  const ok = await ensureAuthTableExists();
+  if (!ok) return;
+  try {
+    const pairs = Object.entries(entries).filter(([k]) => !k.startsWith('__wa_'));
+    if (pairs.length === 0) return;
+    await withDbRetry(async () => {
+      await pool.query('DELETE FROM whatsapp_auth_keys WHERE key = $1', [PG_META_CLEARED_KEY]);
+      for (const [key, raw] of pairs) {
+        await pool.query(
+          'INSERT INTO whatsapp_auth_keys (key, value, updated_at) VALUES ($1, $2, $3) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at',
+          [key, raw, updatedAt]
+        );
+      }
+    }, 2);
+  } catch (err: any) {
+    console.warn('[WhatsApp Baileys] Aviso ao espelhar sessão no PostgreSQL:', err?.message);
+  }
+}
+
+function getPersistableAuthRecord(): Record<string, string> | null {
+  const rawCreds = liveAuthCache.get('creds');
+  if (!isRegisteredCredsString(rawCreds)) {
+    return null;
+  }
+  const obj: Record<string, string> = {};
+  for (const [k, v] of liveAuthCache.entries()) {
+    if (!k.startsWith('__wa_') && typeof v === 'string' && v.length > 0) {
+      obj[k] = v;
+    }
+  }
+  return obj;
+}
+
+export async function flushCloudAuthSync(force: boolean = false): Promise<boolean> {
+  if (cloudSyncTimer) {
+    clearTimeout(cloudSyncTimer);
+    cloudSyncTimer = null;
+  }
+
+  const record = getPersistableAuthRecord();
+  if (!record) return false;
+
+  if (cloudSyncInFlight) {
+    await cloudSyncInFlight.catch(() => false);
+    if (!force) return Boolean(lastCloudBackupAt);
+  }
+
+  const ts = Math.max(liveAuthUpdatedAt, Date.now());
+  const task = saveEncryptedWhatsAppAuthToCloud(record, ts, force)
+    .then((ok) => {
+      if (ok) {
+        lastCloudBackupAt = ts;
+      }
+      return ok;
+    })
+    .catch(() => false)
+    .finally(() => {
+      cloudSyncInFlight = null;
+    });
+
+  cloudSyncInFlight = task;
+  return await task;
+}
+
+function scheduleCloudAuthSync(delayMs: number = 2500) {
+  if (isShuttingDown) return;
+  if (!isRegisteredCredsString(liveAuthCache.get('creds'))) return;
+
+  if (cloudSyncTimer) {
+    // If an urgent sync (e.g., 400ms for creds.update) arrives while a slower 2500ms timer is pending, reschedule sooner
+    if (delayMs <= 600) {
+      clearTimeout(cloudSyncTimer);
+      cloudSyncTimer = null;
+    } else {
+      return;
+    }
+  }
+
+  cloudSyncTimer = setTimeout(() => {
+    cloudSyncTimer = null;
+    void flushCloudAuthSync(false);
+  }, delayMs);
+}
+
+// =========================================================================
+// Distributed Deploy Instance Lease (prevents 440 ping-pong on rolling deploys)
+// =========================================================================
+
+async function readRemoteInstanceLease(): Promise<WhatsAppInstanceLease | null> {
+  const [pgRes, cloudLease] = await Promise.all([
+    (async (): Promise<WhatsAppInstanceLease | null> => {
+      if (!isDatabaseConfigured()) return null;
+      try {
+        const ok = await ensureAuthTableExists();
+        if (!ok) return null;
+        const r = await pool.query('SELECT value FROM whatsapp_auth_keys WHERE key = $1 LIMIT 1', [
+          PG_META_LEASE_KEY,
+        ]);
+        const val = r.rows?.[0]?.value;
+        if (typeof val === 'string') {
+          const parsed = JSON.parse(val);
+          if (parsed && typeof parsed.instanceId === 'string') return parsed as WhatsAppInstanceLease;
+        }
+      } catch {}
+      return null;
+    })(),
+    loadWhatsAppLeaseFromCloud(),
+  ]);
+
+  if (pgRes && cloudLease) {
+    return (cloudLease.claimedAt || 0) >= (pgRes.claimedAt || 0) ? cloudLease : pgRes;
+  }
+  return cloudLease || pgRes || null;
+}
+
+async function claimInstanceLease(syncCloud: boolean = true): Promise<WhatsAppInstanceLease> {
+  const now = Date.now();
+  if (!myLeaseClaimedAt) {
+    myLeaseClaimedAt = now;
+  }
+  const lease: WhatsAppInstanceLease = {
+    instanceId: INSTANCE_ID,
+    claimedAt: myLeaseClaimedAt,
+    heartbeatAt: now,
+    deploymentId: DEPLOYMENT_ID,
+  };
+  const serialized = JSON.stringify(lease);
+
+  if (isDatabaseConfigured()) {
+    ensureAuthTableExists()
+      .then((ok) => {
+        if (!ok) return;
+        return pool.query(
+          'INSERT INTO whatsapp_auth_keys (key, value, updated_at) VALUES ($1, $2, $3) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at',
+          [PG_META_LEASE_KEY, serialized, now]
+        );
+      })
+      .catch(() => {});
+  }
+
+  // Throttle cloud lease heartbeat writes to at most once every 2 minutes unless explicitly claiming
+  if (syncCloud || now - lastCloudLeaseSyncAt > 120_000) {
+    lastCloudLeaseSyncAt = now;
+    await saveWhatsAppLeaseToCloud(lease).catch(() => false);
+  }
+
+  return lease;
+}
+
+async function hasNewerInstanceTakenOver(): Promise<boolean> {
+  try {
+    const remote = await readRemoteInstanceLease();
+    if (!remote || remote.instanceId === INSTANCE_ID) return false;
+    // Another container instance claimed ownership after (or right alongside) us
+    const isNewer = remote.claimedAt > myLeaseClaimedAt;
+    const isFreshHeartbeat = Date.now() - (remote.heartbeatAt || remote.claimedAt) < 180_000;
+    return isNewer && isFreshHeartbeat;
+  } catch {
+    return false;
+  }
+}
+
+async function hasSavedSession(): Promise<boolean> {
+  const snap = await loadBestAuthSnapshot();
+  return snap.hasRegisteredCreds;
 }
 
 async function clearSavedSession(): Promise<void> {
+  const clearedAt = Date.now();
+
+  if (cloudSyncTimer) {
+    clearTimeout(cloudSyncTimer);
+    cloudSyncTimer = null;
+  }
+
+  liveAuthCache.clear();
+  liveAuthUpdatedAt = 0;
+  lastCloudBackupAt = null;
+  lastPersistenceSource = 'none';
+  writeDiskClearedAt(clearedAt);
+
   try {
     if (fs.existsSync(AUTH_DIR)) {
       const entries = fs.readdirSync(AUTH_DIR);
@@ -202,60 +619,61 @@ async function clearSavedSession(): Promise<void> {
     try {
       const ok = await ensureAuthTableExists();
       if (ok) {
-        await pool.query('DELETE FROM whatsapp_auth_keys');
+        await withDbRetry(async () => {
+          await pool.query('DELETE FROM whatsapp_auth_keys WHERE key <> $1', [PG_META_LEASE_KEY]);
+          await pool.query(
+            'INSERT INTO whatsapp_auth_keys (key, value, updated_at) VALUES ($1, $2, $3) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at',
+            [PG_META_CLEARED_KEY, String(clearedAt), clearedAt]
+          );
+        }, 2);
       }
     } catch (err: any) {
       console.warn('[WhatsApp Baileys] Aviso ao limpar sessão no PostgreSQL:', err?.message);
     }
   }
+
+  await clearEncryptedWhatsAppAuthFromCloud(clearedAt).catch(() => false);
 }
 
-async function createHybridAuthState(baileys: any): Promise<{
+async function createTripleLayerAuthState(baileys: any): Promise<{
   state: any;
   saveCreds: () => Promise<void>;
 }> {
   const { initAuthCreds, BufferJSON, proto } = baileys;
   const useDb = await ensureAuthTableExists();
 
-  // Load cache from DB (preferred) or disk
+  const bestSnap = await loadBestAuthSnapshot();
   const storeCache = new Map<string, string>();
 
-  if (useDb) {
-    try {
-      const rowsRes = await pool.query('SELECT key, value FROM whatsapp_auth_keys');
-      for (const row of rowsRes.rows || []) {
-        if (row?.key && typeof row?.value === 'string') {
-          storeCache.set(row.key, row.value);
-        }
-      }
-    } catch (err: any) {
-      console.warn('[WhatsApp Baileys] Falha ao carregar sessão do PostgreSQL, usando disco:', err?.message);
+  if (bestSnap.hasRegisteredCreds) {
+    for (const [k, v] of Object.entries(bestSnap.entries)) {
+      storeCache.set(k, v);
     }
+    loadedSnapshotUpdatedAt = bestSnap.updatedAt;
+    lastPersistenceSource = bestSnap.source;
+    liveAuthUpdatedAt = bestSnap.updatedAt;
+    console.log(
+      `[WhatsApp Baileys] Sessão restaurada via [${bestSnap.source.toUpperCase()}] (${storeCache.size} chaves, atualizada em ${new Date(bestSnap.updatedAt).toLocaleString('pt-BR')}).`
+    );
+
+    // Mirror recovered session across all 3 layers asynchronously so disk/PG/Firestore stay in lockstep
+    mirrorEntriesToDisk(bestSnap.entries);
+    if (useDb && bestSnap.source !== 'postgres') {
+      void mirrorEntriesToPostgres(bestSnap.entries, bestSnap.updatedAt);
+    }
+    if (bestSnap.source !== 'firestore') {
+      void saveEncryptedWhatsAppAuthToCloud(bestSnap.entries, bestSnap.updatedAt, false).then((ok) => {
+        if (ok) lastCloudBackupAt = bestSnap.updatedAt;
+      });
+    } else {
+      lastCloudBackupAt = bestSnap.updatedAt;
+    }
+  } else {
+    loadedSnapshotUpdatedAt = 0;
+    lastPersistenceSource = 'none';
   }
 
-  // Fallback / hydrate from local disk if cache is empty
-  if (storeCache.size === 0) {
-    try {
-      if (fs.existsSync(AUTH_DIR)) {
-        const files = fs.readdirSync(AUTH_DIR).filter((f) => f.endsWith('.json'));
-        for (const file of files) {
-          const full = path.resolve(AUTH_DIR, file);
-          if (!full.startsWith(AUTH_DIR + path.sep)) continue;
-          const key = file.slice(0, -5);
-          const raw = fs.readFileSync(full, 'utf-8');
-          storeCache.set(key, raw);
-          if (useDb) {
-            pool
-              .query(
-                'INSERT INTO whatsapp_auth_keys (key, value, updated_at) VALUES ($1, $2, $3) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at',
-                [key, raw, Date.now()]
-              )
-              .catch(() => {});
-          }
-        }
-      }
-    } catch {}
-  }
+  liveAuthCache = storeCache;
 
   const readData = async (key: string): Promise<any | null> => {
     const safeKey = safeAuthFilename(key);
@@ -280,39 +698,64 @@ async function createHybridAuthState(baileys: any): Promise<{
   const writeData = async (key: string, data: any): Promise<void> => {
     const safeKey = safeAuthFilename(key);
     const serialized = JSON.stringify(data, BufferJSON.replacer);
-    storeCache.set(safeKey, serialized);
+    const now = Date.now();
 
+    storeCache.set(safeKey, serialized);
+    liveAuthUpdatedAt = now;
+
+    const isRegisteredNow = isRegisteredCredsString(storeCache.get('creds'));
+
+    // Always write locally for instant restart resilience
     try {
       const diskPath = resolveConfinedAuthPath(safeKey);
       const tmpPath = `${diskPath}.tmp`;
       fs.writeFileSync(tmpPath, serialized, 'utf-8');
       fs.renameSync(tmpPath, diskPath);
+      if (isRegisteredNow) {
+        writeDiskClearedAt(0);
+      }
     } catch {}
+
+    // Only persist to PostgreSQL & Cloud Firestore once paired/registered so unscanned QR sessions
+    // can NEVER overwrite a valid production session in DB/Cloud!
+    if (!isRegisteredNow) {
+      return;
+    }
 
     if (useDb) {
       try {
-        await pool.query(
-          'INSERT INTO whatsapp_auth_keys (key, value, updated_at) VALUES ($1, $2, $3) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at',
-          [safeKey, serialized, Date.now()]
-        );
+        await withDbRetry(async () => {
+          await pool.query(
+            'INSERT INTO whatsapp_auth_keys (key, value, updated_at) VALUES ($1, $2, $3) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at',
+            [safeKey, serialized, now]
+          );
+          if (safeKey === 'creds') {
+            await pool.query('DELETE FROM whatsapp_auth_keys WHERE key = $1', [PG_META_CLEARED_KEY]);
+          }
+        }, 2);
       } catch {}
     }
+
+    scheduleCloudAuthSync(safeKey === 'creds' ? 400 : 2500);
   };
 
   const removeData = async (key: string): Promise<void> => {
     const safeKey = safeAuthFilename(key);
     storeCache.delete(safeKey);
+    liveAuthUpdatedAt = Date.now();
 
     try {
       const diskPath = resolveConfinedAuthPath(safeKey);
       if (fs.existsSync(diskPath)) fs.unlinkSync(diskPath);
     } catch {}
 
-    if (useDb) {
+    if (useDb && isRegisteredCredsString(storeCache.get('creds'))) {
       try {
         await pool.query('DELETE FROM whatsapp_auth_keys WHERE key = $1', [safeKey]);
       } catch {}
     }
+
+    scheduleCloudAuthSync(2500);
   };
 
   const creds = (await readData('creds')) || initAuthCreds();
@@ -355,7 +798,7 @@ async function createHybridAuthState(baileys: any): Promise<{
 }
 
 // =========================================================================
-// Baileys Socket Lifecycle & Auto-Reconnect
+// Baileys Socket Lifecycle, Auto-Reconnect & Watchdog
 // =========================================================================
 
 function clearReconnectTimer() {
@@ -385,14 +828,33 @@ function extractPhoneFromJid(jid?: string | null): string | null {
   return digits || null;
 }
 
+function scheduleAutoReconnect(delayMs: number, expectedGeneration: number, reasonLog: string) {
+  if (manualDisconnectRequested || isShuttingDown || stoodDownForNewDeploy) return;
+  clearReconnectTimer();
+  console.log(
+    `[WhatsApp Baileys] ${reasonLog} — reconectando em ${Math.round(delayMs / 1000)}s (tentativa ${reconnectAttempt})...`
+  );
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    if (!manualDisconnectRequested && !isShuttingDown && !stoodDownForNewDeploy && expectedGeneration === socketGeneration) {
+      connectWhatsApp().catch((e) => {
+        console.warn('[WhatsApp Baileys] Erro na reconexão automática:', e?.message);
+      });
+    }
+  }, delayMs);
+}
+
 export async function connectWhatsApp(options?: { forceFreshQr?: boolean }): Promise<void> {
+  if (isShuttingDown) return;
   if (isConnectingLock && !options?.forceFreshQr) {
     return;
   }
 
   clearReconnectTimer();
   manualDisconnectRequested = false;
+  stoodDownForNewDeploy = false;
   isConnectingLock = true;
+  connectingStartedAt = Date.now();
   const myGeneration = ++socketGeneration;
 
   try {
@@ -401,7 +863,13 @@ export async function connectWhatsApp(options?: { forceFreshQr?: boolean }): Pro
     if (options?.forceFreshQr) {
       await clearSavedSession();
       resolvedJidCache.clear();
+      consecutive401Count = 0;
+      consecutive440Count = 0;
     }
+
+    // Claim distributed ownership lease before opening WebSocket so any older deploy instance yields cleanly
+    myLeaseClaimedAt = Date.now();
+    await claimInstanceLease(true);
 
     connectionState = 'connecting';
     currentQrRaw = null;
@@ -414,16 +882,22 @@ export async function connectWhatsApp(options?: { forceFreshQr?: boolean }): Pro
     const makeWASocket = baileys.makeWASocket || baileys.default;
     const { DisconnectReason, fetchLatestBaileysVersion, Browsers, makeCacheableSignalKeyStore } = baileys;
 
-    const { state, saveCreds } = await createHybridAuthState(baileys);
+    const { state, saveCreds } = await createTripleLayerAuthState(baileys);
 
     let version: [number, number, number] | undefined;
     try {
-      const latest = await fetchLatestBaileysVersion();
+      const latest = await Promise.race([
+        fetchLatestBaileysVersion(),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 6000)),
+      ]);
       if (latest?.version) {
         version = latest.version;
       }
     } catch (verErr: any) {
-      console.warn('[WhatsApp Baileys] Usando versão padrão do protocolo (falha ao consultar versão mais recente):', verErr?.message);
+      console.warn(
+        '[WhatsApp Baileys] Usando versão padrão do protocolo (falha ao consultar versão mais recente):',
+        verErr?.message
+      );
     }
 
     const logger = pino({ level: 'silent' });
@@ -448,8 +922,10 @@ export async function connectWhatsApp(options?: { forceFreshQr?: boolean }): Pro
       retryRequestDelayMs: 500,
     });
 
-    if (myGeneration !== socketGeneration) {
-      try { sock.end?.(undefined); } catch {}
+    if (myGeneration !== socketGeneration || isShuttingDown) {
+      try {
+        sock.end?.(undefined);
+      } catch {}
       return;
     }
 
@@ -488,6 +964,8 @@ export async function connectWhatsApp(options?: { forceFreshQr?: boolean }): Pro
 
       if (connection === 'open') {
         reconnectAttempt = 0;
+        consecutive401Count = 0;
+        consecutive440Count = 0;
         connectionState = 'connected';
         currentQrRaw = null;
         currentQrDataUrl = null;
@@ -499,8 +977,13 @@ export async function connectWhatsApp(options?: { forceFreshQr?: boolean }): Pro
         connectedPhoneNumber = extractPhoneFromJid(sock.user?.id);
         connectedProfileName = sock.user?.name || null;
         console.log(
-          `[WhatsApp Baileys] CONECTADO COM SUCESSO! Número: ${connectedPhoneNumber || 'desconhecido'} (${connectedProfileName || 'Loja'})`
+          `[WhatsApp Baileys] CONECTADO COM SUCESSO! Número: ${connectedPhoneNumber || 'desconhecido'} (${connectedProfileName || 'Loja'}) [Instância ${INSTANCE_ID}]`
         );
+
+        // Immediately flush encrypted backup to Cloud Firestore + renew lease
+        void flushCloudAuthSync(true);
+        void claimInstanceLease(true);
+
         emitStatusUpdate();
         processSendQueue();
       }
@@ -516,9 +999,14 @@ export async function connectWhatsApp(options?: { forceFreshQr?: boolean }): Pro
         const isLoggedOut =
           statusCode === DisconnectReason.loggedOut ||
           statusCode === 401 ||
-          statusCode === DisconnectReason.forbidden;
+          statusCode === DisconnectReason.forbidden ||
+          statusCode === 403;
 
-        const isRestartRequired = statusCode === DisconnectReason.restartRequired || statusCode === 515;
+        const isConnectionReplaced =
+          statusCode === DisconnectReason.connectionReplaced || statusCode === 440;
+
+        const isRestartRequired =
+          statusCode === DisconnectReason.restartRequired || statusCode === 515;
 
         connectedUserJid = null;
         connectedPhoneNumber = null;
@@ -526,7 +1014,7 @@ export async function connectWhatsApp(options?: { forceFreshQr?: boolean }): Pro
         connectedSince = null;
         activeSocket = null;
 
-        if (manualDisconnectRequested) {
+        if (manualDisconnectRequested || isShuttingDown) {
           connectionState = 'disconnected';
           currentQrRaw = null;
           currentQrDataUrl = null;
@@ -534,9 +1022,99 @@ export async function connectWhatsApp(options?: { forceFreshQr?: boolean }): Pro
           return;
         }
 
+        // 1) Handle 440 Connection Replaced (typically rolling deploy overlap!)
+        // NEVER ping-pong reconnect against a newer container, which causes WhatsApp to revoke (401) the session!
+        if (isConnectionReplaced) {
+          const newerTookOver = await hasNewerInstanceTakenOver();
+          if (newerTookOver) {
+            stoodDownForNewDeploy = true;
+            connectionState = 'disconnected';
+            currentQrRaw = null;
+            currentQrDataUrl = null;
+            lastErrorMessage = 'Nova versão em deploy assumiu a conexão WhatsApp com segurança.';
+            console.log(
+              '[WhatsApp Baileys] Código 440 detectado e nova instância de deploy já assumiu a sessão. Encerrando instância antiga sem desconectar o WhatsApp.'
+            );
+            emitStatusUpdate();
+            return;
+          }
+
+          // No newer deploy instance found — wait calmly before reclaiming so we never fight a transient overlap
+          consecutive440Count += 1;
+          reconnectAttempt += 1;
+          const delayMs = Math.min(60_000, 15_000 * consecutive440Count);
+          connectionState = 'reconnecting';
+          lastErrorMessage =
+            'Conexão substituída temporariamente (código 440). Aguardando estabilização para reconectar sem perder a sessão...';
+          emitStatusUpdate();
+
+          clearReconnectTimer();
+          reconnectTimer = setTimeout(async () => {
+            reconnectTimer = null;
+            if (manualDisconnectRequested || isShuttingDown || myGeneration !== socketGeneration) return;
+            if (await hasNewerInstanceTakenOver()) {
+              stoodDownForNewDeploy = true;
+              connectionState = 'disconnected';
+              emitStatusUpdate();
+              return;
+            }
+            connectWhatsApp().catch((e) => {
+              console.warn('[WhatsApp Baileys] Erro ao retomar após 440:', e?.message);
+            });
+          }, delayMs);
+          return;
+        }
+
+        // 2) Handle 515 Restart Required (normal right after QR scan!)
+        if (isRestartRequired) {
+          await flushCloudAuthSync(true).catch(() => false);
+          reconnectAttempt += 1;
+          connectionState = 'reconnecting';
+          lastErrorMessage = 'Finalizando pareamento com o WhatsApp...';
+          emitStatusUpdate();
+          scheduleAutoReconnect(1200, myGeneration, 'Restart obrigatório (515) após pareamento');
+          return;
+        }
+
+        // 3) Handle 401 / 403 Logged Out — guard against false wipes during rolling deploys!
         if (isLoggedOut) {
-          console.warn('[WhatsApp Baileys] Sessão desconectada pelo celular (Logged Out). Limpando credenciais...');
-          lastErrorMessage = 'WhatsApp desconectado pelo aparelho. Clique em "Gerar QR Code" para reconectar.';
+          const newerTookOver = await hasNewerInstanceTakenOver();
+          if (newerTookOver) {
+            stoodDownForNewDeploy = true;
+            connectionState = 'disconnected';
+            currentQrRaw = null;
+            currentQrDataUrl = null;
+            console.log(
+              '[WhatsApp Baileys] Código 401/403 ignorado pois nova instância de deploy já assumiu a sessão — preservando credenciais salvas.'
+            );
+            emitStatusUpdate();
+            return;
+          }
+
+          // Check if Cloud/PostgreSQL has a fresher session written by another instance or earlier flush
+          const remoteSnap = await loadBestAuthSnapshot();
+          const hasFresherRemote =
+            remoteSnap.hasRegisteredCreds && remoteSnap.updatedAt > loadedSnapshotUpdatedAt;
+
+          if (hasFresherRemote || (consecutive401Count < 1 && remoteSnap.hasRegisteredCreds)) {
+            consecutive401Count += 1;
+            reconnectAttempt += 1;
+            connectionState = 'reconnecting';
+            lastErrorMessage = 'Recarregando credenciais mais recentes da nuvem e reconectando...';
+            emitStatusUpdate();
+            scheduleAutoReconnect(
+              4000,
+              myGeneration,
+              `Código ${statusCode} com sessão na nuvem — tentando recarregar credenciais antes de descartar`
+            );
+            return;
+          }
+
+          console.warn(
+            `[WhatsApp Baileys] Sessão desconectada definitivamente pelo celular (código ${statusCode}). Limpando credenciais...`
+          );
+          lastErrorMessage =
+            'WhatsApp desconectado pelo aparelho. Clique em "Conectar / Gerar QR Code" para parear novamente.';
           connectionState = 'disconnected';
           currentQrRaw = null;
           currentQrDataUrl = null;
@@ -545,36 +1123,31 @@ export async function connectWhatsApp(options?: { forceFreshQr?: boolean }): Pro
           return;
         }
 
-        // Auto-reconnect seamlessly (including 515 restartRequired right after QR scan!)
+        // 4) All other drops (408, 428, 500, 503, network/DNS hiccups) -> Seamless auto-reconnect forever
         reconnectAttempt += 1;
-        const delayMs = isRestartRequired
-          ? 1200
-          : Math.min(30000, 3000 * Math.min(reconnectAttempt, 6));
-
+        const delayMs = Math.min(30_000, 3000 * Math.min(reconnectAttempt, 10));
         connectionState = 'reconnecting';
-        lastErrorMessage = isRestartRequired
-          ? 'Finalizando pareamento com o WhatsApp...'
-          : `Conexão oscilou (código ${statusCode ?? 'rede'}${errText ? `: ${errText}` : ''}). Reconectando automaticamente...`;
-        console.log(
-          `[WhatsApp Baileys] Conexão fechada (code=${statusCode}). Reconectando em ${Math.round(delayMs / 1000)}s (tentativa ${reconnectAttempt})...`
-        );
+        lastErrorMessage = `Conexão oscilou (código ${statusCode ?? 'rede'}${errText ? `: ${errText}` : ''}). Reconectando automaticamente...`;
         emitStatusUpdate();
-
-        clearReconnectTimer();
-        reconnectTimer = setTimeout(() => {
-          if (!manualDisconnectRequested && myGeneration === socketGeneration) {
-            connectWhatsApp().catch((e) => {
-              console.warn('[WhatsApp Baileys] Erro na reconexão automática:', e?.message);
-            });
-          }
-        }, delayMs);
+        scheduleAutoReconnect(delayMs, myGeneration, `Conexão fechada (code=${statusCode})`);
       }
     });
   } catch (err: any) {
     console.error('[WhatsApp Baileys] Erro ao iniciar conexão:', err?.message || err);
-    connectionState = 'disconnected';
-    lastErrorMessage = err?.message || 'Erro ao iniciar conexão com o WhatsApp.';
-    emitStatusUpdate();
+    lastErrorMessage = err?.message || 'Erro temporário ao conectar ao WhatsApp. Tentando novamente...';
+
+    // CRITICAL: Never permanently die in 'disconnected' if we have a saved session!
+    const stillHasSession = !options?.forceFreshQr && (await hasSavedSession().catch(() => false));
+    if (stillHasSession && !manualDisconnectRequested && !isShuttingDown && !stoodDownForNewDeploy) {
+      reconnectAttempt += 1;
+      const delayMs = Math.min(30_000, 5000 * Math.min(reconnectAttempt, 6));
+      connectionState = 'reconnecting';
+      emitStatusUpdate();
+      scheduleAutoReconnect(delayMs, myGeneration, 'Exceção ao conectar com sessão salva');
+    } else {
+      connectionState = 'disconnected';
+      emitStatusUpdate();
+    }
   } finally {
     isConnectingLock = false;
   }
@@ -609,7 +1182,109 @@ export async function disconnectWhatsApp(clearSession: boolean = true): Promise<
   connectedSince = null;
   lastErrorMessage = null;
   reconnectAttempt = 0;
+  consecutive401Count = 0;
+  consecutive440Count = 0;
   emitStatusUpdate();
+}
+
+/**
+ * Graceful shutdown for container deploys (SIGTERM / SIGINT).
+ * Closes WebSocket cleanly WITHOUT logging out and flushes latest Signal keys to Cloud + PostgreSQL.
+ */
+export async function gracefulShutdownWhatsApp(): Promise<void> {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+
+  clearReconnectTimer();
+  if (watchdogTimer) {
+    clearInterval(watchdogTimer);
+    watchdogTimer = null;
+  }
+
+  console.log('[WhatsApp Baileys] Encerramento gracioso (deploy/reinício): salvando sessão e fechando socket sem deslogar...');
+
+  // Close WebSocket cleanly (end, NEVER logout!) so new container won't suffer 440 conflict
+  cleanupActiveSocket();
+
+  // Flush any pending credentials & Signal keys to encrypted Cloud Firestore (max 3.5s)
+  try {
+    await Promise.race([
+      flushCloudAuthSync(true),
+      new Promise((resolve) => setTimeout(resolve, 3500)),
+    ]);
+    console.log('[WhatsApp Baileys] Sessão salva na nuvem com sucesso antes do encerramento.');
+  } catch (err: any) {
+    console.warn('[WhatsApp Baileys] Aviso ao salvar sessão no encerramento:', err?.message);
+  }
+}
+
+function startWatchdog() {
+  if (watchdogTimer) return;
+  watchdogTimer = setInterval(async () => {
+    if (isShuttingDown || manualDisconnectRequested || stoodDownForNewDeploy) return;
+
+    try {
+      // 1) If connected: verify socket isn't zombie, renew lease, and yield if newer deploy claimed lease
+      if (connectionState === 'connected') {
+        const newerTookOver = await hasNewerInstanceTakenOver();
+        if (newerTookOver) {
+          console.log(
+            '[WhatsApp Baileys] Watchdog detectou nova instância de deploy ativa. Encerrando socket antigo sem deslogar.'
+          );
+          stoodDownForNewDeploy = true;
+          cleanupActiveSocket();
+          connectionState = 'disconnected';
+          connectedUserJid = null;
+          connectedPhoneNumber = null;
+          connectedProfileName = null;
+          connectedSince = null;
+          emitStatusUpdate();
+          return;
+        }
+
+        const wsReadyState = activeSocket?.ws?.readyState;
+        if (typeof wsReadyState === 'number' && wsReadyState >= 2) {
+          console.warn('[WhatsApp Baileys] Watchdog detectou WebSocket encerrado silenciosamente. Reconectando...');
+          cleanupActiveSocket();
+          connectionState = 'reconnecting';
+          emitStatusUpdate();
+          void connectWhatsApp();
+          return;
+        }
+
+        // Renew lease heartbeat (PostgreSQL every 30s, Cloud Firestore every 2 min)
+        void claimInstanceLease(false);
+        return;
+      }
+
+      // 2) If stuck in connecting/reconnecting for > 90s without a scheduled timer, force recovery
+      if (
+        (connectionState === 'connecting' || connectionState === 'reconnecting') &&
+        !reconnectTimer &&
+        Date.now() - connectingStartedAt > 90_000
+      ) {
+        console.warn('[WhatsApp Baileys] Watchdog detectou conexão travada há >90s. Reiniciando tentativa...');
+        isConnectingLock = false;
+        cleanupActiveSocket();
+        void connectWhatsApp();
+        return;
+      }
+
+      // 3) If disconnected with no timer (e.g., cold-start DB delay at boot), check if session exists and auto-connect!
+      if (connectionState === 'disconnected' && !reconnectTimer && !isConnectingLock) {
+        const exists = await hasSavedSession();
+        if (exists) {
+          const newerTookOver = await hasNewerInstanceTakenOver();
+          if (!newerTookOver) {
+            console.log('[WhatsApp Baileys] Watchdog encontrou sessão salva em modo desconectado. Reconectando automaticamente...');
+            void connectWhatsApp();
+          }
+        }
+      }
+    } catch (err: any) {
+      console.warn('[WhatsApp Baileys] Aviso no watchdog:', err?.message);
+    }
+  }, 30_000);
 }
 
 export async function initWhatsAppAutoConnect(
@@ -618,17 +1293,38 @@ export async function initWhatsAppAutoConnect(
 ): Promise<void> {
   getStoreInfoProvider = getStoreInfo;
   broadcastSSEProvider = broadcastSSE;
+  startWatchdog();
 
   try {
     const exists = await hasSavedSession();
-    if (exists) {
-      console.log('[WhatsApp Baileys] Sessão salva encontrada! Reconectando automaticamente em segundo plano...');
-      await connectWhatsApp();
-    } else {
-      console.log('[WhatsApp Baileys] Nenhuma sessão WhatsApp pareada ainda. Aguardando pareamento via QR Code no painel.');
+    if (!exists) {
+      console.log(
+        '[WhatsApp Baileys] Nenhuma sessão WhatsApp pareada ainda. Aguardando pareamento via QR Code no painel.'
+      );
+      return;
     }
+
+    // Check if an older container was actively connected moments ago (rolling deploy handoff)
+    const prevLease = await readRemoteInstanceLease();
+    const otherInstanceRecentlyActive =
+      Boolean(prevLease && prevLease.instanceId !== INSTANCE_ID) &&
+      Date.now() - (prevLease?.heartbeatAt || prevLease?.claimedAt || 0) < 60_000;
+
+    // Immediately announce our new deploy lease so the older container stops reconnecting & flushes final keys
+    myLeaseClaimedAt = Date.now();
+    await claimInstanceLease(true);
+
+    if (otherInstanceRecentlyActive) {
+      console.log(
+        '[WhatsApp Baileys] Deploy detectado com instância anterior ativa — aguardando 2,5s para transição limpa da sessão sem conflito 440...'
+      );
+      await new Promise((r) => setTimeout(r, 2500));
+    }
+
+    console.log('[WhatsApp Baileys] Sessão salva encontrada! Reconectando automaticamente em segundo plano...');
+    await connectWhatsApp();
   } catch (err: any) {
-    console.warn('[WhatsApp Baileys] Erro na inicialização automática:', err?.message);
+    console.warn('[WhatsApp Baileys] Erro na inicialização automática (watchdog tentará novamente):', err?.message);
   }
 }
 
@@ -698,6 +1394,22 @@ async function resolveWhatsAppJid(sock: any, rawPhone: string): Promise<string |
 const sendQueue: QueuedWhatsAppTask[] = [];
 let isProcessingQueue = false;
 
+async function waitForConnectionIfReconnecting(maxWaitMs: number = 20_000): Promise<boolean> {
+  const getState = (): WhatsAppConnectionState => connectionState;
+  const initialState = getState();
+  if (activeSocket && initialState === 'connected') return true;
+  if (initialState !== 'connecting' && initialState !== 'reconnecting') return false;
+
+  const deadline = Date.now() + maxWaitMs;
+  while (Date.now() < deadline && !isShuttingDown) {
+    const curState = getState();
+    if (activeSocket && curState === 'connected') return true;
+    if (curState !== 'connecting' && curState !== 'reconnecting') return false;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return Boolean(activeSocket && getState() === 'connected');
+}
+
 async function processSendQueue(): Promise<void> {
   if (isProcessingQueue) return;
   if (sendQueue.length === 0) return;
@@ -722,7 +1434,9 @@ async function processSendQueue(): Promise<void> {
         continue;
       }
 
-      if (!activeSocket || connectionState !== 'connected') {
+      // If a deploy/reconnect is currently finishing, hold the message briefly instead of dropping it
+      const ready = await waitForConnectionIfReconnecting(20_000);
+      if (!ready || !activeSocket || connectionState !== 'connected') {
         recordDispatchLog({
           orderId: task.orderId,
           customerName: task.customerName,
@@ -881,6 +1595,9 @@ export function getWhatsAppStatus() {
     reconnectAttempt,
     queueLength: sendQueue.length,
     whatsappAutoSendEnabled: storeInfo.whatsappAutoSendEnabled !== false,
+    cloudBackupActive: Boolean(lastCloudBackupAt),
+    lastCloudBackupAt,
+    persistenceSource: lastPersistenceSource,
     stats: {
       totalLogs: dispatchLogs.length,
       sent: sentCount,
