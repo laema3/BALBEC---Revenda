@@ -709,12 +709,12 @@ export const defaultStoreInfo: StoreInfo = {
   windowsPrinterBottomSpaceCm: 8.0,
   configuredPrinters: [
     { id: 'p1', name: 'CLIENTE', model: 'Impressora Térmica USB (Via Cliente)', isOrderPrinter: true },
-    { id: 'p2', name: 'BALCAO', model: 'Impressora Térmica BALCAO (Nome Windows / IP 192.168.1.87)', isOrderPrinter: true, ip: '192.168.1.87' }
+    { id: 'p2', name: 'BALCAO', model: 'Impressora Térmica BALCAO (Nome Windows / IP 192.168.0.171)', isOrderPrinter: true, ip: '192.168.0.171' }
   ],
   caixaPrinterName: 'CLIENTE',
   autoPrintOrdersOnCaixa: true,
   printerConnectionType: 'windows',
-  networkPrinterIp: '192.168.1.87',
+  networkPrinterIp: '192.168.0.171',
   networkPrinterPort: 9100,
   clientePrinterEnabled: true,
   clientePrinterName: 'CLIENTE',
@@ -764,15 +764,12 @@ const getInitialStoreInfo = (): StoreInfo => {
 
     // Garante valores padrão sem sobrescrever o IP salvo pelo administrador
     if (!info.networkPrinterIp || info.networkPrinterIp === '192.168.1.200' || info.networkPrinterIp === '192.168.0.90') {
-      info.networkPrinterIp = '192.168.1.87';
-    } else if (info.networkPrinterIp === '192.168.0.171' && !localStorage.getItem('balbec_ip_migrated_1_87')) {
-      info.networkPrinterIp = '192.168.1.87';
-      try { localStorage.setItem('balbec_ip_migrated_1_87', '1'); } catch {}
+      info.networkPrinterIp = '192.168.0.171';
     }
     if (!info.networkPrinterPort) {
       info.networkPrinterPort = 9100;
     }
-    // Migração única de configurações antigas (EPSON Rede -> CLIENTE + BALCAO 192.168.1.87)
+    // Migração única de configurações antigas (EPSON Rede -> CLIENTE + BALCAO 192.168.0.171)
     if (String(info.caixaPrinterName || '').includes('EPSON')) {
       info.caixaPrinterName = 'CLIENTE';
       info.preferredPrinterName = 'CLIENTE';
@@ -782,7 +779,7 @@ const getInitialStoreInfo = (): StoreInfo => {
       info.balcaoPrinterEnabled = true;
       info.balcaoPrinterName = 'BALCAO';
       info.balcaoPrinterMode = 'network';
-      info.networkPrinterIp = '192.168.1.87';
+      info.networkPrinterIp = '192.168.0.171';
       info.networkPrinterPort = 9100;
     }
     if (!info.caixaPrinterName) {

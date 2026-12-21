@@ -914,7 +914,7 @@ export default function Admin() {
   const [caixaPrinterNameState, setCaixaPrinterNameState] = useState<string>(storeInfo.caixaPrinterName || 'CLIENTE');
   const [autoPrintOrdersOnCaixaState, setAutoPrintOrdersOnCaixaState] = useState<boolean>(storeInfo.autoPrintOrdersOnCaixa ?? true);
   const [printerConnectionTypeState, setPrinterConnectionTypeState] = useState<'network' | 'windows' | 'usb'>(storeInfo.printerConnectionType || 'windows');
-  const [networkPrinterIpState, setNetworkPrinterIpState] = useState<string>(storeInfo.networkPrinterIp || '192.168.1.87');
+  const [networkPrinterIpState, setNetworkPrinterIpState] = useState<string>(storeInfo.networkPrinterIp || '192.168.0.171');
   const [networkPrinterPortState, setNetworkPrinterPortState] = useState<number>(storeInfo.networkPrinterPort || 9100);
   useEffect(() => {
     if (storeInfo?.networkPrinterIp && storeInfo.networkPrinterIp.trim()) {
@@ -949,7 +949,7 @@ export default function Admin() {
     } catch (e) {}
     return [
       { id: 'p1', name: 'CLIENTE', model: 'Impressora Térmica CLIENTE (Nome Windows)', isOrderPrinter: true },
-      { id: 'p2', name: 'BALCAO', model: 'Impressora Térmica BALCAO (Nome Windows / IP 192.168.1.87)', isOrderPrinter: true, ip: '192.168.1.87' }
+      { id: 'p2', name: 'BALCAO', model: 'Impressora Térmica BALCAO (Nome Windows / IP 192.168.0.171)', isOrderPrinter: true, ip: '192.168.0.171' }
     ];
   });
   const [isCapturingStoreGps, setIsCapturingStoreGps] = useState(false);
@@ -1009,10 +1009,10 @@ export default function Admin() {
         caixaPrinterName: caixaPrinterNameState,
         autoPrintOrdersOnCaixa: autoPrintOrdersOnCaixaState,
         printerConnectionType: printerConnectionTypeState,
-        networkPrinterIp: (networkPrinterIpState || '192.168.1.87').trim(),
+        networkPrinterIp: (networkPrinterIpState || '192.168.0.171').trim(),
         networkPrinterPort: Number(networkPrinterPortState) || 9100
       });
-      const savedIp = (networkPrinterIpState || '192.168.1.87').trim();
+      const savedIp = (networkPrinterIpState || '192.168.0.171').trim();
       const savedPort = Number(networkPrinterPortState) || 9100;
       setConfirmModal({
         isOpen: true,
@@ -3050,7 +3050,7 @@ export default function Admin() {
       caixaPrinterName: (caixaPrinterNameState || 'CLIENTE').trim(),
       autoPrintOrdersOnCaixa: autoPrintOrdersOnCaixaState,
       printerConnectionType: printerConnectionTypeState,
-      networkPrinterIp: networkPrinterIpState.trim() || '192.168.1.87',
+      networkPrinterIp: networkPrinterIpState.trim() || '192.168.0.171',
       networkPrinterPort: Number(networkPrinterPortState) || 9100,
       clientePrinterEnabled: storeInfo.clientePrinterEnabled !== false,
       clientePrinterName: storeInfo.clientePrinterName || 'CLIENTE',

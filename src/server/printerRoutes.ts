@@ -579,7 +579,7 @@ export async function printOrderToNetworkPrinter(
   storeInfo: any
 ): Promise<{ success: boolean; message: string }> {
   const rawIp = (storeInfo?.networkPrinterIp || '').trim();
-  const targetIp = (!rawIp || rawIp === '192.168.1.200' || rawIp === '192.168.0.90') ? '192.168.1.87' : rawIp;
+  const targetIp = (!rawIp || rawIp === '192.168.1.200' || rawIp === '192.168.0.90') ? '192.168.0.171' : rawIp;
   const targetPort = Number(storeInfo?.networkPrinterPort) || 9100;
 
   if (!targetIp) {
@@ -664,7 +664,7 @@ export function setupPrinterRoutes(app: Express) {
   app.post('/api/printer/open-drawer', async (req: Request, res: Response) => {
     try {
       const { ip, port } = req.body || {};
-      const targetIp = (ip || '192.168.1.87').trim();
+      const targetIp = (ip || '192.168.0.171').trim();
       const targetPort = Number(port) || 9100;
 
       console.log(`[Printer Network] Disparando pulso de abertura de gaveta (RJ-11) para ${targetIp}:${targetPort}...`);

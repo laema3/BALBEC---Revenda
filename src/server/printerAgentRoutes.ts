@@ -66,11 +66,11 @@ let agentStatus: {
   version: '3.3.0',
   targetPrinter: 'CLIENTE',
   usbPrinter: 'CLIENTE',
-  networkPrinter: 'BALCAO (192.168.1.87:9100)',
+  networkPrinter: 'BALCAO (192.168.0.171:9100)',
   installedPrinters: []
 };
 
-export const DEFAULT_NETWORK_PRINTER_IP = '192.168.1.87';
+export const DEFAULT_NETWORK_PRINTER_IP = '192.168.0.171';
 
 export function resolveConfiguredNetworkPrinter(storeInfo: any): { ip: string; port: number } {
   const rawIp = String(storeInfo?.networkPrinterIp || '').trim();
@@ -364,10 +364,10 @@ $balcaoEnabled = ${balcaoEnabledPs}
 $balcaoMode = '${balcaoModePs}'
 $defaultNetworkIp = '${safeBalcaoIp}'
 $defaultNetworkPort = ${printers.balcao.port}
-$agentVersion = '3.3.0'
+$agentVersion = '3.3.1'
 $maxConsecutiveErrors = 5
 $autoRenewMinutes = 30
-$httpHeaders = @{ 'Connection' = 'close'; 'Cache-Control' = 'no-cache' }
+$httpHeaders = @{ 'Cache-Control' = 'no-cache' }
 
 # Evita sockets TLS presos no Windows quando ha oscilacao de Wi-Fi/roteador
 try {
@@ -842,7 +842,7 @@ export function setupPrinterAgentRoutes(
       version: String(version || '3.3.0'),
       targetPrinter: String(printerIp || networkPrinter || agentStatus.targetPrinter || 'CLIENTE'),
       usbPrinter: String(usbPrinter || agentStatus.usbPrinter || 'CLIENTE'),
-      networkPrinter: String(networkPrinter || printerIp || agentStatus.networkPrinter || 'BALCAO (192.168.1.87:9100)'),
+      networkPrinter: String(networkPrinter || printerIp || agentStatus.networkPrinter || 'BALCAO (192.168.0.171:9100)'),
       installedPrinters: cleanPrinters
     };
 
@@ -1047,9 +1047,21 @@ export function setupPrinterAgentRoutes(
     const baseUrl = `${protocol}://${host}`;
     const storeInfo = getStoreInfo?.() || {};
     const printers = resolveAgentPrinters(storeInfo);
-    const balcaoLabel = printers.balcao.ip
-      ? `${printers.balcao.name} (Nome Windows | Plano B IP: ${printers.balcao.ip}:${printers.balcao.port})`
-      : `${printers.balcao.name} (Nome Windows)`;
+    const sanitizeBatEcho = (val: string) =>
+      String(val || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[|&<>^%!]/g, '-')
+        .replace(/[^\x20-\x7E]/g, ' ')
+        .trim();
+
+    const safeBaseUrlEcho = sanitizeBatEcho(baseUrl);
+    const safeClienteEcho = sanitizeBatEcho(printers.cliente.name);
+    const safeBalcaoNameEcho = sanitizeBatEcho(printers.balcao.name);
+    const safeBalcaoIpEcho = sanitizeBatEcho(printers.balcao.ip);
+    const balcaoLabel = safeBalcaoIpEcho
+      ? `${safeBalcaoNameEcho} (Nome Windows - Plano B IP ${safeBalcaoIpEcho}:${printers.balcao.port})`
+      : `${safeBalcaoNameEcho} (Nome Windows)`;
 
     const batLines = [
       '@echo off',
@@ -1066,12 +1078,12 @@ export function setupPrinterAgentRoutes(
       'echo      BALBEC - AGENTE AUTOMATICO POR NOME NO WINDOWS (USB OU REDE) v3.3',
       'echo ==============================================================================',
       'echo.',
-      `echo  Servidor em Nuvem          : ${baseUrl}`,
-      `echo  Impressora 1 (Via Cliente) : ${printers.cliente.name} (USB ou Rede) [${printers.cliente.enabled ? 'ATIVA' : 'DESATIVADA'}]`,
+      `echo  Servidor em Nuvem          : ${safeBaseUrlEcho}`,
+      `echo  Impressora 1 (Via Cliente) : ${safeClienteEcho} (USB ou Rede) [${printers.cliente.enabled ? 'ATIVA' : 'DESATIVADA'}]`,
       `echo  Impressora 2 (Via Balcao)  : ${balcaoLabel} [${printers.balcao.enabled ? 'ATIVA' : 'DESATIVADA'}]`,
       'echo.',
       'echo  [+] Busca sempre pelos nomes CLIENTE e BALCAO no Windows (USB, Rede ou Wi-Fi).',
-      'echo  [+] Se alterar o IP no Painel de Controle, vale na hora sem editar o .bat!',
+      'echo  [+] Se alterar o IP no Painel de Controle, vale na hora sem editar o .bat.',
       'echo  [+] Auto-renovacao: reinicia sozinho se a rede oscilar ou a cada 30 minutos.',
       'echo  [+] Mantenha esta janela preta aberta (pode minimizar).',
       'echo.',

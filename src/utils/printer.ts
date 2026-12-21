@@ -25,21 +25,17 @@ export const getNetworkPrinterConfig = (storeInfo: StoreInfo): { ip: string; por
       localIp = localStorage.getItem('balbec_network_printer_ip') || '';
       localPort = localStorage.getItem('balbec_network_printer_port') || '';
       if (localIp === '192.168.1.200' || localIp === '192.168.0.90') {
-        localIp = '192.168.1.87';
-        localStorage.setItem('balbec_network_printer_ip', '192.168.1.87');
-      } else if (localIp === '192.168.0.171' && !localStorage.getItem('balbec_ip_migrated_1_87')) {
-        localIp = '192.168.1.87';
-        localStorage.setItem('balbec_network_printer_ip', '192.168.1.87');
-        localStorage.setItem('balbec_ip_migrated_1_87', '1');
+        localIp = '192.168.0.171';
+        localStorage.setItem('balbec_network_printer_ip', '192.168.0.171');
       }
     }
   } catch (e) {}
 
   // Prioriza sempre o IP salvo no Painel de Controle (storeInfo) sobre o cache local antigo
   const storeIp = String(storeInfo?.networkPrinterIp || '').trim();
-  let ip = (storeIp || localIp || '192.168.1.87').trim();
+  let ip = (storeIp || localIp || '192.168.0.171').trim();
   if (ip === '192.168.1.200' || ip === '192.168.0.90') {
-    ip = '192.168.1.87';
+    ip = '192.168.0.171';
   }
   const port = Number(storeInfo?.networkPrinterPort) || Number(localPort) || 9100;
   const enabled = storeInfo?.printerConnectionType === 'network' || !storeInfo?.printerConnectionType;
@@ -106,7 +102,7 @@ export const printViaNetworkIp = async (order: Order, storeInfo: StoreInfo): Pro
 };
 
 export const downloadWindowsNetworkPrinterScript = (ip: string, portOrPrinterName: number | string = 9100, customPrinterName?: string) => {
-  const safeIp = (ip || '192.168.1.87').trim();
+  const safeIp = (ip || '192.168.0.171').trim();
   const safePort = typeof portOrPrinterName === 'number' ? portOrPrinterName : 9100;
   const sanitizedIpName = safeIp.replace(/\./g, '_');
   const batContent = `@echo off
@@ -415,13 +411,13 @@ export const getActiveOrderPrinter = (storeInfo: StoreInfo): ActivePrinterInfo =
     return { name: storeInfo.preferredPrinterName.trim(), model: 'Térmica 80mm', isConfigured: true };
   }
 
-  // Padrão oficial: Rede IP 192.168.1.87
+  // Padrão oficial: Rede IP 192.168.0.171
   return { 
-    name: 'BALCAO (Rede 192.168.1.87)', 
-    model: 'Térmica 80mm (IP: 192.168.1.87)', 
+    name: 'BALCAO (Rede 192.168.0.171)', 
+    model: 'Térmica 80mm (IP: 192.168.0.171)', 
     isConfigured: true,
     isNetwork: true,
-    ip: '192.168.1.87',
+    ip: '192.168.0.171',
     port: 9100
   };
 };
