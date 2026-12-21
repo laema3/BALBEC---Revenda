@@ -2186,8 +2186,10 @@ export const useStore = create<StoreState>((set, get) => ({
             }).catch(e => console.warn('Error auto-saving customer from order:', e));
           }
         }
-      } else if (res.status === 403) {
-        let errMessage = 'Pedidos bloqueados fora do horário permitido.';
+      } else if (res.status === 403 || res.status === 400) {
+        let errMessage = res.status === 403
+          ? 'Pedidos bloqueados fora do horário permitido.'
+          : 'Verifique os campos obrigatórios antes de finalizar o pedido.';
         try {
           const errPayload = await res.json();
           if (errPayload?.error) errMessage = String(errPayload.error);

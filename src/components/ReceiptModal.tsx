@@ -99,7 +99,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, storeInfo, on
 *${storeName}*
 ------------------------------
 *${customerDisplayText}*
-*PEDIDO #${orderNumber}*
+${(order.termPaymentSubCustomer || (order as any).term_payment_sub_customer) ? `*SUB-CLIENTE: ${String(order.termPaymentSubCustomer || (order as any).term_payment_sub_customer).trim().toUpperCase()}*\n` : ''}*PEDIDO #${orderNumber}*
 ${scheduledTime ? `*HORÁRIO RETIRADA: 📅 ${scheduledDay ? scheduledDay + ' ' : ''}⏰ ${scheduledTime}*\n` : ''}${order.customerPhone ? `Tel: ${order.customerPhone}` : ''}
 Tipo: ${order.type === 'kiosk' ? 'Totem Autoatendimento' : (order.tableNumber ? `Consumo Loja (Mesa ${order.tableNumber})` : 'Retirada no Balcão')}${scheduledTime ? ` (Retirada: ${scheduledDay ? scheduledDay + ' ' : ''}às ${scheduledTime})` : ''}
 ------------------------------
@@ -107,12 +107,13 @@ ${items.map(item => {
   const itemCode = resolveItemCode(item);
   const cleanName = stripCodeFromReceiptText(item.name || '', itemCode) || item.name || '';
   const cleanDesc = cleanReceiptItemDescription(item.description, item.name, itemCode);
+  const prepStr = item.prepLabel ? `\n   * OPÇÃO: ${String(item.prepLabel).trim().toUpperCase()}` : '';
   const descStr = cleanDesc ? `\n   ${cleanDesc}` : '';
   const flavorStr = item.flavor ? `\n   • Sabor: ${stripCodeFromReceiptText(item.flavor.name, resolveAddonCode(item.flavor)) || item.flavor.name}` : '';
   const addonsStr = item.addons && item.addons.length > 0 
     ? '\n   ' + item.addons.map(a => `+ ${stripCodeFromReceiptText(a.name, resolveAddonCode(a)) || a.name}`).join('\n   ')
     : '';
-  return `${item.quantity || 1}x ${cleanName} - ${formatCurrency(((item.price || 0) + (item.flavor?.price || 0) + (item.addons?.reduce((s, a) => s + (a.price || 0), 0) || 0)) * (item.quantity || 1))}${descStr}${flavorStr}${addonsStr}`;
+  return `${item.quantity || 1}x ${cleanName} - ${formatCurrency(((item.price || 0) + (item.flavor?.price || 0) + (item.addons?.reduce((s, a) => s + (a.price || 0), 0) || 0)) * (item.quantity || 1))}${prepStr}${descStr}${flavorStr}${addonsStr}`;
 }).join('\n')}
 ------------------------------
 *TOTAL : ${formatCurrency(order.total || 0)}*
@@ -180,6 +181,17 @@ Status Cobrança: ${paymentBreakdown.receiptLine}
               )}
             </div>
 
+            {(order.termPaymentSubCustomer || (order as any).term_payment_sub_customer) ? (
+              <div className="bg-black text-white py-2 px-2.5 my-2 text-center rounded border border-black">
+                <div className="text-[9px] font-bold uppercase tracking-widest text-white/90">
+                  SUB-CLIENTE
+                </div>
+                <div className="text-[13px] font-black uppercase tracking-wide text-white break-words mt-0.5">
+                  {String(order.termPaymentSubCustomer || (order as any).term_payment_sub_customer).trim().toUpperCase()}
+                </div>
+              </div>
+            ) : null}
+
             {/* HORÁRIO DE RETIRADA (FONTE 30% MENOR, APENAS HORÁRIO) */}
             {scheduledTime ? (
               <div className="bg-black text-white py-1.5 px-2 my-1.5 text-center rounded space-y-0.5 border border-stone-800">
@@ -212,6 +224,13 @@ Status Cobrança: ${paymentBreakdown.receiptLine}
                     <span className="break-words pr-2">{item.quantity || 1}x {cleanName}</span>
                     <span className="whitespace-nowrap">{formatCurrency(((item.price || 0) + (item.flavor?.price || 0) + (item.addons?.reduce((s, a) => s + (a.price || 0), 0) || 0)) * (item.quantity || 1))}</span>
                   </div>
+                  {item.prepLabel && (
+                    <div className="pl-2 mt-1 mb-1">
+                      <span className="inline-block bg-black text-white font-black uppercase text-[13px] leading-tight tracking-wide px-2 py-0.5 rounded-xs">
+                        * OPÇÃO: {String(item.prepLabel).trim().toUpperCase()}
+                      </span>
+                    </div>
+                  )}
                   {cleanDesc && (
                     <div className="text-[10px] pl-2 text-stone-600 font-light italic leading-tight mt-0.5">
                       {cleanDesc}

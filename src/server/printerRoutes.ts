@@ -348,15 +348,55 @@ export function buildOrderEscPosBuffer(
     lines.push(Buffer.from(`${customerValue}\n`, 'latin1'));
     lines.push(Buffer.from('\x1D\x21\x00\x1B\x45\x00', 'ascii'));
 
-    // SUB-CLIENTE / DEPARTAMENTO (também em Font A Negrito grande e nítido)
+    // SUB-CLIENTE / DEPARTAMENTO — FUNDO PRETO E TEXTO BRANCO (GS B 1) em Font A Negrito grande para destaque imediato
     const subCust = order?.termPaymentSubCustomer || order?.term_payment_sub_customer;
     if (subCust && String(subCust).trim()) {
       const subValue = normalizeText(String(subCust).trim().toUpperCase());
-      const subSizeCmd = subValue.length <= 20 ? '\x1D\x21\x11' : '\x1D\x21\x01';
-      lines.push(Buffer.from('\n\x1B\x45\x01SUB-CLIENTE / DEP:\x1B\x45\x00\n', 'latin1'));
-      lines.push(Buffer.from(`\x1B\x4D\x00\x1B\x45\x01${subSizeCmd}`, 'ascii'));
-      lines.push(Buffer.from(`${subValue}\n`, 'latin1'));
-      lines.push(Buffer.from('\x1D\x21\x00\x1B\x45\x00', 'ascii'));
+      const padCenter = (txt: string, width: number) => {
+        const t = txt.trim();
+        if (t.length >= width) return t.slice(0, width);
+        const totalPad = width - t.length;
+        const left = Math.floor(totalPad / 2);
+        const right = totalPad - left;
+        return `${' '.repeat(left)}${t}${' '.repeat(right)}`;
+      };
+      const wrapWords = (txt: string, maxLen: number): string[] => {
+        const words = txt.trim().split(/\s+/).filter(Boolean);
+        const out: string[] = [];
+        let cur = '';
+        for (const w of words) {
+          if (!cur) {
+            cur = w.length > maxLen ? w.slice(0, maxLen) : w;
+          } else if ((cur + ' ' + w).length <= maxLen) {
+            cur += ' ' + w;
+          } else {
+            out.push(cur);
+            cur = w.length > maxLen ? w.slice(0, maxLen) : w;
+          }
+        }
+        if (cur) out.push(cur);
+        return out.length > 0 ? out : [txt.slice(0, maxLen)];
+      };
+
+      // Espaço antes da faixa preta
+      lines.push(Buffer.from('\n', 'ascii'));
+      // Cabeçalho da faixa: fundo preto + texto branco (Font A negrito normal, 42 colunas)
+      lines.push(Buffer.from('\x1B\x4D\x00\x1B\x45\x01\x1D\x21\x00\x1D\x42\x01', 'ascii'));
+      lines.push(Buffer.from(`${padCenter('SUB-CLIENTE', 42)}\n`, 'latin1'));
+
+      // Nome do sub-cliente em destaque dentro da faixa preta (texto branco grande)
+      if (subValue.length <= 19) {
+        lines.push(Buffer.from('\x1B\x4D\x00\x1B\x45\x01\x1D\x21\x11\x1D\x42\x01', 'ascii'));
+        lines.push(Buffer.from(`${padCenter(subValue, 21)}\n`, 'latin1'));
+      } else {
+        const wrapped = wrapWords(subValue, 38);
+        lines.push(Buffer.from('\x1B\x4D\x00\x1B\x45\x01\x1D\x21\x01\x1D\x42\x01', 'ascii'));
+        for (const line of wrapped) {
+          lines.push(Buffer.from(`${padCenter(line, 42)}\n`, 'latin1'));
+        }
+      }
+      // Desliga fundo preto, tamanho grande e negrito
+      lines.push(Buffer.from('\x1D\x42\x00\x1D\x21\x00\x1B\x45\x00\n', 'ascii'));
     }
 
     // Mesa (se houver)
@@ -405,7 +445,15 @@ export function buildOrderEscPosBuffer(
 
       lines.push(Buffer.from(`\x1B\x45\x01${checkbox}${item.quantity || 1}x ${itemName}\x1B\x45\x00\n`, 'latin1'));
       if (item.prepLabel) {
-        lines.push(Buffer.from(`   \x1B\x45\x01* OPCAO: ${normalizeText(String(item.prepLabel).toUpperCase())}\x1B\x45\x00\n`, 'latin1'));
+        const prepText = normalizeText(String(item.prepLabel).trim().toUpperCase());
+        const badgeText = ` * OPCAO: ${prepText} `;
+        const indent = badgeText.length <= 39 ? '   ' : '';
+        lines.push(
+          Buffer.from(
+            `${indent}\x1B\x4D\x00\x1B\x45\x01\x1D\x21\x01\x1D\x42\x01${badgeText}\x1D\x42\x00\x1D\x21\x00\x1B\x45\x00\n`,
+            'latin1'
+          )
+        );
       }
 
       // Código do produto removido em ambas as vias; preço/subtotal sai na Via Cliente (completa).

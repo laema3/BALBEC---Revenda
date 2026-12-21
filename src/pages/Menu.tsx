@@ -37,6 +37,7 @@ export default function Menu() {
   const [orderNotes, setOrderNotes] = useState('');
   const [showTermSubCustomerModal, setShowTermSubCustomerModal] = useState(false);
   const [termSubCustomerInput, setTermSubCustomerInput] = useState('');
+  const [termSubCustomerError, setTermSubCustomerError] = useState('');
 
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [productQuantities, setProductQuantities] = useState<Record<string, number | string>>({});
@@ -3982,6 +3983,14 @@ export default function Menu() {
       setCartToastMessage(liveOrderWindow.message);
       return;
     }
+    if (isTermPaymentAllowed) {
+      const resolvedSub = String(overrideTermSubCustomer ?? termSubCustomerInput ?? '').trim();
+      if (resolvedSub.length < 2) {
+        setTermSubCustomerError('Informe o nome do sub-cliente (mínimo 2 caracteres) para finalizar o pedido.');
+        setShowTermSubCustomerModal(true);
+        return;
+      }
+    }
     if (isOrderSubmittingRef.current) return;
     isOrderSubmittingRef.current = true;
     setIsSendingOrder(true);
@@ -4203,20 +4212,13 @@ export default function Menu() {
     }
 
     if (isTermPaymentAllowed) {
-      if (!termSubCustomerInput.trim()) {
-        const savedSub = safeStorage.getItem('balbec_last_term_sub_customer') || '';
-        if (savedSub.trim()) {
-          const cleanSavedSub = savedSub.trim();
-          setTermSubCustomerInput(cleanSavedSub);
-          safeStorage.setItem('balbec_last_term_sub_customer', cleanSavedSub);
-          await executeFinalOrderPlacement('Pagamento à Prazo', undefined, 'pending', undefined, cleanSavedSub);
-          return;
-        }
+      const cleanSub = termSubCustomerInput.trim();
+      if (cleanSub.length < 2) {
+        setTermSubCustomerError('O nome do sub-cliente é obrigatório (mínimo 2 caracteres).');
         setShowTermSubCustomerModal(true);
         return;
       }
-      const cleanSub = termSubCustomerInput.trim();
-      safeStorage.setItem('balbec_last_term_sub_customer', cleanSub);
+      setTermSubCustomerError('');
       setShowTermSubCustomerModal(false);
       await executeFinalOrderPlacement('Pagamento à Prazo', undefined, 'pending', undefined, cleanSub);
       return;
@@ -7531,16 +7533,31 @@ export default function Menu() {
 
                         <div className="pt-2 border-t border-purple-200">
                           <label htmlFor="inline-term-subcust" className="block text-[11px] font-black uppercase tracking-wider text-purple-900 mb-1">
-                            Para qual cliente / departamento será este pedido? <span className="text-red-600">*</span>
+                            Nome do Sub-Cliente / Departamento <span className="text-red-600">* (Obrigatório)</span>
                           </label>
                           <input
                             id="inline-term-subcust"
                             type="text"
+                            required
                             value={termSubCustomerInput}
-                            onChange={(e) => setTermSubCustomerInput(e.target.value)}
-                            placeholder="Ex: Setor de Compras / João da Silva"
-                            className="w-full p-2.5 bg-white border border-purple-300 rounded-xl text-xs font-bold text-stone-900 focus:ring-2 focus:ring-purple-500 outline-none"
+                            onChange={(e) => {
+                              setTermSubCustomerInput(e.target.value);
+                              if (termSubCustomerError) setTermSubCustomerError('');
+                            }}
+                            placeholder="Digite o nome do sub-cliente (ex: Padaria Centro / João)"
+                            className={`w-full p-2.5 bg-white border rounded-xl text-xs font-bold text-stone-900 focus:ring-2 outline-none ${
+                              termSubCustomerError
+                                ? 'border-red-500 ring-2 ring-red-200 focus:ring-red-500'
+                                : 'border-purple-300 focus:ring-purple-500'
+                            }`}
                           />
+                          {termSubCustomerError ? (
+                            <p className="text-[11px] font-bold text-red-600 mt-1">⚠️ {termSubCustomerError}</p>
+                          ) : (
+                            <p className="text-[11px] text-purple-800/80 mt-1">
+                              Este nome sairá destacado no cupom impresso para fácil identificação do pedido.
+                            </p>
+                          )}
                         </div>
                       </div>
                     ) : !isPaymentConditionsEnabled ? (
@@ -8456,6 +8473,12 @@ export default function Menu() {
                       return;
                     }
 
+                    if (isTermPaymentAllowed && termSubCustomerInput.trim().length < 2) {
+                      setTermSubCustomerError('Informe o nome do sub-cliente (mínimo 2 caracteres) antes de finalizar.');
+                      setShowTermSubCustomerModal(true);
+                      return;
+                    }
+
                     handleCheckout();
                   }}
                   disabled={isSendingOrder}
@@ -8932,30 +8955,38 @@ export default function Menu() {
                   📋
                 </div>
                 <div>
-                  <h3 className="text-base font-black text-stone-900 uppercase">Pagamento à Prazo</h3>
-                  <p className="text-xs text-stone-600">Para qual cliente ou departamento dele será este pedido?</p>
+                  <h3 className="text-base font-black text-stone-900 uppercase">Nome do Sub-Cliente Obrigatório</h3>
+                  <p className="text-xs text-stone-600">Informe para qual sub-cliente ou departamento será este pedido.</p>
                 </div>
               </div>
 
               <div>
                 <label htmlFor="term-subcustomer-input" className="block text-xs font-black uppercase tracking-wider text-stone-700 mb-1.5">
-                  Nome do Cliente / Departamento / Setor *
+                  Nome do Sub-Cliente / Departamento <span className="text-red-600">*</span>
                 </label>
                 <input
                   id="term-subcustomer-input"
                   type="text"
+                  required
                   value={termSubCustomerInput}
-                  onChange={(e) => setTermSubCustomerInput(e.target.value)}
-                  placeholder="Ex: Setor de Compras - Filial Centro / João da Silva"
+                  onChange={(e) => {
+                    setTermSubCustomerInput(e.target.value);
+                    if (termSubCustomerError) setTermSubCustomerError('');
+                  }}
+                  placeholder="Ex: Padaria Centro / João da Silva"
                   className="w-full p-3 bg-stone-50 border border-stone-300 rounded-xl text-sm font-bold text-stone-900 focus:ring-2 focus:ring-purple-500 outline-none"
                   autoFocus
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' && termSubCustomerInput.trim()) {
+                    if (e.key === 'Enter' && termSubCustomerInput.trim().length >= 2) {
+                      setTermSubCustomerError('');
                       setShowTermSubCustomerModal(false);
                       handleCheckout();
                     }
                   }}
                 />
+                {termSubCustomerInput.trim().length > 0 && termSubCustomerInput.trim().length < 2 && (
+                  <p className="text-[11px] font-bold text-red-600 mt-1">Digite pelo menos 2 caracteres para identificar o sub-cliente.</p>
+                )}
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-200">
@@ -8968,10 +8999,13 @@ export default function Menu() {
                 </button>
                 <button
                   type="button"
-                  disabled={!termSubCustomerInput.trim()}
+                  disabled={termSubCustomerInput.trim().length < 2}
                   onClick={() => {
-                    if (!termSubCustomerInput.trim()) return;
-                    safeStorage.setItem('balbec_last_term_sub_customer', termSubCustomerInput.trim());
+                    if (termSubCustomerInput.trim().length < 2) {
+                      setTermSubCustomerError('Informe o nome do sub-cliente (mínimo 2 caracteres).');
+                      return;
+                    }
+                    setTermSubCustomerError('');
                     setShowTermSubCustomerModal(false);
                     handleCheckout();
                   }}

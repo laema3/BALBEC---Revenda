@@ -21,7 +21,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510055968,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "vjgwwd1",
@@ -45,7 +47,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510055968,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "3dyyo6p",
@@ -69,7 +73,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510055968,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "ypwsgp8",
@@ -93,7 +99,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510055968,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "s6k84gn",
@@ -117,7 +125,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510055968,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "1akg7k5",
@@ -141,7 +151,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510055968,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "u1q3yu3",
@@ -165,7 +177,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510055968,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "frle5cd",
@@ -189,7 +203,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510055968,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "ph7mn2v",
@@ -213,7 +229,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510055968,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "x2fw7np",
@@ -237,7 +255,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510055968,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "sg0ztkv",
@@ -261,7 +281,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510055968,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "fu9tjx0",
@@ -285,7 +307,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510055968,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "18grxdk",
@@ -309,7 +333,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510055968,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "ov8bz8s",
@@ -333,7 +359,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510055968,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "4fduzhr",
@@ -355,9 +383,16 @@
     "availableInStore": true,
     "availableForKiosk": false,
     "frozenCategoryId": "xqs010m",
-    "updatedAt": 1794565775145,
+    "updatedAt": 1795462072997,
     "minFrozenQuantity": 20,
-    "manualFields": []
+    "manualFields": [
+      "saleMode",
+      "defaultPackSize",
+      "minFrozenQuantity",
+      "allowFrozen"
+    ],
+    "saleMode": "pack",
+    "defaultPackSize": 1
   },
   {
     "id": "gonkx5v",
@@ -380,8 +415,15 @@
     "availableForDelivery": true,
     "availableInStore": true,
     "availableForKiosk": false,
-    "updatedAt": 1794565768350,
-    "manualFields": []
+    "updatedAt": 1795462056328,
+    "manualFields": [
+      "saleMode",
+      "defaultPackSize",
+      "minFrozenQuantity",
+      "allowFrozen"
+    ],
+    "saleMode": "pack",
+    "defaultPackSize": 1
   },
   {
     "id": "vr08ijb",
@@ -403,9 +445,16 @@
     "availableInStore": true,
     "availableForKiosk": false,
     "frozenCategoryId": "xqs010m",
-    "updatedAt": 1794567610927,
+    "updatedAt": 1795462149269,
     "minFrozenQuantity": 20,
-    "manualFields": []
+    "manualFields": [
+      "saleMode",
+      "defaultPackSize",
+      "minFrozenQuantity",
+      "allowFrozen"
+    ],
+    "saleMode": "pack",
+    "defaultPackSize": 1
   },
   {
     "id": "j9qyg9v",
@@ -429,7 +478,9 @@
     "frozenCategoryId": "xqs010m",
     "updatedAt": 1794859631685,
     "minFrozenQuantity": 15,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "ekr65b5",
@@ -451,9 +502,16 @@
     "availableInStore": true,
     "availableForKiosk": false,
     "frozenCategoryId": "xqs010m",
-    "updatedAt": 1794565876186,
+    "updatedAt": 1795462016637,
     "minFrozenQuantity": 15,
-    "manualFields": []
+    "manualFields": [
+      "saleMode",
+      "defaultPackSize",
+      "minFrozenQuantity",
+      "allowFrozen"
+    ],
+    "saleMode": "pack",
+    "defaultPackSize": 1
   },
   {
     "id": "s8lkgxy",
@@ -475,9 +533,16 @@
     "availableInStore": true,
     "availableForKiosk": false,
     "frozenCategoryId": "xqs010m",
-    "updatedAt": 1794565879691,
+    "updatedAt": 1795461977960,
     "minFrozenQuantity": 10,
-    "manualFields": []
+    "manualFields": [
+      "saleMode",
+      "defaultPackSize",
+      "minFrozenQuantity",
+      "allowFrozen"
+    ],
+    "saleMode": "pack",
+    "defaultPackSize": 1
   },
   {
     "id": "v9ml9f7",
@@ -499,9 +564,16 @@
     "availableInStore": true,
     "availableForKiosk": false,
     "frozenCategoryId": "xqs010m",
-    "updatedAt": 1794567562506,
+    "updatedAt": 1795462126478,
     "minFrozenQuantity": 20,
-    "manualFields": []
+    "manualFields": [
+      "saleMode",
+      "defaultPackSize",
+      "minFrozenQuantity",
+      "allowFrozen"
+    ],
+    "saleMode": "pack",
+    "defaultPackSize": 1
   },
   {
     "id": "fj3juc1",
@@ -525,7 +597,9 @@
     "frozenCategoryId": "lmh1bv4",
     "updatedAt": 1794859538314,
     "minFrozenQuantity": 15,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "29ti0fc",
@@ -549,7 +623,9 @@
     "frozenCategoryId": "lmh1bv4",
     "updatedAt": 1794859388457,
     "minFrozenQuantity": 15,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "snrs7c4",
@@ -573,7 +649,9 @@
     "frozenCategoryId": "lmh1bv4",
     "updatedAt": 1794859355117,
     "minFrozenQuantity": 15,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "swpro05",
@@ -597,7 +675,9 @@
     "frozenCategoryId": "lmh1bv4",
     "updatedAt": 1794859398804,
     "minFrozenQuantity": 15,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "z2o962v",
@@ -621,7 +701,9 @@
     "frozenCategoryId": "lmh1bv4",
     "updatedAt": 1794859508899,
     "minFrozenQuantity": 15,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "977aaza",
@@ -645,7 +727,9 @@
     "frozenCategoryId": "lmh1bv4",
     "updatedAt": 1794859373528,
     "minFrozenQuantity": 20,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "v7vyy9a",
@@ -669,7 +753,9 @@
     "frozenCategoryId": "lmh1bv4",
     "updatedAt": 1794859533608,
     "minFrozenQuantity": 15,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "i9v7c80",
@@ -693,7 +779,9 @@
     "frozenCategoryId": "lmh1bv4",
     "updatedAt": 1794859366529,
     "minFrozenQuantity": 20,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "zs6tqso",
@@ -717,7 +805,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510055968,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "y5gcjd4",
@@ -741,7 +831,9 @@
     "frozenCategoryId": "xqs010m",
     "updatedAt": 1794860099657,
     "minFrozenQuantity": 15,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "shgns0s",
@@ -765,7 +857,9 @@
     "frozenCategoryId": "lmh1bv4",
     "updatedAt": 1794859403786,
     "minFrozenQuantity": 15,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "aj53axn",
@@ -789,7 +883,9 @@
     "frozenCategoryId": "xqs010m",
     "updatedAt": 1794860113491,
     "minFrozenQuantity": 15,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "x5j83v5",
@@ -813,7 +909,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510055968,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "5jc7xzc",
@@ -837,7 +935,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510055968,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "u8vtwbx",
@@ -861,7 +961,9 @@
     "frozenCategoryId": "lmh1bv4",
     "updatedAt": 1794859517522,
     "minFrozenQuantity": 15,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "762851f",
@@ -885,7 +987,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510055968,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "rjay1ft",
@@ -909,7 +1013,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510055968,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "ezvtis6",
@@ -933,7 +1039,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510055968,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "riunog4",
@@ -957,7 +1065,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510055968,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "ivlg8mi",
@@ -981,7 +1091,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510055968,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "4h9z4p4",
@@ -1005,7 +1117,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510055968,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "bqbu2dx",
@@ -1029,7 +1143,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510055968,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "4xqskti",
@@ -1053,7 +1169,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510055968,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "ddhs55q",
@@ -1077,7 +1195,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510055968,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "5jpanfo",
@@ -1101,7 +1221,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510055968,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "24hd4ec",
@@ -1125,7 +1247,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510055968,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "2m9194n",
@@ -1149,7 +1273,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510055968,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "mjhzosn",
@@ -1173,7 +1299,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510055968,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "x032z89",
@@ -1197,7 +1325,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "oq8zimz",
@@ -1221,7 +1351,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794567228830,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "ao4xefs",
@@ -1245,7 +1377,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "oxyzdsw",
@@ -1269,7 +1403,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "wcattx2",
@@ -1293,7 +1429,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "6hav354",
@@ -1317,7 +1455,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "1vegy1v",
@@ -1341,7 +1481,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "9m2n313",
@@ -1365,7 +1507,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "2qop3si",
@@ -1389,7 +1533,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "nh3cr1a",
@@ -1413,7 +1559,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "t5y2sgm",
@@ -1437,7 +1585,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "w2718rh",
@@ -1461,7 +1611,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "ubrjqts",
@@ -1485,7 +1637,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "irfuqs2",
@@ -1509,7 +1663,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "32rez9a",
@@ -1533,7 +1689,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "vp06vfm",
@@ -1557,7 +1715,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "6136a86",
@@ -1581,7 +1741,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "bbxz6m4",
@@ -1605,7 +1767,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "gy7jo41",
@@ -1629,7 +1793,9 @@
     "frozenCategoryId": "lmh1bv4",
     "updatedAt": 1794859428082,
     "minFrozenQuantity": 10,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "tevtdpg",
@@ -1653,7 +1819,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "st9tklw",
@@ -1677,7 +1845,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "2o0alqs",
@@ -1701,7 +1871,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "7t9q99h",
@@ -1725,7 +1897,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "tduu3n2",
@@ -1749,7 +1923,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794569646933,
     "minFrozenQuantity": 10,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "dsomok8",
@@ -1773,7 +1949,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "l2wpdi0",
@@ -1797,7 +1975,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "04fe7u3",
@@ -1821,7 +2001,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "4h4tjem",
@@ -1845,7 +2027,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "w4a3ixp",
@@ -1869,7 +2053,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "qljpp4q",
@@ -1893,7 +2079,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "n2k173h",
@@ -1917,7 +2105,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "j7l2hih",
@@ -1941,7 +2131,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "59hw2kt",
@@ -1965,7 +2157,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "ie24h26",
@@ -1989,7 +2183,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794861108875,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "z9vhpgo",
@@ -2013,7 +2209,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794859139416,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "xhbnro2",
@@ -2037,7 +2235,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "d57jpc6",
@@ -2061,7 +2261,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "me82nzy",
@@ -2085,7 +2287,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "99z80bs",
@@ -2109,7 +2313,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794835904996,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "6w4wy6t",
@@ -2133,7 +2339,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794861509937,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "tdxbkpv",
@@ -2157,7 +2365,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794858253039,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "at6do1d",
@@ -2181,7 +2391,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794858261944,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "cvqjmaf",
@@ -2205,7 +2417,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "1lnjvr0",
@@ -2229,7 +2443,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "r7odr39",
@@ -2253,7 +2469,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "od59u5a",
@@ -2277,7 +2495,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "tkm40ju",
@@ -2301,7 +2521,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "kyjdvyq",
@@ -2325,7 +2547,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "ek5g2d4",
@@ -2349,7 +2573,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "wvnntsc",
@@ -2373,7 +2599,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510052346,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "fmv0iqi",
@@ -2397,7 +2625,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510066604,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "b5mzl7i",
@@ -2421,7 +2651,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510066604,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "na24u3s",
@@ -2445,7 +2677,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510066604,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "ulcr80d",
@@ -2469,7 +2703,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510066604,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "aa67v4g",
@@ -2493,7 +2729,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510066604,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "5qp1cuo",
@@ -2517,7 +2755,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510066604,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "0bt330q",
@@ -2541,7 +2781,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510066604,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "q7hznf6",
@@ -2565,7 +2807,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510066604,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "tkinr49",
@@ -2589,7 +2833,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "6c01ksc",
@@ -2613,7 +2859,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "wjtwleu",
@@ -2637,7 +2885,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "7xey34p",
@@ -2661,7 +2911,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "iwz7qi6",
@@ -2685,7 +2937,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "v8h4wz8",
@@ -2709,7 +2963,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "xoncfzx",
@@ -2733,7 +2989,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "06t7r2t",
@@ -2757,7 +3015,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "n3zcma9",
@@ -2781,7 +3041,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "m4gbbe5",
@@ -2805,7 +3067,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "ja63epw",
@@ -2829,7 +3093,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "bk2oukx",
@@ -2853,7 +3119,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "582zxam",
@@ -2877,7 +3145,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "8mji3t8",
@@ -2901,7 +3171,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "2w3ai5r",
@@ -2925,7 +3197,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "qc9sjox",
@@ -2949,7 +3223,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "ecltp8w",
@@ -2973,7 +3249,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "p7dwtr7",
@@ -2997,7 +3275,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "xf0swzm",
@@ -3021,7 +3301,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "uu4yp2w",
@@ -3045,7 +3327,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "1v5iir3",
@@ -3069,7 +3353,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "52jlbmu",
@@ -3093,7 +3379,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "17c1woy",
@@ -3117,7 +3405,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "hmjw9kf",
@@ -3141,7 +3431,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "s1cyrqt",
@@ -3165,7 +3457,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "oja4y9q",
@@ -3189,7 +3483,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "q6zb5l8",
@@ -3213,7 +3509,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "cbndyx6",
@@ -3237,7 +3535,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "hxcfnqe",
@@ -3261,7 +3561,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "s9jf8rk",
@@ -3285,7 +3587,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "3qt1jjr",
@@ -3309,7 +3613,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794859092450,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "ooh9awx",
@@ -3333,7 +3639,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "4ce488v",
@@ -3357,7 +3665,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794858492453,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "8xev4ct",
@@ -3381,7 +3691,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794858504798,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "zv3clqs",
@@ -3405,7 +3717,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794861496616,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "8qq167h",
@@ -3429,7 +3743,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "do63sb3",
@@ -3453,7 +3769,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "z2p5iwx",
@@ -3477,7 +3795,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "dywzbff",
@@ -3501,7 +3821,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "fjubxe9",
@@ -3525,7 +3847,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "7rupfgl",
@@ -3549,7 +3873,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "uds31oo",
@@ -3573,7 +3899,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "bq60q5k",
@@ -3597,7 +3925,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "o2gs7xi",
@@ -3621,7 +3951,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "dsvvygg",
@@ -3645,7 +3977,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "2j2du6a",
@@ -3669,7 +4003,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "h64h66l",
@@ -3693,7 +4029,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "rzb2lxn",
@@ -3717,7 +4055,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "nslt1vx",
@@ -3741,7 +4081,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794858456445,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "w7me7fz",
@@ -3765,7 +4107,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510060552,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "q5ga68t",
@@ -3789,7 +4133,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "kjo2dta",
@@ -3813,7 +4159,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "poyy07a",
@@ -3837,7 +4185,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "lrh2v78",
@@ -3859,9 +4209,13 @@
     "availableInStore": true,
     "availableForKiosk": false,
     "frozenCategoryId": null,
-    "updatedAt": 1794510058589,
+    "updatedAt": 1795453966868,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [
+      "isActive"
+    ],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "vnfha3l",
@@ -3885,7 +4239,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "2ekvcw2",
@@ -3909,7 +4265,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "cc5kbth",
@@ -3933,7 +4291,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "9kl2iee",
@@ -3957,7 +4317,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "awd2ncq",
@@ -3981,7 +4343,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "f0lzire",
@@ -4005,7 +4369,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "zf5k4tl",
@@ -4029,7 +4395,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "1j8i2jt",
@@ -4053,7 +4421,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "vbrngha",
@@ -4077,7 +4447,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "440grm3",
@@ -4101,7 +4473,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "3g3b1s8",
@@ -4125,7 +4499,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "x3bbamg",
@@ -4149,7 +4525,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "jtqz3v6",
@@ -4173,7 +4551,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "op13b58",
@@ -4197,7 +4577,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "4vlifz1",
@@ -4221,7 +4603,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "9ddufcd",
@@ -4245,7 +4629,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "t2dukl1",
@@ -4269,7 +4655,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "v23kwmq",
@@ -4293,7 +4681,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "cifr4vu",
@@ -4317,7 +4707,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "8z1rn79",
@@ -4341,7 +4733,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "hp3ccsx",
@@ -4365,7 +4759,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "wxvt8sx",
@@ -4389,7 +4785,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "xkt4qej",
@@ -4413,7 +4811,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "4a2o3s9",
@@ -4437,7 +4837,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "1dlepdo",
@@ -4461,7 +4863,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "grx53k4",
@@ -4485,7 +4889,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "g9fnnzh",
@@ -4509,7 +4915,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "ec39d1t",
@@ -4533,7 +4941,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "exk4iyj",
@@ -4557,7 +4967,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "vi4dbsm",
@@ -4581,7 +4993,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "ej5dqnu",
@@ -4605,7 +5019,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "s4sapwg",
@@ -4629,7 +5045,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "b6jdoa0",
@@ -4653,7 +5071,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "10gigu4",
@@ -4677,7 +5097,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "arrsvf5",
@@ -4701,7 +5123,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "593k96q",
@@ -4725,7 +5149,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "4e2pji2",
@@ -4749,7 +5175,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "0b45thn",
@@ -4773,7 +5201,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "gkdmrho",
@@ -4797,7 +5227,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "lc59yuu",
@@ -4821,7 +5253,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "7uqa8gz",
@@ -4845,7 +5279,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "bsyljl1",
@@ -4869,7 +5305,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "sxvfbla",
@@ -4893,7 +5331,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "8lbqyo3",
@@ -4917,7 +5357,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "hrag5rd",
@@ -4941,7 +5383,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "6dzn37v",
@@ -4965,7 +5409,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510058589,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "9mip0yp",
@@ -4989,7 +5435,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "01sk6p6",
@@ -5013,7 +5461,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "6pw5c6g",
@@ -5037,7 +5487,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "zl3kji5",
@@ -5061,7 +5513,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "2yi3mwk",
@@ -5085,7 +5539,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "e80hnzk",
@@ -5109,7 +5565,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "jyhgo83",
@@ -5133,7 +5591,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "dhp1jgg",
@@ -5157,7 +5617,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "cs4yb2c",
@@ -5181,7 +5643,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "ufefvow",
@@ -5205,7 +5669,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "zzit2gn",
@@ -5229,7 +5695,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "n8pf0rd",
@@ -5253,7 +5721,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "ieabyre",
@@ -5277,7 +5747,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794859133376,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "wsuy1eg",
@@ -5301,7 +5773,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794859143802,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "1zwbnjn",
@@ -5325,7 +5799,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "cocacjc",
@@ -5349,7 +5825,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "2al3jlf",
@@ -5373,7 +5851,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "7bacqvh",
@@ -5397,7 +5877,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "icmwjcj",
@@ -5421,7 +5903,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "rgthhcr",
@@ -5445,7 +5929,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "coxad1z",
@@ -5469,7 +5955,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "2oa0deh",
@@ -5493,7 +5981,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "zw70v2h",
@@ -5517,7 +6007,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "q19eqep",
@@ -5541,7 +6033,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "ld8gy1u",
@@ -5565,7 +6059,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "k66q7rz",
@@ -5589,7 +6085,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "3jhhvdi",
@@ -5613,7 +6111,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "gk213zb",
@@ -5637,7 +6137,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "osx3hqm",
@@ -5661,7 +6163,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "esnpyfq",
@@ -5685,7 +6189,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "5o1sh9i",
@@ -5709,7 +6215,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "af5qvfk",
@@ -5733,7 +6241,9 @@
     "frozenCategoryId": "lmh1bv4",
     "updatedAt": 1794859420878,
     "minFrozenQuantity": 10,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "8uykprm",
@@ -5757,7 +6267,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "f4oeleu",
@@ -5781,7 +6293,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "l5ajx67",
@@ -5805,7 +6319,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "ap4d5ok",
@@ -5829,7 +6345,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "8urul2f",
@@ -5853,7 +6371,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "v5meliv",
@@ -5877,7 +6397,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "qz98jlc",
@@ -5901,7 +6423,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "ficia7a",
@@ -5925,7 +6449,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "u2p84yb",
@@ -5949,7 +6475,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "8ysyjdp",
@@ -5973,7 +6501,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "ap4q4s2",
@@ -5997,7 +6527,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "hqv2v5m",
@@ -6021,7 +6553,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "blf9kt2",
@@ -6045,7 +6579,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "8szqm83",
@@ -6069,7 +6605,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "ic03a7b",
@@ -6093,7 +6631,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "z8ye8qv",
@@ -6117,7 +6657,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "sfmx0pe",
@@ -6141,7 +6683,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510064495,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "usy5ka5",
@@ -6165,7 +6709,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510062496,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "q7nyuw1",
@@ -6189,7 +6735,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510062496,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "wm3nzlb",
@@ -6213,7 +6761,9 @@
     "frozenCategoryId": "xqs010m",
     "updatedAt": 1794860057724,
     "minFrozenQuantity": 20,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "1vyaz2z",
@@ -6237,7 +6787,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510062496,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "fqhkxsc",
@@ -6261,7 +6813,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510062496,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "j2oduuz",
@@ -6285,7 +6839,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794858674090,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "s7elvpt",
@@ -6309,7 +6865,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510062496,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "5498pes",
@@ -6333,7 +6891,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510062496,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "5gclf7c",
@@ -6357,7 +6917,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510062496,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "dzxwf62",
@@ -6381,7 +6943,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794835887604,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "677phqb",
@@ -6405,7 +6969,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510062496,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "t08npuk",
@@ -6429,7 +6995,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794858662975,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "pcfifa2",
@@ -6453,7 +7021,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794860927897,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "9bg5ja8",
@@ -6477,7 +7047,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794860933252,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "1pen64b",
@@ -6501,7 +7073,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794860912301,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "tdbxu7i",
@@ -6525,7 +7099,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794861193587,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "ub0po57",
@@ -6549,7 +7125,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794860941325,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "k9rk7me",
@@ -6573,7 +7151,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794860949525,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "8nxejo0",
@@ -6597,7 +7177,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794861184457,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "7m4wyat",
@@ -6621,7 +7203,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794861174542,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "232t1ts",
@@ -6645,7 +7229,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794861165420,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "i9ov5sw",
@@ -6669,7 +7255,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794861156084,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "v7pyfmy",
@@ -6693,7 +7281,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794861149293,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "dnvnj6q",
@@ -6717,7 +7307,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794861142356,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "7ro74dc",
@@ -6741,7 +7333,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794860959794,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "ldvz6t5",
@@ -6765,7 +7359,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794861061279,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "hbs4mg6",
@@ -6789,7 +7385,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794861018723,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "td74osz",
@@ -6813,7 +7411,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510062496,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "pce4bx8",
@@ -6837,7 +7437,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510062496,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "3awbkyt",
@@ -6861,7 +7463,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794858451304,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "busnjmm",
@@ -6885,7 +7489,9 @@
     "frozenCategoryId": "lmh1bv4",
     "updatedAt": 1794572453840,
     "minFrozenQuantity": 15,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "amav5qg",
@@ -6909,7 +7515,9 @@
     "frozenCategoryId": "xqs010m",
     "updatedAt": 1794859960868,
     "minFrozenQuantity": 15,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "dl46yf1",
@@ -6933,7 +7541,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510062496,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "ea7zthl",
@@ -6957,7 +7567,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510062496,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "0k4wtru",
@@ -6981,7 +7593,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794858691864,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "r8zr5b9",
@@ -7005,7 +7619,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794858650057,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "ryvi7g0",
@@ -7029,7 +7645,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510062496,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "1728egs",
@@ -7053,7 +7671,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510062496,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "65gxnjv",
@@ -7077,7 +7697,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510062496,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "bo4yetw",
@@ -7101,7 +7723,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510062496,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "a322yx6",
@@ -7125,7 +7749,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510062496,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "dnyumny",
@@ -7149,7 +7775,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510062496,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "gibfiza",
@@ -7173,7 +7801,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510062496,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "46bkiyl",
@@ -7197,7 +7827,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510062496,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "odtgr9m",
@@ -7221,7 +7853,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510062496,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "j7wsjib",
@@ -7245,7 +7879,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510062496,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "hexn1o5",
@@ -7269,7 +7905,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510062496,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "61gcayr",
@@ -7293,7 +7931,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510062496,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "v68hvx3",
@@ -7317,7 +7957,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510062496,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "hexgnnm",
@@ -7341,7 +7983,9 @@
     "frozenCategoryId": null,
     "updatedAt": 1794510062496,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "jhzx6cv",
@@ -7365,7 +8009,9 @@
     "availableForKiosk": false,
     "updatedAt": 1794510066604,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
   },
   {
     "id": "prod_congelado",
@@ -7389,6 +8035,90 @@
     "allowFrozen": true,
     "updatedAt": 1794444749634,
     "minFrozenQuantity": 1,
-    "manualFields": []
+    "manualFields": [],
+    "saleMode": null,
+    "defaultPackSize": null
+  },
+  {
+    "id": "r96kica",
+    "categoryId": "e0sv8sp",
+    "frozenCategoryId": null,
+    "name": "FRETE",
+    "description": "FRETE",
+    "price": 16,
+    "imageUrl": "https://www.app.bluefocus.com.br/BlueFocusCloud/b022f872-e257-4453-beba-3e4f4bf5ab19/mercadoria/250.jpg",
+    "isActive": false,
+    "isAddon": false,
+    "isFlavor": false,
+    "addonIds": [],
+    "maxAddons": 0,
+    "flavorIds": [],
+    "externalId": "250",
+    "order": 0,
+    "allowFrozen": true,
+    "minFrozenQuantity": 1,
+    "availableForDelivery": false,
+    "availableInStore": true,
+    "availableForKiosk": false,
+    "manualFields": [
+      "isActive"
+    ],
+    "updatedAt": 1795277307780,
+    "saleMode": null,
+    "defaultPackSize": null
+  },
+  {
+    "id": "m4o7qk9",
+    "categoryId": "e0sv8sp",
+    "frozenCategoryId": null,
+    "name": "MASSA ITALIANA SPAGHETTI",
+    "description": "MASSA ITALIANA SPAGHETTI 500GR",
+    "price": 0,
+    "imageUrl": "https://www.app.bluefocus.com.br/BlueFocusCloud/b022f872-e257-4453-beba-3e4f4bf5ab19/mercadoria/1058.jpg",
+    "isActive": true,
+    "isAddon": false,
+    "isFlavor": false,
+    "addonIds": [],
+    "maxAddons": 0,
+    "flavorIds": [],
+    "externalId": "1058",
+    "order": 0,
+    "allowFrozen": true,
+    "minFrozenQuantity": 1,
+    "availableForDelivery": false,
+    "availableInStore": true,
+    "availableForKiosk": false,
+    "manualFields": [],
+    "updatedAt": 1794921754012,
+    "saleMode": null,
+    "defaultPackSize": null
+  },
+  {
+    "id": "r1xfgil",
+    "categoryId": null,
+    "frozenCategoryId": null,
+    "name": "Produto sem nome",
+    "description": "",
+    "price": 0,
+    "imageUrl": "",
+    "isActive": false,
+    "isAddon": false,
+    "isFlavor": false,
+    "addonIds": [],
+    "maxAddons": 0,
+    "flavorIds": [],
+    "externalId": null,
+    "order": 0,
+    "allowFrozen": true,
+    "minFrozenQuantity": 1,
+    "availableForDelivery": true,
+    "availableInStore": true,
+    "availableForKiosk": true,
+    "manualFields": [
+      "isActive"
+    ],
+    "updatedAt": 1795277310574,
+    "saleMode": null,
+    "defaultPackSize": null
   }
 ]

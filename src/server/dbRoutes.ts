@@ -3408,6 +3408,14 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
           currentTime: orderWindow.currentTimeString
         });
       }
+      const isTermPaymentReq = String(body.paymentMethod || '').toLowerCase().includes('prazo');
+      const rawSubCustomer = String(body.termPaymentSubCustomer || body.term_payment_sub_customer || '').trim();
+      if (isTermPaymentReq && rawSubCustomer.length < 2) {
+        return res.status(400).json({
+          error: 'O nome do Sub-Cliente é obrigatório para finalizar o pedido.',
+          code: 'SUB_CUSTOMER_REQUIRED'
+        });
+      }
       const created = await createOrderInternal(body);
       return res.json(created);
     } catch (err: any) {

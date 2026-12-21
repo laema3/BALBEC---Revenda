@@ -693,6 +693,26 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
       margin-bottom: 3px;
       word-break: break-word;
     }
+    .item-prep-badge-wrap {
+      text-align: left;
+      padding-left: 8px;
+      margin: 3px 0 4px 0;
+    }
+    .item-prep-badge {
+      display: inline-block;
+      background-color: #000 !important;
+      color: #fff !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+      font-size: 14px;
+      font-weight: 900;
+      line-height: 1.25;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      padding: 3px 7px;
+      border-radius: 3px;
+      word-break: break-word;
+    }
     .total-row {
       display: flex;
       justify-content: space-between;
@@ -835,11 +855,16 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
         margin-top: 1px !important;
         margin-bottom: 2px !important;
       }
-      .box-modality, .title, .box-order, .box-client, .box-delivery-fee, .item-code-badge {
+      .box-modality, .title, .box-order, .box-client, .box-delivery-fee, .item-code-badge, .item-prep-badge {
         background-color: #000 !important;
         color: #fff !important;
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
+      }
+      .item-prep-badge {
+        font-size: 14px !important;
+        font-weight: 900 !important;
+        padding: 3px 7px !important;
       }
       .cut-line {
         padding-top: 4px !important;
@@ -907,8 +932,11 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
           <div class="box-client">${customerDisplayText}</div>
           ${(() => {
             const subCust = order.termPaymentSubCustomer || (order as any).term_payment_sub_customer;
-            if (!subCust) return '';
-            return `<div class="box-client" style="font-size: 10px; margin: 4px 0 2px 0; font-weight: 600; background: #000; color: #fff; padding: 3px 6px; border-radius: 4px; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;">SUB-CLIENTE / DEP: ${subCust.trim().toUpperCase()}</div>`;
+            if (!subCust || !String(subCust).trim()) return '';
+            return `<div style="margin: 6px 0 4px 0; padding: 6px 8px; background-color: #000000 !important; color: #ffffff !important; border-radius: 4px; text-align: center; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;">
+              <div style="font-size: 9px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: #ffffff !important; opacity: 0.9;">SUB-CLIENTE</div>
+              <div style="font-size: 14px; font-weight: 900; letter-spacing: 0.5px; text-transform: uppercase; color: #ffffff !important; margin-top: 1px; word-break: break-word;">${String(subCust).trim().toUpperCase()}</div>
+            </div>`;
           })()}
           ${order.tableNumber ? `<div class="box-client" style="font-size: 11px; margin-bottom: 2px;">🍽️ MESA: ${order.tableNumber}</div>` : ''}
         </div>
@@ -949,7 +977,7 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
               <span class="item-name">${!isClient ? '<span class="check-box">[ ] </span>' : ''}${item.quantity || 1}x ${cleanName}</span>
               ${isClient ? `<span class="item-price">${formatCurrency(itemTotal)}</span>` : ''}
             </div>
-            ${item.prepLabel ? `<div class="addons" style="font-weight: 900; font-size: 11px; color: #000; text-transform: uppercase;">[ ] OPÇÃO: ${item.prepLabel}</div>` : ''}
+            ${item.prepLabel ? `<div class="item-prep-badge-wrap"><span class="item-prep-badge">* OPÇÃO: ${String(item.prepLabel).trim().toUpperCase()}</span></div>` : ''}
             ${cleanDesc ? `<div class="item-description">${cleanDesc}</div>` : ''}
             ${cleanFlavorName ? `<div class="addons">Sabor: ${cleanFlavorName}</div>` : ''}
             ${(() => {
@@ -1146,10 +1174,36 @@ export const getEscPosReceiptBase64 = (order: Order, storeInfo: StoreInfo): stri
     const escSubCustomer = order.termPaymentSubCustomer || (order as any).term_payment_sub_customer;
     if (escSubCustomer && String(escSubCustomer).trim()) {
       const subVal = normalizeEscPosText(String(escSubCustomer).trim().toUpperCase());
-      lines.push('\n\x1B\x45\x01SUB-CLIENTE / DEP:\x1B\x45\x00\n');
-      lines.push(`\x1B\x4D\x00\x1B\x45\x01${subVal.length <= 20 ? '\x1D\x21\x11' : '\x1D\x21\x01'}`);
-      lines.push(`${subVal}\n`);
-      lines.push('\x1D\x21\x00\x1B\x45\x00');
+      const padCenterEsc = (txt: string, width: number) => {
+        const t = txt.trim();
+        if (t.length >= width) return t.slice(0, width);
+        const totalPad = width - t.length;
+        const left = Math.floor(totalPad / 2);
+        const right = totalPad - left;
+        return `${' '.repeat(left)}${t}${' '.repeat(right)}`;
+      };
+      lines.push('\n');
+      lines.push('\x1B\x4D\x00\x1B\x45\x01\x1D\x21\x00\x1D\x42\x01');
+      lines.push(`${padCenterEsc('SUB-CLIENTE', 42)}\n`);
+      if (subVal.length <= 19) {
+        lines.push('\x1B\x4D\x00\x1B\x45\x01\x1D\x21\x11\x1D\x42\x01');
+        lines.push(`${padCenterEsc(subVal, 21)}\n`);
+      } else {
+        const words = subVal.split(/\s+/).filter(Boolean);
+        const wrapped: string[] = [];
+        let cur = '';
+        for (const w of words) {
+          if (!cur) cur = w.slice(0, 38);
+          else if ((cur + ' ' + w).length <= 38) cur += ' ' + w;
+          else { wrapped.push(cur); cur = w.slice(0, 38); }
+        }
+        if (cur) wrapped.push(cur);
+        lines.push('\x1B\x4D\x00\x1B\x45\x01\x1D\x21\x01\x1D\x42\x01');
+        for (const l of wrapped) {
+          lines.push(`${padCenterEsc(l, 42)}\n`);
+        }
+      }
+      lines.push('\x1D\x42\x00\x1D\x21\x00\x1B\x45\x00\n');
     }
 
     // Número da mesa em destaque se houver
@@ -1192,7 +1246,12 @@ export const getEscPosReceiptBase64 = (order: Order, storeInfo: StoreInfo): stri
       const checkbox = !isClient ? '[ ] ' : '';
       lines.push(`\x1B\x45\x01${checkbox}${item.quantity || 1}x ${itemName}\x1B\x45\x00\n`);
       if (item.prepLabel) {
-        lines.push(`   \x1B\x45\x01* OPCAO: ${normalizeEscPosText(item.prepLabel.toUpperCase())}\x1B\x45\x00\n`);
+        const prepText = normalizeEscPosText(String(item.prepLabel).trim().toUpperCase());
+        const badgeText = ` * OPCAO: ${prepText} `;
+        const indent = badgeText.length <= 39 ? '   ' : '';
+        lines.push(
+          `${indent}\x1B\x4D\x00\x1B\x45\x01\x1D\x21\x01\x1D\x42\x01${badgeText}\x1D\x42\x00\x1D\x21\x00\x1B\x45\x00\n`
+        );
       }
       if (isClient) {
         lines.push(`   Subtotal: ${formatCurrency(itemTotal)}\n`);
