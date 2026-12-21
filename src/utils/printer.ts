@@ -1121,40 +1121,42 @@ export const getEscPosReceiptBase64 = (order: Order, storeInfo: StoreInfo): stri
       lines.push('\x1B\x45\x01*** 2a VIA - BALCAO (ATENDENTE) ***\x1B\x45\x00\n');
     }
 
-    lines.push('--------------------------------\n');
-    // PEDIDO EM DESTAQUE (FUNDO PRETO / TEXTO BRANCO, FONTE ~20% MENOR: Font B 2x2)
-    lines.push('\x1B\x4D\x01\x1D\x42\x01\x1B\x45\x01\x1D\x21\x11');
-    lines.push(`  PEDIDO #${orderNumber}  \n`);
-    lines.push('\x1D\x21\x00\x1B\x45\x00\x1D\x42\x00\x1B\x4D\x00');
+    lines.push('==========================================\n');
+    // PEDIDO EM DESTAQUE (Font A Negrito 2x2 — limpo e nítido)
+    lines.push('\x1B\x4D\x00\x1B\x45\x01\x1D\x21\x11');
+    lines.push(`PEDIDO #${orderNumber}\n`);
+    lines.push('\x1D\x21\x00\x1B\x45\x00');
+    lines.push('------------------------------------------\n');
 
-    // CLIENTE EM DESTAQUE (FUNDO PRETO / TEXTO BRANCO, FONTE ~20% MENOR: Font B 1x2)
-    let escPosCustomerText = 'CLIENTE: BALCAO';
+    // CLIENTE EM DESTAQUE (Font A Negrito grande, sem fundo preto borrado)
+    let customerValue = 'RETIRADA BALCAO';
     if (order.customerName && order.customerName.trim() !== '' && order.customerName.trim().toUpperCase() !== 'CLIENTE' && order.customerName.trim().toUpperCase() !== 'CLIENTE TOTEM') {
-      escPosCustomerText = `CLIENTE: ${normalizeEscPosText(order.customerName.trim().toUpperCase())}`;
+      customerValue = normalizeEscPosText(order.customerName.trim().toUpperCase());
     } else if (isKiosk) {
-      escPosCustomerText = 'CLIENTE: TOTEM / AUTOATENDIMENTO';
+      customerValue = 'TOTEM / AUTOATENDIMENTO';
     } else if (order.tableNumber) {
-      escPosCustomerText = `CLIENTE: MESA ${order.tableNumber}`;
-    } else {
-      escPosCustomerText = 'CLIENTE: RETIRADA BALCAO';
+      customerValue = `MESA ${order.tableNumber}`;
     }
 
-    lines.push('\x1B\x4D\x01\x1D\x42\x01\x1B\x45\x01\x1D\x21\x01');
-    lines.push(`  ${escPosCustomerText}  \n`);
-    lines.push('\x1D\x21\x00\x1B\x45\x00\x1D\x42\x00\x1B\x4D\x00');
+    lines.push('\x1B\x45\x01CLIENTE:\x1B\x45\x00\n');
+    lines.push(`\x1B\x4D\x00\x1B\x45\x01${customerValue.length <= 20 ? '\x1D\x21\x11' : '\x1D\x21\x01'}`);
+    lines.push(`${customerValue}\n`);
+    lines.push('\x1D\x21\x00\x1B\x45\x00');
 
     const escSubCustomer = order.termPaymentSubCustomer || (order as any).term_payment_sub_customer;
-    if (escSubCustomer) {
-      lines.push('\x1B\x4D\x01\x1D\x42\x01\x1B\x45\x01\x1D\x21\x01');
-      lines.push(`  SUB: ${normalizeEscPosText(escSubCustomer.trim().toUpperCase())}  \n`);
-      lines.push('\x1D\x21\x00\x1B\x45\x00\x1D\x42\x00\x1B\x4D\x00');
+    if (escSubCustomer && String(escSubCustomer).trim()) {
+      const subVal = normalizeEscPosText(String(escSubCustomer).trim().toUpperCase());
+      lines.push('\n\x1B\x45\x01SUB-CLIENTE / DEP:\x1B\x45\x00\n');
+      lines.push(`\x1B\x4D\x00\x1B\x45\x01${subVal.length <= 20 ? '\x1D\x21\x11' : '\x1D\x21\x01'}`);
+      lines.push(`${subVal}\n`);
+      lines.push('\x1D\x21\x00\x1B\x45\x00');
     }
 
     // Número da mesa em destaque se houver
     if (order.tableNumber) {
-      lines.push('\x1D\x42\x01\x1B\x45\x01');
-      lines.push(`  MESA: ${order.tableNumber}  \n`);
-      lines.push('\x1B\x45\x00\x1D\x42\x00');
+      lines.push('\x1B\x45\x01\x1D\x21\x11');
+      lines.push(`MESA: ${order.tableNumber}\n`);
+      lines.push('\x1D\x21\x00\x1B\x45\x00');
     }
 
     if (order.customerPhone) {
@@ -1164,19 +1166,21 @@ export const getEscPosReceiptBase64 = (order: Order, storeInfo: StoreInfo): stri
     const escPickupMatch = rawEscTime.match(/retirada\s+[àa]s\s+(\d{1,2}:\d{2})/i) || rawEscTime.match(/(\d{1,2}:\d{2})/);
     const escPickupOnly = escPickupMatch ? escPickupMatch[1] : rawEscTime;
     if (escPickupOnly) {
-      // Fonte ~30% menor: Font B (ESC M 1) + 2x2
-      lines.push('\x1B\x4D\x01\x1D\x42\x01\x1B\x45\x01\x1D\x21\x11');
-      lines.push(`  HORARIO RETIRADA  \n`);
-      lines.push(`       ${normalizeEscPosText(escPickupOnly)}       \n`);
-      lines.push('\x1D\x21\x00\x1B\x45\x00\x1D\x42\x00\x1B\x4D\x00');
+      lines.push('------------------------------------------\n');
+      lines.push('\x1B\x4D\x00\x1B\x45\x01\x1D\x21\x01');
+      lines.push('HORARIO RETIRADA\n');
+      lines.push('\x1D\x21\x11');
+      lines.push(`${normalizeEscPosText(escPickupOnly)}\n`);
+      lines.push('\x1D\x21\x00\x1B\x45\x00');
     }
     const channelEscPos = order.type === 'kiosk' 
       ? 'Canal: Totem Autoatendimento' 
       : (order.tableNumber 
           ? `Canal: Celular (Mesa ${order.tableNumber})` 
           : 'Canal: Celular (QR Code Balcao)');
+    lines.push('------------------------------------------\n');
     lines.push(`${channelEscPos}\n`);
-    lines.push('--------------------------------\n');
+    lines.push('==========================================\n');
     
     // Left alignment for items
     lines.push('\x1B\x61\x00'); 

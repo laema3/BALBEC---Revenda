@@ -250,6 +250,7 @@ export function queueTestJobForAgent(
   const sampleOrder = {
     id: `TEST-${testCode}`,
     customerName: 'TESTE IMPRESSORA',
+    termPaymentSubCustomer: 'SETOR RECEPCAO',
     customerPhone: '(11) 99999-9999',
     type: 'smartphone',
     paymentMethod: 'Pagamento a Prazo',

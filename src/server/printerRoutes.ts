@@ -1,5 +1,87 @@
 import { Express, Request, Response } from 'express';
 import net from 'net';
+import fs from 'fs';
+import path from 'path';
+import sharp from 'sharp';
+
+// Cache em memória do logotipo BALBEC já convertido para bitmap térmico ESC/POS (GS v 0)
+let cachedLogoEscPosBuffer: Buffer | null = null;
+let logoLoadPromise: Promise<Buffer | null> | null = null;
+
+async function buildLogoEscPosFromPath(logoPath: string, targetWidthPx: number = 256): Promise<Buffer | null> {
+  try {
+    if (!fs.existsSync(logoPath)) return null;
+    const widthAligned = Math.max(64, Math.floor(targetWidthPx / 8) * 8);
+    const { data, info } = await sharp(logoPath)
+      .flatten({ background: { r: 255, g: 255, b: 255 } })
+      .resize({ width: widthAligned, fit: 'inside', withoutEnlargement: false })
+      .greyscale()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+
+    const width = info.width;
+    const height = info.height;
+    const widthBytes = Math.ceil(width / 8);
+    const rasterData = Buffer.alloc(widthBytes * height, 0);
+
+    for (let y = 0; y < height; y++) {
+      for (let bx = 0; bx < widthBytes; bx++) {
+        let byteVal = 0;
+        for (let bit = 0; bit < 8; bit++) {
+          const x = bx * 8 + bit;
+          if (x < width) {
+            const pixel = data[y * width + x];
+            // Pixel escuro vira ponto térmico (bit 1)
+            if (pixel < 175) {
+              byteVal |= (0x80 >> bit);
+            }
+          }
+        }
+        rasterData[y * widthBytes + bx] = byteVal;
+      }
+    }
+
+    const header = Buffer.from([
+      0x1D, 0x76, 0x30, 0x00, // GS v 0 m=0 (Normal)
+      widthBytes & 0xFF,
+      (widthBytes >> 8) & 0xFF,
+      height & 0xFF,
+      (height >> 8) & 0xFF
+    ]);
+
+    return Buffer.concat([header, rasterData, Buffer.from('\n', 'ascii')]);
+  } catch (err) {
+    console.warn('[Printer ESC/POS] Falha ao converter logo para bitmap térmico:', err);
+    return null;
+  }
+}
+
+export function preloadReceiptLogoEscPos(): Promise<Buffer | null> {
+  if (cachedLogoEscPosBuffer) return Promise.resolve(cachedLogoEscPosBuffer);
+  if (!logoLoadPromise) {
+    logoLoadPromise = (async () => {
+      const candidates = [
+        path.join(process.cwd(), 'public', 'balbec-receipt-logo.png'),
+        path.join(process.cwd(), 'dist', 'balbec-receipt-logo.png'),
+        path.join(process.cwd(), 'public', 'balbec-logo.png'),
+        path.join(process.cwd(), 'dist', 'balbec-logo.png')
+      ];
+      for (const candidate of candidates) {
+        const buf = await buildLogoEscPosFromPath(candidate, 256);
+        if (buf) {
+          cachedLogoEscPosBuffer = buf;
+          console.log(`[Printer ESC/POS] Logomarca térmica carregada (${buf.length} bytes) de ${path.basename(candidate)}`);
+          return buf;
+        }
+      }
+      return null;
+    })();
+  }
+  return logoLoadPromise;
+}
+
+// Pré-carrega o bitmap do logo assim que o servidor iniciar
+void preloadReceiptLogoEscPos();
 
 /**
  * Envia um buffer de comandos ESC/POS diretamente para uma impressora térmica de rede
@@ -209,12 +291,12 @@ export function buildOrderEscPosBuffer(
       }
     }
 
-    // Reset
-    lines.push(Buffer.from('\x1B\x40', 'ascii'));
+    // Reset + Font A padrão (12x24 bem nítida) + espaçamento confortável
+    lines.push(Buffer.from('\x1B\x40\x1B\x4D\x00\x1B\x32', 'ascii'));
     // Alinhamento centralizado
     lines.push(Buffer.from('\x1B\x61\x01', 'ascii'));
 
-    // Tag da Via
+    // Tag da Via (Font A Negrito)
     if (isClient) {
       lines.push(
         Buffer.from(
@@ -235,39 +317,51 @@ export function buildOrderEscPosBuffer(
       );
     }
 
-    lines.push(Buffer.from('--------------------------------\n', 'ascii'));
-
-    // NÚMERO DO PEDIDO COM DESTAQUE (FUNDO PRETO / TEXTO BRANCO, FONTE ~20% MENOR: Font B 2x2)
-    lines.push(Buffer.from('\x1B\x4D\x01\x1D\x42\x01\x1B\x45\x01\x1D\x21\x11', 'ascii'));
-    lines.push(Buffer.from(`  PEDIDO #${orderNumber}  \n`, 'latin1'));
-    lines.push(Buffer.from('\x1D\x21\x00\x1B\x45\x00\x1D\x42\x00\x1B\x4D\x00', 'ascii'));
-
-    // NOME DO CLIENTE COM DESTAQUE (FUNDO PRETO / TEXTO BRANCO, FONTE ~20% MENOR: Font B 1x2)
-    let escPosCustomerText = 'CLIENTE: BALCAO';
-    if (customerName && customerName !== 'CLIENTE' && customerName !== 'CLIENTE TOTEM') {
-      escPosCustomerText = `CLIENTE: ${customerName}`;
-    } else if (order?.type === 'kiosk') {
-      escPosCustomerText = 'CLIENTE: TOTEM / AUTOATENDIMENTO';
-    } else if (order?.tableNumber) {
-      escPosCustomerText = `CLIENTE: MESA ${order.tableNumber}`;
+    // LOGOMARCA BALBEC EM BITMAP TÉRMICO (GS v 0) — fallback em texto grande se não carregada
+    if (cachedLogoEscPosBuffer) {
+      lines.push(cachedLogoEscPosBuffer);
     } else {
-      escPosCustomerText = 'CLIENTE: RETIRADA BALCAO';
+      lines.push(Buffer.from('\x1B\x45\x01\x1D\x21\x11BALBEC\n\x1D\x21\x00\x1B\x45\x00', 'latin1'));
     }
 
-    lines.push(Buffer.from('\x1B\x4D\x01\x1D\x42\x01\x1B\x45\x01\x1D\x21\x01', 'ascii'));
-    lines.push(Buffer.from(`  ${escPosCustomerText}  \n`, 'latin1'));
-    lines.push(Buffer.from('\x1D\x21\x00\x1B\x45\x00\x1D\x42\x00\x1B\x4D\x00', 'ascii'));
+    lines.push(Buffer.from('==========================================\n', 'ascii'));
 
+    // NÚMERO DO PEDIDO: Font A Negrito 2x2 (grande, preto no branco, super nítido)
+    lines.push(Buffer.from('\x1B\x4D\x00\x1B\x45\x01\x1D\x21\x11', 'ascii'));
+    lines.push(Buffer.from(`PEDIDO #${orderNumber}\n`, 'latin1'));
+    lines.push(Buffer.from('\x1D\x21\x00\x1B\x45\x00', 'ascii'));
+    lines.push(Buffer.from('------------------------------------------\n', 'ascii'));
+
+    // NOME DO CLIENTE: Font A Negrito grande (2x2 se curto, 1x2 se longo — sem fundo preto borrado)
+    let customerValue = 'RETIRADA BALCAO';
+    if (customerName && customerName !== 'CLIENTE' && customerName !== 'CLIENTE TOTEM') {
+      customerValue = customerName;
+    } else if (order?.type === 'kiosk') {
+      customerValue = 'TOTEM / AUTOATENDIMENTO';
+    } else if (order?.tableNumber) {
+      customerValue = `MESA ${order.tableNumber}`;
+    }
+
+    lines.push(Buffer.from('\x1B\x45\x01CLIENTE:\x1B\x45\x00\n', 'latin1'));
+    const customerSizeCmd = customerValue.length <= 20 ? '\x1D\x21\x11' : '\x1D\x21\x01';
+    lines.push(Buffer.from(`\x1B\x4D\x00\x1B\x45\x01${customerSizeCmd}`, 'ascii'));
+    lines.push(Buffer.from(`${customerValue}\n`, 'latin1'));
+    lines.push(Buffer.from('\x1D\x21\x00\x1B\x45\x00', 'ascii'));
+
+    // SUB-CLIENTE / DEPARTAMENTO (também em Font A Negrito grande e nítido)
     const subCust = order?.termPaymentSubCustomer || order?.term_payment_sub_customer;
     if (subCust && String(subCust).trim()) {
-      lines.push(Buffer.from('\x1B\x4D\x01\x1D\x42\x01\x1B\x45\x01\x1D\x21\x01', 'ascii'));
-      lines.push(Buffer.from(`  SUB: ${normalizeText(String(subCust).trim().toUpperCase())}  \n`, 'latin1'));
-      lines.push(Buffer.from('\x1D\x21\x00\x1B\x45\x00\x1D\x42\x00\x1B\x4D\x00', 'ascii'));
+      const subValue = normalizeText(String(subCust).trim().toUpperCase());
+      const subSizeCmd = subValue.length <= 20 ? '\x1D\x21\x11' : '\x1D\x21\x01';
+      lines.push(Buffer.from('\n\x1B\x45\x01SUB-CLIENTE / DEP:\x1B\x45\x00\n', 'latin1'));
+      lines.push(Buffer.from(`\x1B\x4D\x00\x1B\x45\x01${subSizeCmd}`, 'ascii'));
+      lines.push(Buffer.from(`${subValue}\n`, 'latin1'));
+      lines.push(Buffer.from('\x1D\x21\x00\x1B\x45\x00', 'ascii'));
     }
 
     // Mesa (se houver)
     if (order?.tableNumber) {
-      lines.push(Buffer.from('\x1B\x45\x01\x1D\x21\x01', 'ascii'));
+      lines.push(Buffer.from('\x1B\x45\x01\x1D\x21\x11', 'ascii'));
       lines.push(Buffer.from(`MESA: ${order.tableNumber}\n`, 'latin1'));
       lines.push(Buffer.from('\x1D\x21\x00\x1B\x45\x00', 'ascii'));
     }
@@ -276,17 +370,19 @@ export function buildOrderEscPosBuffer(
       lines.push(Buffer.from(`Tel: ${order.customerPhone}\n`, 'latin1'));
     }
 
+    // HORÁRIO DE RETIRADA: rótulo em destaque + horário em Font A Negrito 2x2
     const rawScheduledTime = String(order?.scheduledTime || order?.scheduled_time || order?.scheduleTime || '').trim();
     const pickupTimeMatch =
       rawScheduledTime.match(/retirada\s+[àa]s\s+(\d{1,2}:\d{2})/i) ||
       rawScheduledTime.match(/(\d{1,2}:\d{2})/);
     const pickupOnlyTime = pickupTimeMatch ? pickupTimeMatch[1] : rawScheduledTime;
     if (pickupOnlyTime) {
-      // Fonte ~30% menor: Font B (ESC M 1 = 9x17) com 2x2 (18x34) em vez de Font A 2x2 (24x48)
-      lines.push(Buffer.from('\x1B\x4D\x01\x1D\x42\x01\x1B\x45\x01\x1D\x21\x11', 'ascii'));
-      lines.push(Buffer.from(`  HORARIO RETIRADA  \n`, 'latin1'));
-      lines.push(Buffer.from(`       ${normalizeText(pickupOnlyTime)}       \n`, 'latin1'));
-      lines.push(Buffer.from('\x1D\x21\x00\x1B\x45\x00\x1D\x42\x00\x1B\x4D\x00', 'ascii'));
+      lines.push(Buffer.from('------------------------------------------\n', 'ascii'));
+      lines.push(Buffer.from('\x1B\x4D\x00\x1B\x45\x01\x1D\x21\x01', 'ascii'));
+      lines.push(Buffer.from('HORARIO RETIRADA\n', 'latin1'));
+      lines.push(Buffer.from('\x1D\x21\x11', 'ascii'));
+      lines.push(Buffer.from(`${normalizeText(pickupOnlyTime)}\n`, 'latin1'));
+      lines.push(Buffer.from('\x1D\x21\x00\x1B\x45\x00', 'ascii'));
     }
 
     const canalText = order?.type === 'kiosk'
@@ -294,8 +390,9 @@ export function buildOrderEscPosBuffer(
       : (order?.tableNumber
           ? `Canal: Celular (Mesa ${order.tableNumber})`
           : 'Canal: Celular (QR Code Balcao)');
+    lines.push(Buffer.from('------------------------------------------\n', 'ascii'));
     lines.push(Buffer.from(`${canalText}\n`, 'latin1'));
-    lines.push(Buffer.from('--------------------------------\n', 'ascii'));
+    lines.push(Buffer.from('==========================================\n', 'ascii'));
 
     // Alinhamento à esquerda para itens
     lines.push(Buffer.from('\x1B\x61\x00', 'ascii'));
@@ -334,14 +431,14 @@ export function buildOrderEscPosBuffer(
       }
     });
 
-    lines.push(Buffer.from('--------------------------------\n', 'ascii'));
+    lines.push(Buffer.from('==========================================\n', 'ascii'));
 
     // Na Via Cliente: sai completa com valores, TOTAL, forma de pagamento, observações e campo de assinatura.
     // Na Via Balcão: sai resumida (sem preços, total, forma de pagamento, observações ou assinatura).
     if (isClient) {
-      // Alinhamento à direita para Total
+      // Alinhamento à direita para Total em destaque (Font A Negrito 2x2)
       lines.push(Buffer.from('\x1B\x61\x02', 'ascii'));
-      lines.push(Buffer.from('\x1B\x45\x01\x1D\x21\x01', 'ascii'));
+      lines.push(Buffer.from('\x1B\x4D\x00\x1B\x45\x01\x1D\x21\x11', 'ascii'));
       lines.push(Buffer.from(`TOTAL: ${formatCurrency(order?.total || 0)}\n`, 'latin1'));
       lines.push(Buffer.from('\x1D\x21\x00\x1B\x45\x00', 'ascii'));
 
