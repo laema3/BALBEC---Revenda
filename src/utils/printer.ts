@@ -329,6 +329,36 @@ export const cleanReceiptItemDescription = (
   return cleaned;
 };
 
+export const formatScheduledDateForReceipt = (order: any): string => {
+  const rawDate = String(
+    order?.scheduledDate || order?.scheduled_date || order?.scheduleDate || ''
+  ).trim();
+  if (rawDate) {
+    const isoMatch = rawDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (isoMatch) {
+      return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
+    }
+    const brMatch = rawDate.match(/^(\d{2})[-/](\d{2})[-/](\d{4})/);
+    if (brMatch) {
+      return `${brMatch[1]}/${brMatch[2]}/${brMatch[3]}`;
+    }
+    return rawDate;
+  }
+
+  const rawDay = String(
+    order?.scheduledDay || order?.scheduled_day || order?.scheduleDay || ''
+  ).trim();
+  if (rawDay) {
+    const fullBrMatch = rawDay.match(/(\d{2}\/\d{2}\/\d{4})/);
+    if (fullBrMatch) return fullBrMatch[1];
+    const shortBrMatch = rawDay.match(/(\d{2}\/\d{2})/);
+    if (shortBrMatch) return shortBrMatch[1];
+    return rawDay;
+  }
+
+  return '';
+};
+
 export type OrderModality = 'RETIRADA' | 'CONSUMO NA LOJA' | 'TOTEM';
 
 export const resolveOrderModality = (order: any): OrderModality => {
@@ -943,14 +973,21 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
         </div>
 
         ${(() => {
+          const scheduledDateLabel = formatScheduledDateForReceipt(order);
           const rawTime = (order.scheduledTime || (order as any).scheduled_time || (order as any).scheduleTime || '').toString().trim();
           const pickupMatch = rawTime.match(/retirada\s+[àa]s\s+(\d{1,2}:\d{2})/i) || rawTime.match(/(\d{1,2}:\d{2})/);
           const pickupOnly = pickupMatch ? pickupMatch[1] : rawTime;
-          if (!pickupOnly) return '';
+          if (!scheduledDateLabel && !pickupOnly) return '';
           return `
-          <div style="margin: 5px 0; padding: 4px 4px; background-color: #000 !important; color: #fff !important; text-align: center; border-radius: 4px; font-weight: 900; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;">
-            <div style="font-size: 8px; letter-spacing: 0.8px; text-transform: uppercase; color: #ffd700 !important;">HORÁRIO RETIRADA</div>
-            <div style="font-size: 15px; letter-spacing: 1px; margin-top: 1px;">${pickupOnly}</div>
+          <div style="margin: 5px 0; padding: 5px 4px; background-color: #000 !important; color: #fff !important; text-align: center; border-radius: 4px; font-weight: 900; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;">
+            ${scheduledDateLabel ? `
+              <div style="font-size: 8px; letter-spacing: 0.8px; text-transform: uppercase; color: #ffd700 !important;">DATA AGENDADA</div>
+              <div style="font-size: 14px; letter-spacing: 1px; margin-top: 1px;${pickupOnly ? ' margin-bottom: 4px; padding-bottom: 4px; border-bottom: 1px dashed rgba(255,255,255,0.45);' : ''}">${scheduledDateLabel}</div>
+            ` : ''}
+            ${pickupOnly ? `
+              <div style="font-size: 8px; letter-spacing: 0.8px; text-transform: uppercase; color: #ffd700 !important;">HORÁRIO RETIRADA</div>
+              <div style="font-size: 15px; letter-spacing: 1px; margin-top: 1px;">${pickupOnly}</div>
+            ` : ''}
           </div>`;
         })()}
 
@@ -1217,16 +1254,27 @@ export const getEscPosReceiptBase64 = (order: Order, storeInfo: StoreInfo): stri
     if (order.customerPhone) {
       lines.push(`Tel: ${order.customerPhone}\n`);
     }
+    const escScheduledDate = formatScheduledDateForReceipt(order);
     const rawEscTime = (order.scheduledTime || (order as any).scheduled_time || (order as any).scheduleTime || '').toString().trim();
     const escPickupMatch = rawEscTime.match(/retirada\s+[àa]s\s+(\d{1,2}:\d{2})/i) || rawEscTime.match(/(\d{1,2}:\d{2})/);
     const escPickupOnly = escPickupMatch ? escPickupMatch[1] : rawEscTime;
-    if (escPickupOnly) {
+    if (escScheduledDate || escPickupOnly) {
       lines.push('------------------------------------------\n');
-      lines.push('\x1B\x4D\x00\x1B\x45\x01\x1D\x21\x01');
-      lines.push('HORARIO RETIRADA\n');
-      lines.push('\x1D\x21\x11');
-      lines.push(`${normalizeEscPosText(escPickupOnly)}\n`);
-      lines.push('\x1D\x21\x00\x1B\x45\x00');
+      if (escScheduledDate) {
+        const normalizedEscDate = normalizeEscPosText(escScheduledDate);
+        lines.push('\x1B\x4D\x00\x1B\x45\x01\x1D\x21\x01');
+        lines.push('DATA AGENDADA\n');
+        lines.push(normalizedEscDate.length <= 21 ? '\x1D\x21\x11' : '\x1D\x21\x01');
+        lines.push(`${normalizedEscDate}\n`);
+        lines.push('\x1D\x21\x00\x1B\x45\x00');
+      }
+      if (escPickupOnly) {
+        lines.push('\x1B\x4D\x00\x1B\x45\x01\x1D\x21\x01');
+        lines.push('HORARIO RETIRADA\n');
+        lines.push('\x1D\x21\x11');
+        lines.push(`${normalizeEscPosText(escPickupOnly)}\n`);
+        lines.push('\x1D\x21\x00\x1B\x45\x00');
+      }
     }
     const channelEscPos = order.type === 'kiosk' 
       ? 'Canal: Totem Autoatendimento' 

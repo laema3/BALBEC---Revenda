@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Order, StoreInfo } from '../store/useStore';
-import { getFullReceiptHTML, printReceipt, getActiveOrderPrinter, resolveItemCode, resolveAddonCode, resolveOrderModality, stripCodeFromReceiptText, cleanReceiptItemDescription } from '../utils/printer';
+import { getFullReceiptHTML, printReceipt, getActiveOrderPrinter, resolveItemCode, resolveAddonCode, resolveOrderModality, stripCodeFromReceiptText, cleanReceiptItemDescription, formatScheduledDateForReceipt } from '../utils/printer';
 import { getOrderPaymentBreakdown, sharePixReceipt } from '../utils/paymentStatusHelper';
 import { Printer, X, Copy, Check, ExternalLink, Loader2, Share2, Paperclip } from 'lucide-react';
 import { PixReceiptViewerModal } from './PixReceiptViewerModal';
@@ -74,6 +74,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, storeInfo, on
   const rawScheduledTime = (order.scheduledTime || (order as any).scheduled_time || (order as any).scheduleTime || '').toString().trim();
   const pickupTimeMatch = rawScheduledTime.match(/retirada\s+[àa]s\s+(\d{1,2}:\d{2})/i) || rawScheduledTime.match(/(\d{1,2}:\d{2})/);
   const scheduledTime = pickupTimeMatch ? pickupTimeMatch[1] : rawScheduledTime;
+  const scheduledDateLabel = formatScheduledDateForReceipt(order);
   const scheduledDay = (order.scheduledDay || (order as any).scheduled_day || order.scheduledDate || (order as any).scheduled_date || '').toString().trim();
 
   const receiptBlobUrl = useMemo(() => {
@@ -100,8 +101,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ order, storeInfo, on
 ------------------------------
 *${customerDisplayText}*
 ${(order.termPaymentSubCustomer || (order as any).term_payment_sub_customer) ? `*SUB-CLIENTE: ${String(order.termPaymentSubCustomer || (order as any).term_payment_sub_customer).trim().toUpperCase()}*\n` : ''}*PEDIDO #${orderNumber}*
-${scheduledTime ? `*HORÁRIO RETIRADA: 📅 ${scheduledDay ? scheduledDay + ' ' : ''}⏰ ${scheduledTime}*\n` : ''}${order.customerPhone ? `Tel: ${order.customerPhone}` : ''}
-Tipo: ${order.type === 'kiosk' ? 'Totem Autoatendimento' : (order.tableNumber ? `Consumo Loja (Mesa ${order.tableNumber})` : 'Retirada no Balcão')}${scheduledTime ? ` (Retirada: ${scheduledDay ? scheduledDay + ' ' : ''}às ${scheduledTime})` : ''}
+${scheduledDateLabel ? `*DATA AGENDADA: 📅 ${scheduledDateLabel}*\n` : ''}${scheduledTime ? `*HORÁRIO RETIRADA: ⏰ ${scheduledTime}*\n` : ''}${order.customerPhone ? `Tel: ${order.customerPhone}` : ''}
+Tipo: ${order.type === 'kiosk' ? 'Totem Autoatendimento' : (order.tableNumber ? `Consumo Loja (Mesa ${order.tableNumber})` : 'Retirada no Balcão')}${scheduledTime ? ` (Retirada: ${scheduledDateLabel || scheduledDay ? (scheduledDateLabel || scheduledDay) + ' ' : ''}às ${scheduledTime})` : ''}
 ------------------------------
 ${items.map(item => {
   const itemCode = resolveItemCode(item);
@@ -192,15 +193,29 @@ Status Cobrança: ${paymentBreakdown.receiptLine}
               </div>
             ) : null}
 
-            {/* HORÁRIO DE RETIRADA (FONTE 30% MENOR, APENAS HORÁRIO) */}
-            {scheduledTime ? (
-              <div className="bg-black text-white py-1.5 px-2 my-1.5 text-center rounded space-y-0.5 border border-stone-800">
-                <div className="text-[8px] font-black uppercase tracking-wider text-amber-300">
-                  HORÁRIO RETIRADA
-                </div>
-                <div className="text-[14px] font-black tracking-wider text-white">
-                  {scheduledTime}
-                </div>
+            {/* DATA AGENDADA + HORÁRIO DE RETIRADA */}
+            {(scheduledDateLabel || scheduledTime) ? (
+              <div className="bg-black text-white py-1.5 px-2 my-1.5 text-center rounded space-y-1 border border-stone-800">
+                {scheduledDateLabel ? (
+                  <div className={scheduledTime ? 'pb-1 border-b border-dashed border-white/40' : ''}>
+                    <div className="text-[8px] font-black uppercase tracking-wider text-amber-300">
+                      DATA AGENDADA
+                    </div>
+                    <div className="text-[13px] font-black tracking-wider text-white">
+                      {scheduledDateLabel}
+                    </div>
+                  </div>
+                ) : null}
+                {scheduledTime ? (
+                  <div>
+                    <div className="text-[8px] font-black uppercase tracking-wider text-amber-300">
+                      HORÁRIO RETIRADA
+                    </div>
+                    <div className="text-[14px] font-black tracking-wider text-white">
+                      {scheduledTime}
+                    </div>
+                  </div>
+                ) : null}
               </div>
             ) : null}
 

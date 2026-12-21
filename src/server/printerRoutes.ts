@@ -265,6 +265,36 @@ function cleanReceiptItemDescription(
   return cleaned;
 }
 
+function formatScheduledDateForReceipt(order: any): string {
+  const rawDate = String(
+    order?.scheduledDate || order?.scheduled_date || order?.scheduleDate || ''
+  ).trim();
+  if (rawDate) {
+    const isoMatch = rawDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (isoMatch) {
+      return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
+    }
+    const brMatch = rawDate.match(/^(\d{2})[-/](\d{2})[-/](\d{4})/);
+    if (brMatch) {
+      return `${brMatch[1]}/${brMatch[2]}/${brMatch[3]}`;
+    }
+    return rawDate;
+  }
+
+  const rawDay = String(
+    order?.scheduledDay || order?.scheduled_day || order?.scheduleDay || ''
+  ).trim();
+  if (rawDay) {
+    const fullBrMatch = rawDay.match(/(\d{2}\/\d{2}\/\d{4})/);
+    if (fullBrMatch) return fullBrMatch[1];
+    const shortBrMatch = rawDay.match(/(\d{2}\/\d{2})/);
+    if (shortBrMatch) return shortBrMatch[1];
+    return rawDay;
+  }
+
+  return '';
+}
+
 export type ReceiptViaMode = 'both' | 'cliente' | 'balcao';
 
 export function buildOrderEscPosBuffer(
@@ -410,19 +440,30 @@ export function buildOrderEscPosBuffer(
       lines.push(Buffer.from(`Tel: ${order.customerPhone}\n`, 'latin1'));
     }
 
-    // HORÁRIO DE RETIRADA: rótulo em destaque + horário em Font A Negrito 2x2
+    // DATA AGENDADA + HORÁRIO DE RETIRADA: rótulo em destaque + valor em Font A Negrito 2x2
+    const scheduledDateLabel = formatScheduledDateForReceipt(order);
     const rawScheduledTime = String(order?.scheduledTime || order?.scheduled_time || order?.scheduleTime || '').trim();
     const pickupTimeMatch =
       rawScheduledTime.match(/retirada\s+[àa]s\s+(\d{1,2}:\d{2})/i) ||
       rawScheduledTime.match(/(\d{1,2}:\d{2})/);
     const pickupOnlyTime = pickupTimeMatch ? pickupTimeMatch[1] : rawScheduledTime;
-    if (pickupOnlyTime) {
+    if (scheduledDateLabel || pickupOnlyTime) {
       lines.push(Buffer.from('------------------------------------------\n', 'ascii'));
-      lines.push(Buffer.from('\x1B\x4D\x00\x1B\x45\x01\x1D\x21\x01', 'ascii'));
-      lines.push(Buffer.from('HORARIO RETIRADA\n', 'latin1'));
-      lines.push(Buffer.from('\x1D\x21\x11', 'ascii'));
-      lines.push(Buffer.from(`${normalizeText(pickupOnlyTime)}\n`, 'latin1'));
-      lines.push(Buffer.from('\x1D\x21\x00\x1B\x45\x00', 'ascii'));
+      if (scheduledDateLabel) {
+        const normalizedDate = normalizeText(scheduledDateLabel);
+        lines.push(Buffer.from('\x1B\x4D\x00\x1B\x45\x01\x1D\x21\x01', 'ascii'));
+        lines.push(Buffer.from('DATA AGENDADA\n', 'latin1'));
+        lines.push(Buffer.from(normalizedDate.length <= 21 ? '\x1D\x21\x11' : '\x1D\x21\x01', 'ascii'));
+        lines.push(Buffer.from(`${normalizedDate}\n`, 'latin1'));
+        lines.push(Buffer.from('\x1D\x21\x00\x1B\x45\x00', 'ascii'));
+      }
+      if (pickupOnlyTime) {
+        lines.push(Buffer.from('\x1B\x4D\x00\x1B\x45\x01\x1D\x21\x01', 'ascii'));
+        lines.push(Buffer.from('HORARIO RETIRADA\n', 'latin1'));
+        lines.push(Buffer.from('\x1D\x21\x11', 'ascii'));
+        lines.push(Buffer.from(`${normalizeText(pickupOnlyTime)}\n`, 'latin1'));
+        lines.push(Buffer.from('\x1D\x21\x00\x1B\x45\x00', 'ascii'));
+      }
     }
 
     const canalText = order?.type === 'kiosk'

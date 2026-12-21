@@ -235,6 +235,7 @@ export function queueTestJobForAgent(
     customerPhone: '(11) 99999-9999',
     type: 'smartphone',
     paymentMethod: 'Pagamento a Prazo',
+    scheduledDate: new Date().toISOString().slice(0, 10),
     scheduledTime: '14:00 (Retirada às 14:40)',
     notes: 'Observacao de teste (sai na Via Cliente completa)',
     total: 32.50,
