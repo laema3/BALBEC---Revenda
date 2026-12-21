@@ -914,8 +914,16 @@ export default function Admin() {
   const [caixaPrinterNameState, setCaixaPrinterNameState] = useState<string>(storeInfo.caixaPrinterName || 'CLIENTE');
   const [autoPrintOrdersOnCaixaState, setAutoPrintOrdersOnCaixaState] = useState<boolean>(storeInfo.autoPrintOrdersOnCaixa ?? true);
   const [printerConnectionTypeState, setPrinterConnectionTypeState] = useState<'network' | 'windows' | 'usb'>(storeInfo.printerConnectionType || 'windows');
-  const [networkPrinterIpState, setNetworkPrinterIpState] = useState<string>(storeInfo.networkPrinterIp || '192.168.0.171');
+  const [networkPrinterIpState, setNetworkPrinterIpState] = useState<string>(storeInfo.networkPrinterIp || '192.168.1.87');
   const [networkPrinterPortState, setNetworkPrinterPortState] = useState<number>(storeInfo.networkPrinterPort || 9100);
+  useEffect(() => {
+    if (storeInfo?.networkPrinterIp && storeInfo.networkPrinterIp.trim()) {
+      setNetworkPrinterIpState(storeInfo.networkPrinterIp.trim());
+    }
+    if (storeInfo?.networkPrinterPort) {
+      setNetworkPrinterPortState(Number(storeInfo.networkPrinterPort) || 9100);
+    }
+  }, [storeInfo?.networkPrinterIp, storeInfo?.networkPrinterPort]);
   const [mercadoPagoEnabledState, setMercadoPagoEnabledState] = useState<boolean>(storeInfo.mercadoPagoEnabled !== false);
   const [mercadoPagoAccessTokenState, setMercadoPagoAccessTokenState] = useState<string>(storeInfo.mercadoPagoAccessToken || '');
   const [mercadoPagoPublicKeyState, setMercadoPagoPublicKeyState] = useState<string>(storeInfo.mercadoPagoPublicKey || '');
@@ -940,8 +948,8 @@ export default function Admin() {
       }
     } catch (e) {}
     return [
-      { id: 'p1', name: 'EPSON TM-T20X (Rede 192.168.0.171)', model: 'Epson Térmica 80mm (IP: 192.168.0.171)', isOrderPrinter: true, ip: '192.168.0.171' },
-      { id: 'p2', name: 'Elgin i9 (USB Balcão)', model: 'Térmica 80mm USB', isOrderPrinter: true }
+      { id: 'p1', name: 'CLIENTE', model: 'Impressora Térmica CLIENTE (Nome Windows)', isOrderPrinter: true },
+      { id: 'p2', name: 'BALCAO', model: 'Impressora Térmica BALCAO (Nome Windows / IP 192.168.1.87)', isOrderPrinter: true, ip: '192.168.1.87' }
     ];
   });
   const [isCapturingStoreGps, setIsCapturingStoreGps] = useState(false);
@@ -1001,16 +1009,15 @@ export default function Admin() {
         caixaPrinterName: caixaPrinterNameState,
         autoPrintOrdersOnCaixa: autoPrintOrdersOnCaixaState,
         printerConnectionType: printerConnectionTypeState,
-        networkPrinterIp: (networkPrinterIpState || '192.168.0.171').trim(),
+        networkPrinterIp: (networkPrinterIpState || '192.168.1.87').trim(),
         networkPrinterPort: Number(networkPrinterPortState) || 9100
       });
-      const isNet = printerConnectionTypeState === 'network';
+      const savedIp = (networkPrinterIpState || '192.168.1.87').trim();
+      const savedPort = Number(networkPrinterPortState) || 9100;
       setConfirmModal({
         isOpen: true,
         title: 'Impressoras Salvas',
-        message: isNet 
-          ? `Configuração de impressoras salva com sucesso! Impressora padrão do site definida por REDE TCP/IP: ${networkPrinterIpState}:${networkPrinterPortState}.`
-          : `Configuração de impressoras salva com sucesso! Impressora padrão: "${orderPrinterName}", corte: ${printerCutModeState === 'partial' ? '1 Picote Parcial' : printerCutModeState === 'full' ? '1 Corte Total' : 'Sem corte no código'}, vias: ${printerCopiesState === 1 ? '1 Via Única' : '2 Vias (Cliente + Balcão)'}.`,
+        message: `Configuração de impressoras salva com sucesso! IP de rede atualizado para ${savedIp}:${savedPort}. O agente .bat passa a usar as novas configurações imediatamente.`,
         onConfirm: () => setConfirmModal(null)
       });
     } catch (err) {
@@ -3043,7 +3050,7 @@ export default function Admin() {
       caixaPrinterName: (caixaPrinterNameState || 'CLIENTE').trim(),
       autoPrintOrdersOnCaixa: autoPrintOrdersOnCaixaState,
       printerConnectionType: printerConnectionTypeState,
-      networkPrinterIp: networkPrinterIpState.trim() || '192.168.0.171',
+      networkPrinterIp: networkPrinterIpState.trim() || '192.168.1.87',
       networkPrinterPort: Number(networkPrinterPortState) || 9100,
       clientePrinterEnabled: storeInfo.clientePrinterEnabled !== false,
       clientePrinterName: storeInfo.clientePrinterName || 'CLIENTE',

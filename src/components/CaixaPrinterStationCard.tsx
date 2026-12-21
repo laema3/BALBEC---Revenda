@@ -63,7 +63,7 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
   isCaixaUser = false
 }) => {
   const [connectionType, setConnectionType] = useState<'network' | 'windows'>('network');
-  const [networkIp, setNetworkIp] = useState('192.168.0.171');
+  const [networkIp, setNetworkIp] = useState('192.168.1.87');
   const [networkPort, setNetworkPort] = useState(9100);
   const [isTestingNetIp, setIsTestingNetIp] = useState(false);
 
@@ -93,7 +93,7 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
 
   useEffect(() => {
     const netConf = getNetworkPrinterConfig(storeInfo);
-    setNetworkIp(netConf.ip || '192.168.0.171');
+    setNetworkIp(netConf.ip || '192.168.1.87');
     setNetworkPort(netConf.port || 9100);
     setConnectionType(storeInfo?.printerConnectionType === 'network' ? 'network' : 'windows');
 
@@ -166,7 +166,7 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
     const finalBalcaoEnabled = overrides?.balcaoEnabled ?? balcaoPrinterEnabled;
     const finalBalcaoName = (overrides?.balcaoName ?? balcaoPrinterInput).trim() || 'BALCAO';
     const finalBalcaoMode = overrides?.balcaoMode ?? balcaoPrinterMode;
-    const cleanIp = networkIp.trim() || '192.168.0.171';
+    const cleanIp = networkIp.trim() || '192.168.1.87';
     const cleanPort = Number(networkPort) || 9100;
 
     setIsSaving(true);
@@ -565,8 +565,8 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
         <div className="flex items-start gap-2.5">
           <Zap className="w-4 h-4 text-amber-600 fill-amber-500 shrink-0 mt-0.5" />
           <div className="leading-relaxed">
-            <strong className="text-amber-950 font-black">Impressão Automática nas 2 Impressoras (0 Cliques — Tela Preta):</strong><br />
-            Baixe e abra o arquivo <code>Iniciar-Agente-Balbec.bat</code>. Ele fica aberto em segundo plano e envia automaticamente a Via Cliente (USB <strong>{clientePrinterInput || 'CLIENTE'}</strong>) e a Via Balcão (Rede <strong>{balcaoPrinterInput || 'BALCAO'} • {networkIp}</strong>) sem abrir o navegador nem janela de impressão.
+            <strong className="text-amber-950 font-black">Impressão Automática por Nome no Windows (USB ou Rede — Tela Preta):</strong><br />
+            O arquivo <code>Iniciar-Agente-Balbec.bat</code> busca sempre pelos nomes <strong>{clientePrinterInput || 'CLIENTE'}</strong> e <strong>{balcaoPrinterInput || 'BALCAO'}</strong> no Windows (funciona em USB, cabo de rede ou Wi-Fi). Se <strong>{balcaoPrinterInput || 'BALCAO'}</strong> não estiver instalada por nome, usa automaticamente o IP <strong>{networkIp}:{networkPort}</strong> como Plano B.
           </div>
         </div>
         <button
@@ -620,8 +620,8 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
                   </>
                 ) : (
                   <>
-                    Configurado para <strong>CLIENTE</strong> na porta USB (1 via completa) e{' '}
-                    <strong>BALCAO</strong> na rede <code>{networkIp}:{networkPort}</code> (1 via resumida). Baixe e abra o novo <code>.bat</code>.
+                    Busca pelo nome no Windows (USB ou Rede): <strong>{clientePrinterInput || 'CLIENTE'}</strong> (1 via completa) e{' '}
+                    <strong>{balcaoPrinterInput || 'BALCAO'}</strong> (1 via resumida • Plano B IP <code>{networkIp}:{networkPort}</code>).
                   </>
                 )}
               </p>
@@ -800,130 +800,85 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
                 {balcaoPrinterEnabled ? 'Ativa no .bat' : 'Desativada (ative quando instalar)'}
               </span>
 
-              <div className="flex items-center gap-1 bg-stone-100 p-0.5 rounded-lg border border-stone-200">
-                <button
-                  type="button"
-                  onClick={() => setBalcaoPrinterMode('usb')}
-                  className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition-all ${
-                    balcaoPrinterMode === 'usb' ? 'bg-white text-stone-900 shadow-2xs' : 'text-stone-500 hover:text-stone-800'
-                  }`}
-                >
-                  USB / Windows
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setBalcaoPrinterMode('network')}
-                  className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition-all ${
-                    balcaoPrinterMode === 'network' ? 'bg-white text-stone-900 shadow-2xs' : 'text-stone-500 hover:text-stone-800'
-                  }`}
-                >
-                  Rede IP
-                </button>
-              </div>
+              {agentStatus.isOnline && balcaoPrinterEnabled && (
+                detectedBalcaoMatch ? (
+                  <span className="font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded truncate max-w-[210px]" title={`Detectada no Windows: ${detectedBalcaoMatch}`}>
+                    ✓ Detectada no Windows: {detectedBalcaoMatch}
+                  </span>
+                ) : (
+                  <span className="font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded truncate max-w-[220px]">
+                    Por nome não achou — usará IP {networkIp}
+                  </span>
+                )
+              )}
             </div>
 
-            {balcaoPrinterMode === 'usb' ? (
-              <>
-                {agentStatus.isOnline && balcaoPrinterEnabled && (
-                  <div className="text-[10px]">
-                    {detectedBalcaoMatch ? (
-                      <span className="font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded inline-block">
-                        ✓ Detectada no Windows: {detectedBalcaoMatch}
-                      </span>
-                    ) : (
-                      <span className="font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded inline-block">
-                        Impressora "{balcaoPrinterInput}" ainda não encontrada no Windows
-                      </span>
-                    )}
-                  </div>
-                )}
-
-                {agentStatus.installedPrinters && agentStatus.installedPrinters.length > 0 && (
-                  <select
-                    value={
-                      agentStatus.installedPrinters.includes(balcaoPrinterInput)
-                        ? balcaoPrinterInput
-                        : '__CUSTOM__'
-                    }
-                    onChange={(e) => {
-                      if (e.target.value !== '__CUSTOM__') {
-                        setBalcaoPrinterInput(e.target.value);
-                      }
-                    }}
-                    className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 text-xs font-bold text-stone-800 focus:ring-2 focus:ring-orange-500 outline-none cursor-pointer"
-                  >
-                    <optgroup label="Impressoras detectadas no Windows do Caixa">
-                      {agentStatus.installedPrinters.map((printerName) => (
-                        <option key={printerName} value={printerName}>
-                          {printerName}
-                        </option>
-                      ))}
-                    </optgroup>
-                    <option value="__CUSTOM__">Usar nome digitado abaixo ({balcaoPrinterInput})</option>
-                  </select>
-                )}
-
-                <div className="space-y-1">
-                  <label className="block text-[10px] font-bold text-stone-500 uppercase tracking-wide">
-                    Nome da 2ª Impressora no Windows (Padrão: BALCAO)
-                  </label>
-                  <input
-                    type="text"
-                    value={balcaoPrinterInput}
-                    onChange={(e) => setBalcaoPrinterInput(e.target.value)}
-                    placeholder="BALCAO"
-                    className="w-full font-mono text-xs font-bold bg-stone-50 border border-stone-300 rounded-lg px-3 py-2 text-stone-900 focus:ring-2 focus:ring-orange-500 outline-none"
-                  />
-                </div>
-              </>
-            ) : (
-              <div className="space-y-2 pt-0.5">
-                <div className="space-y-1">
-                  <label className="block text-[10px] font-bold text-stone-500 uppercase tracking-wide">
-                    Nome Associado da Impressora (Padrão: BALCAO)
-                  </label>
-                  <input
-                    type="text"
-                    value={balcaoPrinterInput}
-                    onChange={(e) => setBalcaoPrinterInput(e.target.value)}
-                    placeholder="BALCAO"
-                    className="w-full font-mono text-xs font-bold bg-stone-50 border border-stone-300 rounded-lg px-3 py-2 text-stone-900 focus:ring-2 focus:ring-orange-500 outline-none"
-                  />
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  <div className="col-span-2 space-y-1">
-                    <label className="block text-[10px] font-bold text-stone-500 uppercase tracking-wide">
-                      IP Fixo da Impressora {balcaoPrinterInput || 'BALCAO'}
-                    </label>
-                    <input
-                      type="text"
-                      value={networkIp}
-                      onChange={(e) => setNetworkIp(e.target.value)}
-                      placeholder="Ex: 192.168.0.171"
-                      className="w-full font-mono text-xs font-bold bg-stone-50 border border-stone-300 rounded-lg px-3 py-2 text-stone-900 focus:ring-2 focus:ring-orange-500 outline-none"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="block text-[10px] font-bold text-stone-500 uppercase tracking-wide">
-                      Porta TCP
-                    </label>
-                    <input
-                      type="number"
-                      value={networkPort}
-                      onChange={(e) => setNetworkPort(Number(e.target.value) || 9100)}
-                      className="w-full font-mono text-xs font-bold bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 text-stone-900 text-center focus:ring-2 focus:ring-orange-500 outline-none"
-                    />
-                  </div>
-                </div>
-                {agentStatus.isOnline && detectedBalcaoMatch && (
-                  <div className="text-[10px]">
-                    <span className="font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded inline-block">
-                      ✓ Também detectada no Windows como: {detectedBalcaoMatch}
-                    </span>
-                  </div>
-                )}
-              </div>
+            {agentStatus.installedPrinters && agentStatus.installedPrinters.length > 0 && (
+              <select
+                value={
+                  agentStatus.installedPrinters.includes(balcaoPrinterInput)
+                    ? balcaoPrinterInput
+                    : '__CUSTOM__'
+                }
+                onChange={(e) => {
+                  if (e.target.value !== '__CUSTOM__') {
+                    setBalcaoPrinterInput(e.target.value);
+                  }
+                }}
+                className="w-full bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 text-xs font-bold text-stone-800 focus:ring-2 focus:ring-orange-500 outline-none cursor-pointer"
+              >
+                <optgroup label="Impressoras detectadas no Windows do Caixa">
+                  {agentStatus.installedPrinters.map((printerName) => (
+                    <option key={printerName} value={printerName}>
+                      {printerName}
+                    </option>
+                  ))}
+                </optgroup>
+                <option value="__CUSTOM__">Usar nome digitado abaixo ({balcaoPrinterInput})</option>
+              </select>
             )}
+
+            <div className="space-y-1">
+              <label className="block text-[10px] font-bold text-stone-500 uppercase tracking-wide">
+                Nome da Impressora no Windows (USB ou Rede • Padrão: BALCAO)
+              </label>
+              <input
+                type="text"
+                value={balcaoPrinterInput}
+                onChange={(e) => setBalcaoPrinterInput(e.target.value)}
+                placeholder="BALCAO"
+                className="w-full font-mono text-xs font-bold bg-stone-50 border border-stone-300 rounded-lg px-3 py-2 text-stone-900 focus:ring-2 focus:ring-orange-500 outline-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 pt-1 border-t border-stone-100">
+              <div className="col-span-2 space-y-1">
+                <label className="block text-[10px] font-bold text-stone-500 uppercase tracking-wide">
+                  IP da Impressora de Rede (Plano B se não achar por nome)
+                </label>
+                <input
+                  type="text"
+                  value={networkIp}
+                  onChange={(e) => setNetworkIp(e.target.value)}
+                  placeholder="Ex: 192.168.1.87"
+                  className="w-full font-mono text-xs font-bold bg-stone-50 border border-stone-300 rounded-lg px-3 py-2 text-stone-900 focus:ring-2 focus:ring-orange-500 outline-none"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="block text-[10px] font-bold text-stone-500 uppercase tracking-wide">
+                  Porta TCP
+                </label>
+                <input
+                  type="number"
+                  value={networkPort}
+                  onChange={(e) => setNetworkPort(Number(e.target.value) || 9100)}
+                  className="w-full font-mono text-xs font-bold bg-stone-50 border border-stone-300 rounded-lg px-2.5 py-2 text-stone-900 text-center focus:ring-2 focus:ring-orange-500 outline-none"
+                />
+              </div>
+            </div>
+            <p className="text-[10px] text-stone-500 leading-snug">
+              Sempre tenta imprimir primeiro pelo nome <strong>{balcaoPrinterInput || 'BALCAO'}</strong> no Windows (seja USB ou rede). Se alterar o IP acima e clicar em <strong>Salvar Configuração</strong>, o agente já usa o novo IP automaticamente sem editar o <code>.bat</code>.
+            </p>
           </div>
         </div>
 
@@ -1155,7 +1110,7 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                 <input
                   type="text"
-                  placeholder="Ex: 192.168.0.171"
+                  placeholder="Ex: 192.168.1.87"
                   value={networkIp}
                   onChange={(e) => setNetworkIp(e.target.value)}
                   className="w-full sm:w-64 font-mono font-bold bg-stone-50 border border-orange-300 rounded-xl px-3 py-2 text-xs text-stone-900 focus:ring-2 focus:ring-orange-500 outline-none"
@@ -1223,7 +1178,7 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
                 type="button"
                 onClick={() => {
                   downloadWindowsNetworkPrinterScript(
-                    networkIp || '192.168.0.171',
+                    networkIp || '192.168.1.87',
                     selectedPrinterName || 'Impressora Cupom Rede'
                   );
                 }}
@@ -1514,7 +1469,7 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
           <div className="bg-blue-50/70 border border-blue-300/80 rounded-xl p-3.5 space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-blue-200/80">
               <span className="text-xs font-black text-blue-950 flex items-center gap-1.5">
-                🖥️ 2. Impressora MESA / CAIXA (Windows / Rede IP 192.168.0.171)
+                🖥️ 2. Impressora MESA / CAIXA (Windows / Rede IP {networkIp || '192.168.1.87'})
               </span>
               <span className="text-[10px] bg-blue-200 text-blue-900 font-bold px-1.5 py-0.5 rounded">
                 Consumo na Mesa

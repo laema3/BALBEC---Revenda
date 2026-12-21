@@ -219,7 +219,7 @@ export const storeInfo = pgTable('store_info', {
   caixaPrinterName: text('caixa_printer_name').default('CLIENTE'),
   autoPrintOrdersOnCaixa: boolean('auto_print_orders_on_caixa').default(true),
   printerConnectionType: text('printer_connection_type').default('windows'),
-  networkPrinterIp: text('network_printer_ip').default('192.168.0.171'),
+  networkPrinterIp: text('network_printer_ip').default('192.168.1.87'),
   networkPrinterPort: integer('network_printer_port').default(9100),
   clientePrinterEnabled: boolean('cliente_printer_enabled').default(true),
   clientePrinterName: text('cliente_printer_name').default('CLIENTE'),

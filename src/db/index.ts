@@ -502,7 +502,7 @@ export async function ensureTablesExist() {
       caixa_printer_name TEXT DEFAULT 'CLIENTE',
       auto_print_orders_on_caixa BOOLEAN DEFAULT TRUE,
       printer_connection_type TEXT DEFAULT 'windows',
-      network_printer_ip TEXT DEFAULT '192.168.0.171',
+      network_printer_ip TEXT DEFAULT '192.168.1.87',
       network_printer_port INTEGER DEFAULT 9100,
       cliente_printer_enabled BOOLEAN DEFAULT TRUE,
       cliente_printer_name TEXT DEFAULT 'CLIENTE',

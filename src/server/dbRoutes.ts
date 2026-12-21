@@ -123,12 +123,12 @@ const DEFAULT_STORE_INFO = {
   windowsPrinterBottomSpaceCm: 8.0,
   configuredPrinters: JSON.stringify([
     { id: 'p1', name: 'CLIENTE', model: 'Impressora Térmica USB (Via Cliente)', isOrderPrinter: true },
-    { id: 'p2', name: 'BALCAO', model: 'Impressora Térmica Rede 192.168.0.171 (Via Balcão)', isOrderPrinter: true, ip: '192.168.0.171' }
+    { id: 'p2', name: 'BALCAO', model: 'Impressora Térmica BALCAO (Nome Windows / IP 192.168.1.87)', isOrderPrinter: true, ip: '192.168.1.87' }
   ]),
   caixaPrinterName: 'CLIENTE',
   autoPrintOrdersOnCaixa: true,
   printerConnectionType: 'windows',
-  networkPrinterIp: '192.168.0.171',
+  networkPrinterIp: '192.168.1.87',
   networkPrinterPort: 9100,
   clientePrinterEnabled: true,
   clientePrinterName: 'CLIENTE',
@@ -177,13 +177,13 @@ export function sanitizeStoreInfoPrinters(info: any) {
     info.orderWindowEnd = '16:00';
   }
   if (!info.networkPrinterIp || info.networkPrinterIp === '192.168.1.200' || info.networkPrinterIp === '192.168.0.90' || info.networkPrinterIp.trim() === '') {
-    info.networkPrinterIp = '192.168.0.171';
+    info.networkPrinterIp = '192.168.1.87';
   }
   if (!info.networkPrinterPort) {
     info.networkPrinterPort = 9100;
   }
 
-  // Migração única da configuração legada (EPSON Rede -> CLIENTE USB + BALCAO Rede 192.168.0.171)
+  // Migração única da configuração legada (EPSON Rede -> CLIENTE + BALCAO 192.168.1.87)
   if (String(info.caixaPrinterName || '').includes('EPSON')) {
     info.caixaPrinterName = 'CLIENTE';
     info.preferredPrinterName = 'CLIENTE';
@@ -193,7 +193,7 @@ export function sanitizeStoreInfoPrinters(info: any) {
     info.balcaoPrinterEnabled = true;
     info.balcaoPrinterName = 'BALCAO';
     info.balcaoPrinterMode = 'network';
-    info.networkPrinterIp = '192.168.0.171';
+    info.networkPrinterIp = '192.168.1.87';
     info.networkPrinterPort = 9100;
   }
 
@@ -1847,9 +1847,18 @@ export async function hydrateFromPostgres(): Promise<void> {
           const prevSlotsStr = String(merged.deliveryScheduleSlots || '');
           const prevCapsStr = String(merged.scheduleSlotCapacities || '');
           const prevInterval = Number(merged.scheduleIntervalMinutes || 0);
+          const prevIp = String(merged.networkPrinterIp || '').trim();
+          const ipMigrationFlagPath = path.join(process.cwd(), '.balbec_ip_migrated_1_87');
+          let migratedLegacyIp = false;
+          if (prevIp === '192.168.0.171' && !fs.existsSync(ipMigrationFlagPath)) {
+            merged.networkPrinterIp = '192.168.1.87';
+            migratedLegacyIp = true;
+            try { fs.writeFileSync(ipMigrationFlagPath, new Date().toISOString(), 'utf8'); } catch {}
+          }
           memStoreInfo = sanitizeStoreInfoPrinters(merged);
           persistStoreInfoToDisk(memStoreInfo, false);
           if (
+            migratedLegacyIp ||
             String(memStoreInfo.deliveryScheduleSlots || '') !== prevSlotsStr ||
             String(memStoreInfo.scheduleSlotCapacities || '') !== prevCapsStr ||
             Number(memStoreInfo.scheduleIntervalMinutes || 0) !== prevInterval
@@ -3229,7 +3238,7 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
 
       if (shouldSendDirectNetwork) {
         const rawPrimaryIp = (memStoreInfo?.networkPrinterIp || '').trim();
-        const primaryIp = (!rawPrimaryIp || rawPrimaryIp === '192.168.1.200' || rawPrimaryIp === '192.168.0.90') ? '192.168.0.171' : rawPrimaryIp;
+        const primaryIp = (!rawPrimaryIp || rawPrimaryIp === '192.168.1.200' || rawPrimaryIp === '192.168.0.90') ? '192.168.1.87' : rawPrimaryIp;
         if (primaryIp) {
           printOrderToNetworkPrinter(newOrder, { ...memStoreInfo, networkPrinterIp: primaryIp }).then(printRes => {
             if (printRes.success) {

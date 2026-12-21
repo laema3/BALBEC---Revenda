@@ -370,7 +370,7 @@ export function AdminSettingsCollapsible(props: AdminSettingsCollapsibleProps) {
     setAutoPrintOrdersOnCaixaState,
     printerConnectionTypeState = 'network',
     setPrinterConnectionTypeState,
-    networkPrinterIpState = '192.168.0.171',
+    networkPrinterIpState = '192.168.1.87',
     setNetworkPrinterIpState,
     networkPrinterPortState = 9100,
     setNetworkPrinterPortState,
@@ -970,117 +970,127 @@ export function AdminSettingsCollapsible(props: AdminSettingsCollapsibleProps) {
                     </div>
                   </div>
 
-                  {/* Configuração Específica do Modo Rede por IP */}
-                  {printerConnectionTypeState === 'network' && (
-                    <div className="bg-white p-4 rounded-xl border border-orange-200 shadow-2xs space-y-3">
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <div className="sm:col-span-2">
-                          <label className="block text-xs font-black text-stone-800 mb-1 flex items-center gap-1.5">
-                            <Globe className="w-3.5 h-3.5 text-orange-600" />
-                            <span>Endereço IP da Impressora na Rede Local:</span>
-                          </label>
-                          <input
-                            type="text"
-                            value={networkPrinterIpState}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setNetworkPrinterIpState?.(val);
-                              setNetworkPrinterConfig(val, networkPrinterPortState || 9100);
-                            }}
-                            placeholder="Ex: 192.168.0.171"
-                            className="w-full font-mono font-bold text-sm bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900 focus:ring-2 focus:ring-orange-500 focus:border-transparent outline-none"
-                          />
-                          <span className="text-[11px] text-stone-500 mt-1 block">
-                            IP fixado na impressora de cupom (cabo de rede RJ45 ou Wi-Fi conectada no mesmo roteador).
-                          </span>
-                        </div>
-
-                        <div>
-                          <label className="block text-xs font-black text-stone-800 mb-1 flex items-center gap-1.5">
-                            <span>Porta TCP (Padrão 9100):</span>
-                          </label>
-                          <input
-                            type="number"
-                            value={networkPrinterPortState}
-                            onChange={(e) => {
-                              const val = Number(e.target.value) || 9100;
-                              setNetworkPrinterPortState?.(val);
-                              setNetworkPrinterConfig(networkPrinterIpState || '192.168.0.171', val);
-                            }}
-                            placeholder="9100"
-                            className="w-full font-mono font-bold text-sm bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900 focus:ring-2 focus:ring-orange-500 focus:border-transparent outline-none"
-                          />
-                          <span className="text-[11px] text-stone-500 mt-1 block">
-                            Porta ESC/POS padrão universal.
-                          </span>
-                        </div>
+                  {/* Endereço IP da Impressora de Rede (sempre visível para edição rápida no Painel) */}
+                  <div className="bg-white p-4 rounded-xl border border-orange-200 shadow-2xs space-y-3">
+                    <div className="text-[11px] font-bold text-stone-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 leading-relaxed">
+                      <strong>Busca por Nome no Windows (CLIENTE e BALCAO):</strong> o agente <code>.bat</code> procura primeiro pelos nomes das impressoras no Windows (funciona em USB, rede ou Wi-Fi). Caso <strong>BALCAO</strong> não exista por nome no Windows, ele usa automaticamente o IP abaixo — basta salvar aqui sem precisar editar o <code>.bat</code>.
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="sm:col-span-2">
+                        <label className="block text-xs font-black text-stone-800 mb-1 flex items-center gap-1.5">
+                          <Globe className="w-3.5 h-3.5 text-orange-600" />
+                          <span>Endereço IP da Impressora na Rede Local (Plano B / BALCAO):</span>
+                        </label>
+                        <input
+                          type="text"
+                          value={networkPrinterIpState}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setNetworkPrinterIpState?.(val);
+                            setNetworkPrinterConfig(val, networkPrinterPortState || 9100);
+                          }}
+                          placeholder="Ex: 192.168.1.87"
+                          className="w-full font-mono font-bold text-sm bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900 focus:ring-2 focus:ring-orange-500 focus:border-transparent outline-none"
+                        />
+                        <span className="text-[11px] text-stone-500 mt-1 block">
+                          IP fixo da impressora de cupom na rede (ex: 192.168.1.87). Altere aqui sempre que mudar o IP.
+                        </span>
                       </div>
 
-                      {/* Feedback do Teste de IP */}
-                      {netIpTestFeedback && (
-                        <div className={`p-3 rounded-xl text-xs font-bold flex items-center gap-2 ${
-                          netIpTestFeedback.success 
-                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-300' 
-                            : 'bg-amber-50 text-amber-800 border border-amber-300'
-                        }`}>
-                          {netIpTestFeedback.success ? (
-                            <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                          ) : (
-                            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                          )}
-                          <span>{netIpTestFeedback.message}</span>
-                        </div>
-                      )}
-
-                      {/* Ações de Teste e Download do Script */}
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-100">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              setIsTestingNetIp(true);
-                              setNetIpTestFeedback(null);
-                              try {
-                                const res = await testNetworkPrinterIp(
-                                  networkPrinterIpState || '192.168.0.171', 
-                                  networkPrinterPortState || 9100
-                                );
-                                setNetIpTestFeedback(res);
-                              } catch (err: any) {
-                                setNetIpTestFeedback({ success: false, message: err?.message || 'Falha ao testar conexão' });
-                              } finally {
-                                setIsTestingNetIp(false);
-                              }
-                            }}
-                            disabled={isTestingNetIp || !networkPrinterIpState}
-                            className="px-3.5 py-2 bg-stone-900 hover:bg-stone-800 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
-                          >
-                            <Wifi className="w-3.5 h-3.5 text-orange-400" />
-                            <span>{isTestingNetIp ? 'Testando Conexão...' : 'Testar Conexão com este IP'}</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              downloadWindowsNetworkPrinterScript(
-                                networkPrinterIpState || '192.168.0.171',
-                                caixaPrinterNameState || 'Impressora Cupom Rede'
-                              );
-                            }}
-                            className="px-3.5 py-2 bg-orange-50 hover:bg-orange-100 text-orange-800 border border-orange-200 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer flex items-center gap-1.5"
-                            title="Gera um script rápido (.bat) para criar a porta de rede Standard TCP/IP no Windows automaticamente"
-                          >
-                            <Download className="w-3.5 h-3.5 text-orange-600" />
-                            <span>Criar Porta TCP/IP no Windows (.bat)</span>
-                          </button>
-                        </div>
-
-                        <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg flex items-center gap-1">
-                          <Check className="w-3 h-3" /> Padrão ativo: {networkPrinterIpState || '192.168.0.171'}:{networkPrinterPortState || 9100}
+                      <div>
+                        <label className="block text-xs font-black text-stone-800 mb-1 flex items-center gap-1.5">
+                          <span>Porta TCP (Padrão 9100):</span>
+                        </label>
+                        <input
+                          type="number"
+                          value={networkPrinterPortState}
+                          onChange={(e) => {
+                            const val = Number(e.target.value) || 9100;
+                            setNetworkPrinterPortState?.(val);
+                            setNetworkPrinterConfig(networkPrinterIpState || '192.168.1.87', val);
+                          }}
+                          placeholder="9100"
+                          className="w-full font-mono font-bold text-sm bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900 focus:ring-2 focus:ring-orange-500 focus:border-transparent outline-none"
+                        />
+                        <span className="text-[11px] text-stone-500 mt-1 block">
+                          Porta ESC/POS padrão universal.
                         </span>
                       </div>
                     </div>
-                  )}
+
+                    {/* Feedback do Teste de IP */}
+                    {netIpTestFeedback && (
+                      <div className={`p-3 rounded-xl text-xs font-bold flex items-center gap-2 ${
+                        netIpTestFeedback.success 
+                          ? 'bg-emerald-50 text-emerald-800 border border-emerald-300' 
+                          : 'bg-amber-50 text-amber-800 border border-amber-300'
+                      }`}>
+                        {netIpTestFeedback.success ? (
+                          <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                        ) : (
+                          <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                        )}
+                        <span>{netIpTestFeedback.message}</span>
+                      </div>
+                    )}
+
+                    {/* Ações de Salvar, Teste e Download do Script */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-100">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={handleDirectSavePrinters}
+                          className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black transition-all shadow-xs cursor-pointer flex items-center gap-1.5"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Salvar IP Agora</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            setIsTestingNetIp(true);
+                            setNetIpTestFeedback(null);
+                            try {
+                              const res = await testNetworkPrinterIp(
+                                networkPrinterIpState || '192.168.1.87', 
+                                networkPrinterPortState || 9100
+                              );
+                              setNetIpTestFeedback(res);
+                            } catch (err: any) {
+                              setNetIpTestFeedback({ success: false, message: err?.message || 'Falha ao testar conexão' });
+                            } finally {
+                              setIsTestingNetIp(false);
+                            }
+                          }}
+                          disabled={isTestingNetIp || !networkPrinterIpState}
+                          className="px-3.5 py-2 bg-stone-900 hover:bg-stone-800 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+                        >
+                          <Wifi className="w-3.5 h-3.5 text-orange-400" />
+                          <span>{isTestingNetIp ? 'Testando Conexão...' : 'Testar Conexão com este IP'}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            downloadWindowsNetworkPrinterScript(
+                              networkPrinterIpState || '192.168.1.87',
+                              caixaPrinterNameState || 'Impressora Cupom Rede'
+                            );
+                          }}
+                          className="px-3.5 py-2 bg-orange-50 hover:bg-orange-100 text-orange-800 border border-orange-200 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer flex items-center gap-1.5"
+                          title="Gera um script rápido (.bat) para criar a porta de rede Standard TCP/IP no Windows automaticamente"
+                        >
+                          <Download className="w-3.5 h-3.5 text-orange-600" />
+                          <span>Criar Porta TCP/IP no Windows (.bat)</span>
+                        </button>
+                      </div>
+
+                      <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg flex items-center gap-1">
+                        <Check className="w-3 h-3" /> IP ativo: {networkPrinterIpState || '192.168.1.87'}:{networkPrinterPortState || 9100}
+                      </span>
+                    </div>
+                  </div>
                 </div>
 
                 <p className="text-xs text-stone-600 leading-relaxed">
