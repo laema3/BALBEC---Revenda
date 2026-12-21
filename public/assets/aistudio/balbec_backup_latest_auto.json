@@ -12522,7 +12522,7 @@
       "phone": "(34) 996320500",
       "email": "lazaro@lsguarato.com.br",
       "cpf": "625.969.346-04",
-      "password": "62596",
+      "password": "ADMIN123",
       "address": "Av. Lucas Borges 1598",
       "street": "",
       "number": "",
@@ -12541,7 +12541,7 @@
       "minOrderValue": 0,
       "monthlyGoal": 0,
       "mustChangePassword": false,
-      "passwordChangedAt": 1797811414330,
+      "passwordChangedAt": 1797876352580,
       "pagamentoAPrazo": true
     },
     {
@@ -13978,7 +13978,7 @@
       "createdAt": "2026-10-20T11:12:43.326Z"
     }
   ],
-  "updatedAt": "2026-12-21T17:59:40.028Z",
+  "updatedAt": "2026-12-21T18:07:10.035Z",
   "totemBackups": [
     {
       "id": "totem_bkp_baseline_1794397094219",

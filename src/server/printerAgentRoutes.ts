@@ -63,7 +63,7 @@ let agentStatus: {
   lastSeen: 0,
   hostname: '',
   ip: '',
-  version: '3.3.0',
+  version: '3.4.0',
   targetPrinter: 'CLIENTE',
   usbPrinter: 'CLIENTE',
   networkPrinter: 'BALCAO (192.168.0.171:9100)',
@@ -364,7 +364,7 @@ $balcaoEnabled = ${balcaoEnabledPs}
 $balcaoMode = '${balcaoModePs}'
 $defaultNetworkIp = '${safeBalcaoIp}'
 $defaultNetworkPort = ${printers.balcao.port}
-$agentVersion = '3.3.1'
+$agentVersion = '3.4.0'
 $maxConsecutiveErrors = 5
 $autoRenewMinutes = 30
 $httpHeaders = @{ 'Cache-Control' = 'no-cache' }
@@ -572,7 +572,7 @@ function Send-RawNetwork {
 
 Clear-Host
 Write-Host '==============================================================================' -ForegroundColor Yellow
-Write-Host '    BALBEC - AGENTE DE IMPRESSAO POR NOME NO WINDOWS (CLIENTE / BALCAO) v3.3  ' -ForegroundColor Yellow
+Write-Host '    BALBEC - AGENTE DE IMPRESSAO POR NOME NO WINDOWS (CLIENTE / BALCAO) v3.4  ' -ForegroundColor Yellow
 Write-Host '==============================================================================' -ForegroundColor Yellow
 Write-Host ''
 $cStatus = if ($clienteEnabled) { ' [ATIVA]' } else { ' [DESATIVADA]' }
@@ -657,6 +657,16 @@ while ($true) {
         Write-Host ('[' + $stampOk + '] [CONEXAO RESTABELECIDA] Comunicacao com o servidor normalizada!') -ForegroundColor Green
       }
       $errCount = 0
+
+      # Sincroniza configuracoes do Painel de Controle em tempo real (IP, porta e nomes das impressoras)
+      if ($response.config) {
+        if ($response.config.clientePrinterName) { $clientePrinterName = [string]$response.config.clientePrinterName }
+        if ($response.config.balcaoPrinterName) { $balcaoPrinterName = [string]$response.config.balcaoPrinterName }
+        if ($response.config.networkIp) { $defaultNetworkIp = [string]$response.config.networkIp }
+        if ($response.config.networkPort -and [int]$response.config.networkPort -gt 0) { $defaultNetworkPort = [int]$response.config.networkPort }
+        $balcaoTargetText = if ($defaultNetworkIp) { $balcaoPrinterName + ' (Nome Windows - Plano B IP ' + $defaultNetworkIp + ':' + $defaultNetworkPort + ')' } else { $balcaoPrinterName + ' (Nome Windows)' }
+      }
+
       $jobs = @($response.jobs)
 
       if ($jobs -and $jobs.Count -gt 0) {
@@ -839,7 +849,7 @@ export function setupPrinterAgentRoutes(
       lastSeen: Date.now(),
       hostname: String(hostname || agentStatus.hostname || 'Windows-Caixa'),
       ip: String(ip || req.ip || ''),
-      version: String(version || '3.3.0'),
+      version: String(version || '3.4.0'),
       targetPrinter: String(printerIp || networkPrinter || agentStatus.targetPrinter || 'CLIENTE'),
       usbPrinter: String(usbPrinter || agentStatus.usbPrinter || 'CLIENTE'),
       networkPrinter: String(networkPrinter || printerIp || agentStatus.networkPrinter || 'BALCAO (192.168.0.171:9100)'),
@@ -902,10 +912,12 @@ export function setupPrinterAgentRoutes(
     agentStatus.isOnline = true;
     agentStatus.lastSeen = Date.now();
 
+    const storeInfo = getStoreInfo?.() || {};
+    const printers = resolveAgentPrinters(storeInfo);
+
     // Recupera automaticamente do banco qualquer pedido das últimas 24h que ainda não foi impresso
     // (garante impressão mesmo se o PC ficou desligado e o servidor reiniciou nesse meio tempo)
     if (getOrders) {
-      const storeInfo = getStoreInfo?.() || {};
       recoverUnprintedOrdersFromDb(getOrders(), storeInfo);
     }
 
@@ -918,7 +930,15 @@ export function setupPrinterAgentRoutes(
     res.json({
       success: true,
       count: jobsToReturn.length,
-      jobs: jobsToReturn
+      jobs: jobsToReturn,
+      config: {
+        clienteEnabled: printers.cliente.enabled,
+        clientePrinterName: printers.cliente.name,
+        balcaoEnabled: printers.balcao.enabled,
+        balcaoPrinterName: printers.balcao.name,
+        networkIp: printers.balcao.ip,
+        networkPort: printers.balcao.port
+      }
     });
   });
 
@@ -1040,7 +1060,7 @@ export function setupPrinterAgentRoutes(
     res.send(psScript);
   });
 
-  // 7. Download do Arquivo em Lote (.BAT) v3.1 para Windows (com elevação automática para Administrador)
+  // 7. Download do Arquivo em Lote (.BAT) v3.4 autocontido (sem irm|iex, sem Unblock-File, sem Bypass — evita falso positivo no Windows Defender)
   app.get('/api/printer-agent/download/bat', (req: Request, res: Response) => {
     const host = req.get('x-forwarded-host') || req.get('host') || 'localhost:3000';
     const protocol = req.protocol === 'https' || req.get('x-forwarded-proto') === 'https' ? 'https' : 'http';
@@ -1063,44 +1083,52 @@ export function setupPrinterAgentRoutes(
       ? `${safeBalcaoNameEcho} (Nome Windows - Plano B IP ${safeBalcaoIpEcho}:${printers.balcao.port})`
       : `${safeBalcaoNameEcho} (Nome Windows)`;
 
-    const batLines = [
+    const embeddedPsScript = buildPowerShellAgentScript(baseUrl, printers).replace(/\r?\n/g, '\r\n');
+
+    const batHeaderLines = [
       '@echo off',
       'chcp 65001 >nul',
-      'set "BAT_SELF=%~f0"',
+      'set "BAT_SRC=%~f0"',
+      'set "AGENT_DIR=%LOCALAPPDATA%\\BalbecAgente"',
+      'if not exist "%AGENT_DIR%" mkdir "%AGENT_DIR%"',
+      'set "PS_FILE=%AGENT_DIR%\\balbec-agente.ps1"',
       'title BALBEC - Agente Automatico de Impressao (CLIENTE / BALCAO)',
       'cls',
       'color 0E',
       '',
-      'rem Remove bloqueio de arquivo baixado da internet (SmartScreen / Mark-of-the-Web)',
-      'powershell -NoProfile -ExecutionPolicy Bypass -Command "try { Unblock-File -Path $env:BAT_SELF -ErrorAction SilentlyContinue } catch {}" >nul 2>&1',
-      '',
       'echo ==============================================================================',
-      'echo      BALBEC - AGENTE AUTOMATICO POR NOME NO WINDOWS (USB OU REDE) v3.3',
+      'echo      BALBEC - AGENTE AUTOMATICO POR NOME NO WINDOWS (USB OU REDE) v3.4',
       'echo ==============================================================================',
       'echo.',
       `echo  Servidor em Nuvem          : ${safeBaseUrlEcho}`,
       `echo  Impressora 1 (Via Cliente) : ${safeClienteEcho} (USB ou Rede) [${printers.cliente.enabled ? 'ATIVA' : 'DESATIVADA'}]`,
       `echo  Impressora 2 (Via Balcao)  : ${balcaoLabel} [${printers.balcao.enabled ? 'ATIVA' : 'DESATIVADA'}]`,
       'echo.',
-      'echo  [+] Busca sempre pelos nomes CLIENTE e BALCAO no Windows (USB, Rede ou Wi-Fi).',
-      'echo  [+] Se alterar o IP no Painel de Controle, vale na hora sem editar o .bat.',
-      'echo  [+] Auto-renovacao: reinicia sozinho se a rede oscilar ou a cada 30 minutos.',
-      'echo  [+] Mantenha esta janela preta aberta (pode minimizar).',
-      'echo.',
-      'echo ==============================================================================',
+      'echo  [+] Preparando modulo local de impressao...',
       'echo.',
       '',
+      'powershell -NoProfile -Command "$l = Get-Content -LiteralPath $env:BAT_SRC -Encoding UTF8; $i = [Array]::IndexOf($l, \'###BALBEC_PS_BEGIN###\'); if ($i -ge 0) { Set-Content -LiteralPath $env:PS_FILE -Value $l[($i+1)..($l.Count-1)] -Encoding UTF8 }"',
+      '',
+      'if not exist "%PS_FILE%" (',
+      '  echo [ERRO] Nao foi possivel iniciar o modulo de impressao em "%PS_FILE%".',
+      '  pause',
+      '  exit /b 1',
+      ')',
+      '',
       ':AGENT_LOOP',
-      `powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; irm '${baseUrl}/api/printer-agent/script.ps1' | iex"`,
+      'powershell -NoProfile -ExecutionPolicy RemoteSigned -File "%PS_FILE%"',
       '',
       'echo.',
       'echo [AUTO-RENOVACAO] Renovando conexao e reiniciando Agente BALBEC em 3 segundos...',
       'timeout /t 3 /nobreak >nul',
       'cls',
       'goto AGENT_LOOP',
-      ''
+      '',
+      'exit /b 0',
+      '###BALBEC_PS_BEGIN###'
     ];
-    const batScript = batLines.join('\r\n');
+
+    const batScript = `${batHeaderLines.join('\r\n')}\r\n${embeddedPsScript}\r\n`;
 
     res.setHeader('Content-Type', 'application/x-bat; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');

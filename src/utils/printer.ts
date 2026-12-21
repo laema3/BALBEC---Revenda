@@ -220,7 +220,7 @@ export const triggerPrinterAgentTestJob = async (
 
 export const getWindowsAgentPowerShellCommand = (): string => {
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  return `powershell -NoProfile -ExecutionPolicy Bypass -Command "irm '${origin}/api/printer-agent/script.ps1' | iex"`;
+  return `$f = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Iniciar-Agente-Balbec.bat'; Invoke-WebRequest -UseBasicParsing '${origin}/api/printer-agent/download/bat' -OutFile $f; Start-Process $f`;
 };
 
 export const downloadWindowsAgentBat = async () => {

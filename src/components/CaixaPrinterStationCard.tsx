@@ -245,10 +245,10 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
       setCopiedPsCommand(true);
       setFeedbackMsg({
         type: 'success',
-        text: 'Comando PowerShell copiado! No Windows do Caixa, pressione Win + R, digite powershell, aperte Enter, cole (Ctrl + V) e aperte Enter.'
+        text: 'Comando copiado! Pressione Win + R, digite powershell, aperte Enter, cole (Ctrl + V) e aperte Enter. Ele salva o Iniciar-Agente-Balbec.bat direto na Área de Trabalho SEM bloqueio do Windows e já abre!'
       });
       setTimeout(() => setCopiedPsCommand(false), 4000);
-      setTimeout(() => setFeedbackMsg(null), 9000);
+      setTimeout(() => setFeedbackMsg(null), 11000);
     } catch {
       setShowAgentDetails(true);
       setFeedbackMsg({
@@ -909,14 +909,14 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
               type="button"
               onClick={handleCopyPowerShellCommand}
               className="px-3 py-2 bg-white hover:bg-stone-100 text-stone-800 border border-stone-300 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
-              title="Copia o comando para abrir a janela do agente no PowerShell do Windows 11"
+              title="Salva o Iniciar-Agente-Balbec.bat direto na Área de Trabalho via PowerShell (sem bloqueio do Windows SmartScreen)"
             >
               {copiedPsCommand ? (
                 <Check className="w-3.5 h-3.5 text-emerald-600" />
               ) : (
                 <Copy className="w-3.5 h-3.5 text-stone-600" />
               )}
-              <span>{copiedPsCommand ? 'Copiado!' : 'Comando PowerShell'}</span>
+              <span>{copiedPsCommand ? 'Copiado!' : 'Instalar sem Bloqueio (PowerShell)'}</span>
             </button>
           </div>
 
@@ -1030,7 +1030,7 @@ export const CaixaPrinterStationCard: React.FC<CaixaPrinterStationCardProps> = (
                 <strong>Impressora 2 (BALCAO — Rede {networkIp}:{networkPort}):</strong> associada ao nome <code>BALCAO</code> e IP <code>{networkIp}</code>. Ela recebe automaticamente <strong>1 Via Balcão (resumida</strong> para separação). Se ainda não estiver ligada, você pode desligar a chave dela acima a qualquer momento.
               </li>
               <li>
-                <strong>Permissão automática no Windows:</strong> o novo arquivo <code>Iniciar-Agente-Balbec.bat</code> já solicita permissão de <strong>Administrador</strong> automaticamente ao dar duplo clique para não fechar sozinho nem ser bloqueado. Se preferir, também pode usar o botão <strong>"Comando PowerShell"</strong>.
+                <strong>Se o Windows bloquear o download do .bat:</strong> clique em <strong>"Instalar sem Bloqueio (PowerShell)"</strong> acima, aperte <code>Win + R</code>, digite <code>powershell</code>, cole (<code>Ctrl + V</code>) e aperte Enter. Ele salva o <code>Iniciar-Agente-Balbec.bat</code> direto na sua Área de Trabalho sem marca de download do navegador (assim o SmartScreen não bloqueia mais) e já inicia automaticamente.
               </li>
             </ol>
             <div className="bg-stone-900 text-amber-300 font-mono text-[11px] p-2.5 rounded-lg break-all select-all">
