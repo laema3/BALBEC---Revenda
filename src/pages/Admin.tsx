@@ -16,6 +16,7 @@ import CustomersTab from '../components/CustomersTab';
 import { TableManagerTab } from '../components/TableManagerTab';
 import { TotemBackupModal } from '../components/TotemBackupModal';
 import { SmsRemindersTab } from '../components/SmsRemindersTab';
+import { WhatsAppBaileysTab } from '../components/WhatsAppBaileysTab';
 import { safeStorage } from '../utils/storage';
 import { Link } from 'react-router-dom';
 import { 
@@ -10517,6 +10518,7 @@ export default function Admin() {
               {activeTab === 'dashboard' ? 'Visão Geral' :
                activeTab === 'orders' ? 'Pedidos' :
                activeTab === 'customers' ? 'Clientes & Leads' :
+               activeTab === 'whatsapp' ? 'WhatsApp (Baileys)' :
                activeTab === 'sms' ? 'Lembretes SMS (3x/dia)' :
                activeTab === 'tables' ? 'Mesas & QR Codes' :
                activeTab === 'categories' ? 'Categorias' :
@@ -10779,6 +10781,17 @@ export default function Admin() {
             </button>
           )}
           {!isCaixaUser && (
+            <button type="button"
+              onClick={() => {
+                setActiveTab('whatsapp');
+                setIsMobileNavOpen(false);
+              }}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-colors cursor-pointer font-medium text-sm ${activeTab === 'whatsapp' ? 'bg-emerald-600 text-white' : 'hover:bg-stone-800'}`}
+            >
+              <MessageCircle className="w-5 h-5" /> WhatsApp (Baileys)
+            </button>
+          )}
+          {!isCaixaUser && (
             <button type="button" 
               onClick={() => {
                 setActiveTab('sms');
@@ -10977,6 +10990,7 @@ export default function Admin() {
         {activeTab === 'tv' && !isCaixaUser && <TvManagerTab />}
         {activeTab === 'settings' && !isCaixaUser && isMaster && renderSettings()}
         {activeTab === 'users' && !isCaixaUser && isMaster && renderUsers()}
+        {activeTab === 'whatsapp' && (isAdminOrMaster || isCaixaUser) && <WhatsAppBaileysTab />}
         {activeTab === 'sms' && (isAdminOrMaster || isCaixaUser) && <SmsRemindersTab />}
         {activeTab === 'audit' && !isCaixaUser && isMaster && renderAuditTab()}
       </main>

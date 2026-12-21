@@ -683,10 +683,16 @@ export async function ensureTablesExist() {
     ALTER TABLE store_info ADD COLUMN IF NOT EXISTS order_window_enabled BOOLEAN DEFAULT TRUE;
     ALTER TABLE store_info ADD COLUMN IF NOT EXISTS order_window_start TEXT DEFAULT '05:30';
     ALTER TABLE store_info ADD COLUMN IF NOT EXISTS order_window_end TEXT DEFAULT '16:00';
+    ALTER TABLE store_info ADD COLUMN IF NOT EXISTS whatsapp_auto_send_enabled BOOLEAN DEFAULT TRUE;
     ALTER TABLE store_info ADD COLUMN IF NOT EXISTS updated_at BIGINT;
     ALTER TABLE categories ADD COLUMN IF NOT EXISTS updated_at BIGINT;
     ALTER TABLE categories ADD COLUMN IF NOT EXISTS manual_fields JSONB DEFAULT '[]'::jsonb;
     ALTER TABLE products ADD COLUMN IF NOT EXISTS updated_at BIGINT;
     ALTER TABLE products ADD COLUMN IF NOT EXISTS manual_fields JSONB DEFAULT '[]'::jsonb;
+    CREATE TABLE IF NOT EXISTS whatsapp_auth_keys (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at BIGINT
+    );
   `);
 }

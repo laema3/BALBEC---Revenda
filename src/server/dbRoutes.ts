@@ -11,6 +11,15 @@ import { cleanProductDescription } from '../constants';
 import { printOrderToNetworkPrinter } from './printerRoutes';
 import { queueOrderForAgent } from './printerAgentRoutes';
 import { getOrderWindowStatus } from '../utils/scheduleHelper';
+import { dispatchOrderWhatsAppAsync, sendWhatsAppMessage, getWhatsAppStatus } from './whatsappBaileys';
+import {
+  buildOrderCreatedWhatsAppMessage,
+  buildOrderStatusWhatsAppMessage,
+  buildPaymentConfirmedWhatsAppMessage,
+  buildReminder90MinWhatsAppMessage,
+  buildScheduledReminderWhatsAppMessage,
+  buildFrozen48hWhatsAppMessage,
+} from './whatsappMessages';
 import { createPixPayment, checkPixStatus, confirmPixPayment, processCardPayment } from './mercadoPagoService';
 import { exportOrderToBlueFocusSoap, parseBlueFocusExportConfig } from './bluefocusOrderExporter';
 import { buildBalbecDocumentationPdf } from '../utils/generateBalbecPdf';
@@ -142,6 +151,7 @@ const DEFAULT_STORE_INFO = {
   smsReminderTime2: '12:00',
   smsReminderTime3: '15:00',
   smsRemindersEnabled: true,
+  whatsappAutoSendEnabled: true,
   autoSmsWebhookUrl: '',
   autoSmsApiKey: '',
   blueFocusExportConfig: '{}',
@@ -150,6 +160,11 @@ const DEFAULT_STORE_INFO = {
 export function sanitizeStoreInfoPrinters(info: any) {
   if (!info) return info;
   info.paymentConditionsEnabled = info.paymentConditionsEnabled === true;
+  if (info.whatsappAutoSendEnabled === undefined || info.whatsappAutoSendEnabled === null) {
+    info.whatsappAutoSendEnabled = true;
+  } else {
+    info.whatsappAutoSendEnabled = Boolean(info.whatsappAutoSendEnabled);
+  }
   if (info.orderWindowEnabled === undefined || info.orderWindowEnabled === null) {
     info.orderWindowEnabled = true;
   } else {
@@ -1108,6 +1123,10 @@ export function getMemProductsList() {
 
 export function getMemCustomersList() {
   return memCustomers || [];
+}
+
+export function getMemUsersList() {
+  return memUsers || [];
 }
 
 const parseDbBool = (primary: any, secondary: any, defaultVal = true): boolean => {
@@ -3316,6 +3335,21 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
       time: Date.now()
     };
 
+    const dispatchCreatedWhatsApp = () => {
+      if (newOrder.status === 'pending' && newOrder.customerPhone) {
+        const awaitingFinancial = requiresOrderPaymentConfirmationServer(newOrder);
+        const waMsg = buildOrderCreatedWhatsAppMessage(newOrder, awaitingFinancial);
+        dispatchOrderWhatsAppAsync({
+          phone: newOrder.customerPhone,
+          message: waMsg.text,
+          orderId: newOrder.id,
+          customerName: newOrder.customerName,
+          eventType: awaitingFinancial ? 'pedido_recebido_financeiro' : 'pedido_recebido',
+          dedupKey: `created_${newOrder.id}`,
+        });
+      }
+    };
+
     if (isDatabaseConfigured()) {
       try {
         console.log(`[DB Order] Tentando salvar pedido #${orderForDb.id} no PostgreSQL...`);
@@ -3326,6 +3360,7 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
           }).returning();
         });
         broadcastSSE(createdSsePayload);
+        dispatchCreatedWhatsApp();
         void triggerServerAutoExportBlueFocus(newOrder, 'on_create');
         if (result && result.length > 0) {
           console.log(`[DB Order] SUCESSO: Pedido #${orderForDb.id} persistido definitivamente no PostgreSQL.`);
@@ -3337,11 +3372,13 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
       } catch (error: any) {
         console.error(`[CRITICAL] FALHA DEFINITIVA ao salvar pedido #${orderForDb.id} no PostgreSQL:`, error?.message || error);
         broadcastSSE(createdSsePayload);
+        dispatchCreatedWhatsApp();
         void triggerServerAutoExportBlueFocus(newOrder, 'on_create');
         return newOrder;
       }
     }
     broadcastSSE(createdSsePayload);
+    dispatchCreatedWhatsApp();
     void triggerServerAutoExportBlueFocus(newOrder, 'on_create');
     return newOrder;
     };
@@ -3480,6 +3517,7 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
       matchedOrder = memOrders.find(o => String(o.id).endsWith(targetId) || targetId.endsWith(String(o.id)));
     }
     const resolvedId = matchedOrder ? String(matchedOrder.id).trim() : targetId;
+    const previousStatus = matchedOrder?.status ? String(matchedOrder.status).trim() : undefined;
 
     // Medida de segurança: voltar status de um pedido já avançado (ou reabrir cancelado / cancelar entregue) exige senha Master
     if (matchedOrder && data.status && isOrderStatusRollbackServer(matchedOrder.status, data.status)) {
@@ -3587,6 +3625,19 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
           body: `Pedido #${String(resolvedId).slice(-4)} (${orderData.customerName || 'Cliente'})\nNovo Status: ${label}\nTelefone: ${orderData.customerPhone || 'Não informado'}`
         }).catch(() => {});
       } catch (ntfyErr) {}
+    }
+
+    // Disparo automático via WhatsApp (Baileys) — espelha exatamente as notificações de status do cliente
+    if (data.status && data.status !== 'pending' && data.status !== previousStatus && orderData.customerPhone) {
+      const waStatusMsg = buildOrderStatusWhatsAppMessage(orderData, data.status);
+      dispatchOrderWhatsAppAsync({
+        phone: orderData.customerPhone,
+        message: waStatusMsg.text,
+        orderId: resolvedId,
+        customerName: orderData.customerName,
+        eventType: `status_${data.status}`,
+        dedupKey: `status_${resolvedId}_${data.status}`,
+      });
     }
 
     // Disparo automático via Webhook se configurado
@@ -3818,6 +3869,19 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
             })
           }).catch(() => {});
         } catch (whErr) {}
+      }
+
+      // Disparo automático via WhatsApp (Baileys) — confirmação de pagamento pelo financeiro
+      if (updatedOrder.customerPhone) {
+        const waPayMsg = buildPaymentConfirmedWhatsAppMessage(updatedOrder, isPartial50Order, formattedPaid);
+        dispatchOrderWhatsAppAsync({
+          phone: updatedOrder.customerPhone,
+          message: waPayMsg.text,
+          orderId: resolvedId,
+          customerName: customerFirstName,
+          eventType: 'pagamento_confirmado',
+          dedupKey: `payconf_${resolvedId}`,
+        });
       }
 
       broadcastSSE({
@@ -4242,6 +4306,9 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
       if (body.orderWindowEnd !== undefined) {
         const e = String(body.orderWindowEnd).trim();
         sanitized.orderWindowEnd = /^\d{1,2}:\d{2}$/.test(e) ? e : '16:00';
+      }
+      if (body.whatsappAutoSendEnabled !== undefined) {
+        sanitized.whatsappAutoSendEnabled = Boolean(body.whatsappAutoSendEnabled);
       }
       if (body.printerCutMode !== undefined) sanitized.printerCutMode = String(body.printerCutMode);
       if (body.printerCopies !== undefined) sanitized.printerCopies = Number(body.printerCopies) || 1;
@@ -7073,6 +7140,17 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
                     message: `Faltam menos de ${advanceMinutes} minutos para a retirada do seu Pedido #${String(order.id).slice(-4)} agendado para às ${order.scheduledTime || '09:00'}. Nossa equipe já iniciou a preparação!`,
                     time: Date.now()
                   });
+                  if (order.customerPhone) {
+                    const wa90Msg = buildReminder90MinWhatsAppMessage(order, advanceMinutes);
+                    dispatchOrderWhatsAppAsync({
+                      phone: order.customerPhone,
+                      message: wa90Msg.text,
+                      orderId: order.id,
+                      customerName: order.customerName,
+                      eventType: 'lembrete_90min',
+                      dedupKey: `rem90_${order.id}`,
+                    });
+                  }
                 }
               }
             } catch (e) {}
@@ -7215,9 +7293,26 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
       }
     }
 
+    let whatsappSent = false;
+    let whatsappError: string | null = null;
+    if (getWhatsAppStatus().isConnected && testReminder.customerPhone) {
+      const waTestRes = await sendWhatsAppMessage({
+        phone: testReminder.customerPhone,
+        message: testReminder.message,
+        orderId: testReminder.orderId,
+        customerName: testReminder.customerName,
+        eventType: 'teste_lembrete',
+        bypassAutoToggle: true,
+      });
+      whatsappSent = waTestRes.success;
+      if (!waTestRes.success) whatsappError = waTestRes.error || 'Falha ao enviar pelo WhatsApp';
+    }
+
     res.json({
       success: true,
       reminder: testReminder,
+      whatsappSent,
+      whatsappError,
       webhookTested: !!memStoreInfo.autoSmsWebhookUrl,
       webhookResponseStatus,
       webhookResponseBody,
@@ -7339,6 +7434,17 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
                   time: Date.now()
                 });
 
+                // Disparo automático via WhatsApp (Baileys) — Lembrete diário de agendamento (3x/dia)
+                const waSchedMsg = buildScheduledReminderWhatsAppMessage(order, displayDateBR);
+                dispatchOrderWhatsAppAsync({
+                  phone: order.customerPhone,
+                  message: waSchedMsg.text,
+                  orderId: order.id,
+                  customerName: order.customerName,
+                  eventType: `lembrete_agendamento_${slot}`,
+                  dedupKey: reminderKey,
+                });
+
                 // Disparo Automático NTFY (Estilo NTFY 100% gratuito e sem esquecimento)
                 if (memStoreInfo.ntfyEnabled !== false) {
                   const topic = String(memStoreInfo.ntfyTopic || 'balbecrevenda_pedidos').trim();
@@ -7447,6 +7553,17 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
                   message: reminder.message,
                   shortMessage: `Olá ${clientFirstName}! Prazo de até 48h, podendo adiantar. Se ficar pronto antes, avisaremos você!`,
                   time: Date.now()
+                });
+
+                // Disparo automático via WhatsApp (Baileys) — Aviso periódico de congelados 48h (3x/dia)
+                const waFrozenMsg = buildFrozen48hWhatsAppMessage(order);
+                dispatchOrderWhatsAppAsync({
+                  phone: order.customerPhone,
+                  message: waFrozenMsg.text,
+                  orderId: order.id,
+                  customerName: order.customerName,
+                  eventType: `aviso_congelados_48h_${slot}`,
+                  dedupKey: reminderKey,
                 });
 
                 // Disparo Automático NTFY (Push no celular)

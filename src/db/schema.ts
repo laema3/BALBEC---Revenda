@@ -245,6 +245,7 @@ export const storeInfo = pgTable('store_info', {
   smsReminderTime2: text('sms_reminder_time_2').default('12:00'),
   smsReminderTime3: text('sms_reminder_time_3').default('15:00'),
   smsRemindersEnabled: boolean('sms_reminders_enabled').default(true),
+  whatsappAutoSendEnabled: boolean('whatsapp_auto_send_enabled').default(true),
   autoSmsWebhookUrl: text('auto_sms_webhook_url').default(''),
   autoSmsApiKey: text('auto_sms_api_key').default(''),
   orderSoundEnabled: boolean('order_sound_enabled').default(true),

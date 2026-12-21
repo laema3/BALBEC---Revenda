@@ -4,10 +4,12 @@ import axios from "axios";
 import { XMLParser, XMLBuilder } from "fast-xml-parser";
 import dotenv from "dotenv";
 import compression from "compression";
-import { setupDatabaseRoutes, hydrateFromPostgres, getMemStoreInfo, getMemOrderById, getMemOrdersList, getMemProductsList, getMemCustomersList, broadcastSSE, markOrderAsPrintedOnServer, markOrderBlueFocusExportedOnServer } from "./src/server/dbRoutes";
+import { setupDatabaseRoutes, hydrateFromPostgres, getMemStoreInfo, getMemOrderById, getMemOrdersList, getMemProductsList, getMemCustomersList, getMemUsersList, broadcastSSE, markOrderAsPrintedOnServer, markOrderBlueFocusExportedOnServer } from "./src/server/dbRoutes";
 import { exportOrderToBlueFocusSoap, parseBlueFocusExportConfig, upsertBlueFocusProductFiscalCache } from "./src/server/bluefocusOrderExporter";
 import { setupPrinterRoutes } from "./src/server/printerRoutes";
 import { setupPrinterAgentRoutes } from "./src/server/printerAgentRoutes";
+import { setupWhatsAppRoutes } from "./src/server/whatsappRoutes";
+import { initWhatsAppAutoConnect } from "./src/server/whatsappBaileys";
 import { ensureTablesExist, testDatabaseConnection } from "./src/db/index";
 import { cleanProductDescription } from "./src/constants";
 
@@ -114,6 +116,7 @@ try {
     },
     getMemOrdersList
   );
+  setupWhatsAppRoutes(app, getMemUsersList);
 } catch (err) {
   console.error("Erro ao registrar rotas do DB:", err);
 }
@@ -1291,6 +1294,10 @@ xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
         console.log("[DB] Estado da loja, catálogo e cadastros hidratados com sucesso do PostgreSQL / Supabase.");
       } catch (dbInitErr) {
         console.error("[DB] Aviso na inicialização do banco de dados:", dbInitErr);
+      } finally {
+        initWhatsAppAutoConnect(getMemStoreInfo, broadcastSSE).catch((waErr) => {
+          console.warn("[WhatsApp Baileys] Aviso ao auto-conectar na inicialização:", waErr?.message || waErr);
+        });
       }
     })();
   }
