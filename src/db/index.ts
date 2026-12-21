@@ -521,6 +521,9 @@ export async function ensureTablesExist() {
       online_payment_secret_key TEXT DEFAULT '',
       payment_conditions_enabled BOOLEAN DEFAULT FALSE,
       show_system_intro_button BOOLEAN DEFAULT TRUE,
+      order_window_enabled BOOLEAN DEFAULT TRUE,
+      order_window_start TEXT DEFAULT '05:30',
+      order_window_end TEXT DEFAULT '16:00',
       updated_at BIGINT
     );
 
@@ -677,6 +680,9 @@ export async function ensureTablesExist() {
     ALTER TABLE store_info ADD COLUMN IF NOT EXISTS balcao_printer_enabled BOOLEAN DEFAULT TRUE;
     ALTER TABLE store_info ADD COLUMN IF NOT EXISTS balcao_printer_name TEXT DEFAULT 'BALCAO';
     ALTER TABLE store_info ADD COLUMN IF NOT EXISTS balcao_printer_mode TEXT DEFAULT 'network';
+    ALTER TABLE store_info ADD COLUMN IF NOT EXISTS order_window_enabled BOOLEAN DEFAULT TRUE;
+    ALTER TABLE store_info ADD COLUMN IF NOT EXISTS order_window_start TEXT DEFAULT '05:30';
+    ALTER TABLE store_info ADD COLUMN IF NOT EXISTS order_window_end TEXT DEFAULT '16:00';
     ALTER TABLE store_info ADD COLUMN IF NOT EXISTS updated_at BIGINT;
     ALTER TABLE categories ADD COLUMN IF NOT EXISTS updated_at BIGINT;
     ALTER TABLE categories ADD COLUMN IF NOT EXISTS manual_fields JSONB DEFAULT '[]'::jsonb;

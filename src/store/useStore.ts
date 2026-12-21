@@ -428,6 +428,9 @@ export interface StoreInfo {
   balcaoPrinterEnabled?: boolean;
   balcaoPrinterName?: string;
   balcaoPrinterMode?: 'usb' | 'network';
+  orderWindowEnabled?: boolean;
+  orderWindowStart?: string;
+  orderWindowEnd?: string;
   mercadoPagoEnabled?: boolean;
   mercadoPagoAccessToken?: string;
   mercadoPagoPublicKey?: string;
@@ -717,6 +720,9 @@ export const defaultStoreInfo: StoreInfo = {
   balcaoPrinterEnabled: true,
   balcaoPrinterName: 'BALCAO',
   balcaoPrinterMode: 'network',
+  orderWindowEnabled: true,
+  orderWindowStart: '05:30',
+  orderWindowEnd: '16:00',
   deliveryScheduleEnabled: true,
   deliveryScheduleSlots: ['09:00', '09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30', '13:00', '13:30', '14:00', '14:30', '15:00', '15:30', '16:00', '16:30', '17:00', '17:30', '18:00', '18:30', '19:00', '19:30'],
   scheduleIntervalMinutes: 30,
@@ -2178,9 +2184,21 @@ export const useStore = create<StoreState>((set, get) => ({
             }).catch(e => console.warn('Error auto-saving customer from order:', e));
           }
         }
+      } else if (res.status === 403) {
+        let errMessage = 'Pedidos bloqueados fora do horário permitido.';
+        try {
+          const errPayload = await res.json();
+          if (errPayload?.error) errMessage = String(errPayload.error);
+        } catch {}
+        const blockedErr: any = new Error(errMessage);
+        blockedErr.isBusinessRuleError = true;
+        throw blockedErr;
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('Erro ao salvar pedido:', error);
+      if (error?.isBusinessRuleError) {
+        throw error;
+      }
     }
 
     return createdOrder;

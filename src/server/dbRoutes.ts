@@ -10,6 +10,7 @@ import { registerAiRoutes } from './aiAssistant';
 import { cleanProductDescription } from '../constants';
 import { printOrderToNetworkPrinter } from './printerRoutes';
 import { queueOrderForAgent } from './printerAgentRoutes';
+import { getOrderWindowStatus } from '../utils/scheduleHelper';
 import { createPixPayment, checkPixStatus, confirmPixPayment, processCardPayment } from './mercadoPagoService';
 import { exportOrderToBlueFocusSoap, parseBlueFocusExportConfig } from './bluefocusOrderExporter';
 import { buildBalbecDocumentationPdf } from '../utils/generateBalbecPdf';
@@ -125,6 +126,9 @@ const DEFAULT_STORE_INFO = {
   balcaoPrinterEnabled: true,
   balcaoPrinterName: 'BALCAO',
   balcaoPrinterMode: 'network',
+  orderWindowEnabled: true,
+  orderWindowStart: '05:30',
+  orderWindowEnd: '16:00',
   mercadoPagoEnabled: true,
   mercadoPagoAccessToken: '',
   mercadoPagoPublicKey: '',
@@ -146,6 +150,17 @@ const DEFAULT_STORE_INFO = {
 export function sanitizeStoreInfoPrinters(info: any) {
   if (!info) return info;
   info.paymentConditionsEnabled = info.paymentConditionsEnabled === true;
+  if (info.orderWindowEnabled === undefined || info.orderWindowEnabled === null) {
+    info.orderWindowEnabled = true;
+  } else {
+    info.orderWindowEnabled = Boolean(info.orderWindowEnabled);
+  }
+  if (!info.orderWindowStart || !/^\d{1,2}:\d{2}$/.test(String(info.orderWindowStart).trim())) {
+    info.orderWindowStart = '05:30';
+  }
+  if (!info.orderWindowEnd || !/^\d{1,2}:\d{2}$/.test(String(info.orderWindowEnd).trim())) {
+    info.orderWindowEnd = '16:00';
+  }
   if (!info.networkPrinterIp || info.networkPrinterIp === '192.168.1.200' || info.networkPrinterIp === '192.168.0.90' || info.networkPrinterIp.trim() === '') {
     info.networkPrinterIp = '192.168.0.171';
   }
@@ -1081,6 +1096,10 @@ export function getMemOrderById(orderId: string) {
     matched = memOrders.find(o => String(o.id).endsWith(targetId) || targetId.endsWith(String(o.id)));
   }
   return matched || null;
+}
+
+export function getMemOrdersList() {
+  return memOrders || [];
 }
 
 export function getMemProductsList() {
@@ -3341,7 +3360,18 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
 
   app.post('/api/db/orders', async (req: Request, res: Response) => {
     try {
-      const created = await createOrderInternal(req.body || {});
+      const body = req.body || {};
+      const orderWindow = getOrderWindowStatus(memStoreInfo);
+      if (!orderWindow.isAllowed && !body.bypassOrderWindow) {
+        return res.status(403).json({
+          error: orderWindow.message,
+          code: 'OUTSIDE_ORDER_WINDOW',
+          orderWindowStart: orderWindow.start,
+          orderWindowEnd: orderWindow.end,
+          currentTime: orderWindow.currentTimeString
+        });
+      }
+      const created = await createOrderInternal(body);
       return res.json(created);
     } catch (err: any) {
       return res.status(500).json({ error: err?.message || 'Erro ao criar pedido' });
@@ -4204,6 +4234,15 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
       if (body.balcaoPrinterEnabled !== undefined) sanitized.balcaoPrinterEnabled = Boolean(body.balcaoPrinterEnabled);
       if (body.balcaoPrinterName !== undefined) sanitized.balcaoPrinterName = String(body.balcaoPrinterName).trim() || 'BALCAO';
       if (body.balcaoPrinterMode !== undefined) sanitized.balcaoPrinterMode = body.balcaoPrinterMode === 'network' ? 'network' : 'usb';
+      if (body.orderWindowEnabled !== undefined) sanitized.orderWindowEnabled = Boolean(body.orderWindowEnabled);
+      if (body.orderWindowStart !== undefined) {
+        const s = String(body.orderWindowStart).trim();
+        sanitized.orderWindowStart = /^\d{1,2}:\d{2}$/.test(s) ? s : '05:30';
+      }
+      if (body.orderWindowEnd !== undefined) {
+        const e = String(body.orderWindowEnd).trim();
+        sanitized.orderWindowEnd = /^\d{1,2}:\d{2}$/.test(e) ? e : '16:00';
+      }
       if (body.printerCutMode !== undefined) sanitized.printerCutMode = String(body.printerCutMode);
       if (body.printerCopies !== undefined) sanitized.printerCopies = Number(body.printerCopies) || 1;
       if (body.totemPrinterCutMode !== undefined) sanitized.totemPrinterCutMode = String(body.totemPrinterCutMode);

@@ -89,7 +89,7 @@ import {
 } from 'lucide-react';
 import { getCurrentPosition } from '../utils/geolocation';
 import { sendNtfyNotification } from '../utils/ntfy';
-import { parseWeeklySchedule, DaySchedule, formatWeeklyScheduleSummary, getStoreCurrentStatus, DEFAULT_WEEKLY_SCHEDULE, getEffectivePickupTimestamp, getOrderDateInfo, DayTheme, getDayTheme, ALL_DAYS_THEME, generateScheduleTimeSlots, parseSlotCapacities, parseScheduleSlots } from '../utils/scheduleHelper';
+import { parseWeeklySchedule, DaySchedule, formatWeeklyScheduleSummary, getStoreCurrentStatus, getOrderWindowStatus, DEFAULT_WEEKLY_SCHEDULE, getEffectivePickupTimestamp, getOrderDateInfo, DayTheme, getDayTheme, ALL_DAYS_THEME, generateScheduleTimeSlots, parseSlotCapacities, parseScheduleSlots } from '../utils/scheduleHelper';
 import { AiAssistantModal } from '../components/AiAssistantModal';
 import { AdminSettingsCollapsible } from '../components/AdminSettingsCollapsible';
 import { CaixaPrinterStationCard } from '../components/CaixaPrinterStationCard';
@@ -897,6 +897,11 @@ export default function Admin() {
   const [aiAgentAntiRepeatState, setAiAgentAntiRepeatState] = useState<boolean>(storeInfo.aiAgentAntiRepeat !== false);
   const [isAiTestModalOpen, setIsAiTestModalOpen] = useState(false);
 
+  // Limite de Horário Permitido para Envio de Pedidos (padrão 05:30 às 16:00)
+  const [orderWindowEnabledState, setOrderWindowEnabledState] = useState<boolean>(storeInfo.orderWindowEnabled !== false);
+  const [orderWindowStartState, setOrderWindowStartState] = useState<string>(storeInfo.orderWindowStart || '05:30');
+  const [orderWindowEndState, setOrderWindowEndState] = useState<string>(storeInfo.orderWindowEnd || '16:00');
+
   // In-Store Presence Security (GPS Geolocation & Desk PIN Code)
   const [inStoreGpsValidationState, setInStoreGpsValidationState] = useState<boolean>(storeInfo.inStoreGpsValidation || false);
   const [inStoreLatitudeState, setInStoreLatitudeState] = useState<number>(storeInfo.inStoreLatitude ?? -19.7478);
@@ -1121,6 +1126,9 @@ export default function Admin() {
     setIsMaintenanceState(storeInfo.isMaintenance || false);
     if (storeInfo.weeklySchedule) setWeeklyScheduleState(parseWeeklySchedule(storeInfo.weeklySchedule));
     if (storeInfo.autoOpenClose !== undefined) setAutoOpenCloseState(storeInfo.autoOpenClose !== false);
+    if (storeInfo.orderWindowEnabled !== undefined) setOrderWindowEnabledState(storeInfo.orderWindowEnabled !== false);
+    if (storeInfo.orderWindowStart !== undefined) setOrderWindowStartState(storeInfo.orderWindowStart || '05:30');
+    if (storeInfo.orderWindowEnd !== undefined) setOrderWindowEndState(storeInfo.orderWindowEnd || '16:00');
     if (storeInfo.closedMessage !== undefined) setClosedMessageState(storeInfo.closedMessage);
     if (storeInfo.aiAgentEnabled !== undefined) setAiAgentEnabledState(storeInfo.aiAgentEnabled);
     if (storeInfo.aiAgentName) setAiAgentNameState(storeInfo.aiAgentName);
@@ -1201,7 +1209,10 @@ export default function Admin() {
     storeInfo.salgadoPrepFritoEnabled,
     storeInfo.salgadoPrepAssadoEnabled,
     storeInfo.salgadoPrepFritoCongeladoEnabled,
-    storeInfo.salgadoPrepAssadoCongeladoEnabled
+    storeInfo.salgadoPrepAssadoCongeladoEnabled,
+    storeInfo.orderWindowEnabled,
+    storeInfo.orderWindowStart,
+    storeInfo.orderWindowEnd
   ]);
   const [productImagePreview, setProductImagePreview] = useState('');
   
@@ -3038,6 +3049,9 @@ export default function Admin() {
       balcaoPrinterEnabled: storeInfo.balcaoPrinterEnabled !== false,
       balcaoPrinterName: storeInfo.balcaoPrinterName || 'BALCAO',
       balcaoPrinterMode: (storeInfo.balcaoPrinterMode === 'usb' ? 'usb' : 'network') as 'usb' | 'network',
+      orderWindowEnabled: orderWindowEnabledState,
+      orderWindowStart: orderWindowStartState || '05:30',
+      orderWindowEnd: orderWindowEndState || '16:00',
       mercadoPagoEnabled: mercadoPagoEnabledState,
       mercadoPagoAccessToken: mercadoPagoAccessTokenState.trim(),
       mercadoPagoPublicKey: mercadoPagoPublicKeyState.trim(),
@@ -3134,13 +3148,16 @@ export default function Admin() {
       await updateStoreInfo({
         weeklySchedule: JSON.stringify(weeklyScheduleState),
         autoOpenClose: autoOpenCloseState,
+        orderWindowEnabled: orderWindowEnabledState,
+        orderWindowStart: orderWindowStartState || '05:30',
+        orderWindowEnd: orderWindowEndState || '16:00',
         closedMessage: closedMessageState || storeInfo.closedMessage,
         hours: formatWeeklyScheduleSummary(weeklyScheduleState) || storeInfo.hours
       });
       setConfirmModal({
         isOpen: true,
         title: 'Horários Salvos com Sucesso!',
-        message: 'A escala semanal de horários foi gravada no banco de dados e sincronizada em tempo real com todos os computadores, celulares e totens.',
+        message: 'A escala semanal e o limite de horário para pedidos foram gravados e sincronizados em tempo real.',
         onConfirm: () => setConfirmModal(null)
       });
     } catch (err) {
@@ -3149,6 +3166,37 @@ export default function Admin() {
         isOpen: true,
         title: 'Erro ao Salvar',
         message: 'Não foi possível salvar os horários. Verifique sua conexão.',
+        onConfirm: () => setConfirmModal(null)
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDirectSaveOrderWindow = async () => {
+    setIsSaving(true);
+    try {
+      const startVal = /^\d{2}:\d{2}$/.test(orderWindowStartState) ? orderWindowStartState : '05:30';
+      const endVal = /^\d{2}:\d{2}$/.test(orderWindowEndState) ? orderWindowEndState : '16:00';
+      await updateStoreInfo({
+        orderWindowEnabled: orderWindowEnabledState,
+        orderWindowStart: startVal,
+        orderWindowEnd: endVal,
+      });
+      setConfirmModal({
+        isOpen: true,
+        title: 'Horário de Pedidos Salvo!',
+        message: orderWindowEnabledState
+          ? `Os clientes poderão enviar pedidos apenas entre ${startVal} e ${endVal} (horário de Brasília). Fora desse horário, novos pedidos ficam bloqueados automaticamente.`
+          : 'O limite de horário para envio de pedidos foi desativado. Os clientes podem fazer pedidos conforme o status da loja.',
+        onConfirm: () => setConfirmModal(null)
+      });
+    } catch (err) {
+      console.error('Erro ao salvar limite de horário de pedidos:', err);
+      setConfirmModal({
+        isOpen: true,
+        title: 'Erro ao Salvar',
+        message: 'Não foi possível salvar o limite de horário para pedidos. Verifique sua conexão.',
         onConfirm: () => setConfirmModal(null)
       });
     } finally {
@@ -8779,6 +8827,129 @@ export default function Admin() {
                 </a>
               </div>
             </div>
+          </div>
+
+          {/* Seção: Limite de Horário para Fazer Pedidos */}
+          <div className="pt-6 border-t">
+            {(() => {
+              const liveWindow = getOrderWindowStatus({
+                orderWindowEnabled: orderWindowEnabledState,
+                orderWindowStart: orderWindowStartState,
+                orderWindowEnd: orderWindowEndState,
+              });
+              return (
+                <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 sm:p-5 space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-base sm:text-lg font-bold text-stone-800 flex items-center gap-2">
+                        <Clock className="w-5 h-5 text-amber-600" />
+                        Limite de Horário para Fazer Pedidos
+                      </h3>
+                      <p className="text-xs text-stone-600 mt-0.5">
+                        Impede que clientes enviem pedidos (ou disparem impressões) fora do horário permitido. Fora dessa faixa, o cardápio fica em modo apenas visualização.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span
+                        className={`text-xs font-bold px-3 py-1.5 rounded-full flex items-center gap-1.5 border ${
+                          !orderWindowEnabledState
+                            ? 'bg-stone-100 text-stone-700 border-stone-300'
+                            : liveWindow.isAllowed
+                            ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                            : 'bg-red-100 text-red-800 border-red-300'
+                        }`}
+                      >
+                        <span
+                          className={`w-2 h-2 rounded-full ${
+                            !orderWindowEnabledState
+                              ? 'bg-stone-400'
+                              : liveWindow.isAllowed
+                              ? 'bg-emerald-500 animate-pulse'
+                              : 'bg-red-500'
+                          }`}
+                        />
+                        {!orderWindowEnabledState
+                          ? 'Sem limite ativo'
+                          : liveWindow.isAllowed
+                          ? `Liberado Agora (${liveWindow.currentTimeString})`
+                          : `Bloqueado Agora (${liveWindow.currentTimeString})`}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Ativar / Desativar bloqueio por horário */}
+                  <label className="flex items-center justify-between bg-white px-4 py-3 rounded-xl border border-amber-200/80 cursor-pointer">
+                    <div>
+                      <div className="text-sm font-bold text-stone-800">
+                        Restringir envio de pedidos ao horário abaixo
+                      </div>
+                      <p className="text-xs text-stone-500 mt-0.5">
+                        Proteção ativa tanto no cardápio quanto no servidor (bloqueia qualquer tentativa fora da faixa).
+                      </p>
+                    </div>
+                    <div className="relative shrink-0 ml-4">
+                      <input
+                        type="checkbox"
+                        checked={orderWindowEnabledState}
+                        onChange={(e) => setOrderWindowEnabledState(e.target.checked)}
+                        className="sr-only peer"
+                      />
+                      <div className="w-11 h-6 bg-stone-300 rounded-full peer peer-checked:bg-amber-600 transition-colors after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
+                    </div>
+                  </label>
+
+                  {/* Campos de Início e Fim */}
+                  <div className={`grid grid-cols-1 sm:grid-cols-2 gap-3 transition-opacity ${orderWindowEnabledState ? 'opacity-100' : 'opacity-50 pointer-events-none'}`}>
+                    <div className="bg-white p-3.5 rounded-xl border border-stone-200">
+                      <label className="block text-xs font-bold text-stone-700 mb-1.5">
+                        Início dos Pedidos (Manhã)
+                      </label>
+                      <input
+                        type="time"
+                        value={orderWindowStartState}
+                        onChange={(e) => setOrderWindowStartState(e.target.value)}
+                        className="w-full px-3 py-2 text-base font-bold text-stone-900 bg-stone-50 border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      />
+                    </div>
+                    <div className="bg-white p-3.5 rounded-xl border border-stone-200">
+                      <label className="block text-xs font-bold text-stone-700 mb-1.5">
+                        Encerramento dos Pedidos (Tarde)
+                      </label>
+                      <input
+                        type="time"
+                        value={orderWindowEndState}
+                        onChange={(e) => setOrderWindowEndState(e.target.value)}
+                        className="w-full px-3 py-2 text-base font-bold text-stone-900 bg-stone-50 border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Ações rápidas */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOrderWindowEnabledState(true);
+                        setOrderWindowStartState('05:30');
+                        setOrderWindowEndState('16:00');
+                      }}
+                      className="text-xs font-semibold text-stone-600 hover:text-stone-900 bg-white hover:bg-stone-100 border border-stone-300 px-3 py-2 rounded-xl transition-colors"
+                    >
+                      Restaurar Padrão (05:30 às 16:00)
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={handleDirectSaveOrderWindow}
+                      className="text-xs sm:text-sm font-bold text-white bg-amber-600 hover:bg-amber-700 disabled:opacity-50 px-4 py-2 rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
+                    >
+                      <Save className="w-4 h-4" />
+                      <span>Salvar Horário de Pedidos</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           {/* Seção de Horários por Dia da Semana */}

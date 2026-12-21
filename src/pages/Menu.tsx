@@ -14,7 +14,7 @@ import { getOrderPaymentBreakdown, requiresOperatorPaymentConfirmation, sharePix
 import { sendNtfyNotification } from '../utils/ntfy';
 import { safeStorage } from '../utils/storage';
 import { AiAssistantFloatingButton } from '../components/AiAssistantFloatingButton';
-import { getStoreCurrentStatus, parseWeeklySchedule, formatWeeklyScheduleSummary, calculatePickupTime, parseSlotCapacities, getScheduleSlotsForDay, isSlotAllowedForDate, getBrazilNowDate, getMinFrozenScheduleDateKey, isDateAllowedForFrozenOrder, getAvailableScheduleDays } from '../utils/scheduleHelper';
+import { getStoreCurrentStatus, getOrderWindowStatus, parseWeeklySchedule, formatWeeklyScheduleSummary, calculatePickupTime, parseSlotCapacities, getScheduleSlotsForDay, isSlotAllowedForDate, getBrazilNowDate, getMinFrozenScheduleDateKey, isDateAllowedForFrozenOrder, getAvailableScheduleDays } from '../utils/scheduleHelper';
 import { CustomerOrderTrackerModal } from '../components/CustomerOrderTrackerModal';
 import { BestSellersCarousel, BestSellerEntry } from '../components/BestSellersCarousel';
 import { PwaInstallNavButton } from '../components/PwaInstallNavButton';
@@ -444,6 +444,19 @@ export default function Menu() {
   const hasInStoreCategories = channelCategoryCounts.instore > 0;
   const hasKioskCategories = channelCategoryCounts.kiosk > 0;
 
+  const [orderWindowClockTick, setOrderWindowClockTick] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setOrderWindowClockTick((t) => t + 1);
+    }, 30000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const orderWindowStatus = useMemo(
+    () => getOrderWindowStatus(storeInfo),
+    [storeInfo.orderWindowEnabled, storeInfo.orderWindowStart, storeInfo.orderWindowEnd, orderWindowClockTick]
+  );
+
   const currentStatus = getStoreCurrentStatus(
     storeInfo.weeklySchedule,
     storeInfo.isOpen !== false,
@@ -452,7 +465,7 @@ export default function Menu() {
   );
 
   // Consumo na Loja e Atendimento Totem ficam abertos conforme horário automático ou abertura manual do lojista
-  const isPhysicalStoreOpen = currentStatus.isOpenNow;
+  const isPhysicalStoreOpen = currentStatus.isOpenNow && orderWindowStatus.isAllowed;
   const isInStoreActive = isPhysicalStoreOpen && storeInfo.inStoreEnabled !== false;
   const isKioskActive = isPhysicalStoreOpen && storeInfo.kioskEnabled !== false;
 
@@ -798,8 +811,8 @@ export default function Menu() {
   // A exigência de QR Code é restrita ao consumo presencial em loja/mesa (nunca deve bloquear pedidos no Totem)
   const requireQrCode = salesChannel === 'instore' && !selectedTableNumber && initialEntryChoice !== 'view' && storeInfo?.requireQrCodeForOrdering !== false;
   
-  //canBuy: O canal deve estar ativo e a loja aberta (ou força aberta), ou liberado por leitura de QR Code na mesa.
-  const canBuy = (isChannelActive || isQrTableScan) && (currentStatus.isOpenNow || !!storeInfo.forceOpen || isQrTableScan) && (!requireQrCode || isQrValidated);
+  //canBuy: Respeita a janela de horário de pedidos + canal ativo + loja aberta (ou QR Code na mesa).
+  const canBuy = orderWindowStatus.isAllowed && (isChannelActive || isQrTableScan) && (currentStatus.isOpenNow || !!storeInfo.forceOpen || isQrTableScan) && (!requireQrCode || isQrValidated);
 
 
   useEffect(() => {
@@ -3964,6 +3977,11 @@ export default function Menu() {
     paymentDetails?: { plan?: 'integral' | 'parcial'; paidAmount?: number; remainingAmount?: number; splits?: OrderPaymentSplit[] },
     overrideTermSubCustomer?: string
   ) => {
+    const liveOrderWindow = getOrderWindowStatus(storeInfo);
+    if (!liveOrderWindow.isAllowed) {
+      setCartToastMessage(liveOrderWindow.message);
+      return;
+    }
     if (isOrderSubmittingRef.current) return;
     isOrderSubmittingRef.current = true;
     setIsSendingOrder(true);
@@ -4136,9 +4154,9 @@ export default function Menu() {
       try {
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } catch {}
-    } catch (error) {
+    } catch (error: any) {
       console.error('Erro ao finalizar pedido:', error);
-      alert('Ocorreu um erro ao enviar seu pedido. Por favor, tente novamente.');
+      setCartToastMessage(error?.message || 'Ocorreu um erro ao enviar seu pedido. Por favor, tente novamente.');
     } finally {
       isOrderSubmittingRef.current = false;
       setIsSendingOrder(false);
@@ -4147,13 +4165,19 @@ export default function Menu() {
 
   const handleCheckout = async () => {
     if (cart.length === 0 || isOrderSubmittingRef.current || isSendingOrder) return;
-    
+
+    const liveOrderWindow = getOrderWindowStatus(storeInfo);
+    if (!liveOrderWindow.isAllowed) {
+      setCartToastMessage(liveOrderWindow.message);
+      return;
+    }
+
     if (!currentStatus.isOpenNow || !canBuy) {
       if ((salesChannel === 'kiosk' || salesChannel === 'instore') && !currentStatus.isOpenNow) {
-        alert(`Desculpe, o atendimento presencial (${salesChannel === 'kiosk' ? 'Totem Autoatendimento' : 'Retirada'}) está indisponível no momento.\n${currentStatus.details}`);
+        setCartToastMessage(`Atendimento presencial indisponível no momento. ${currentStatus.details || ''}`.trim());
         return;
       }
-      alert(storeInfo.closedMessage || currentStatus.details || 'Desculpe, a loja está fechada ou o canal de atendimento selecionado está indisponível no momento.');
+      setCartToastMessage(storeInfo.closedMessage || currentStatus.details || 'Desculpe, a loja está fechada ou o canal de atendimento selecionado está indisponível no momento.');
       return;
     }
 
@@ -10129,17 +10153,19 @@ export default function Menu() {
         )}
 
         {/* Read-only viewing mode notice banner */}
-        {hasChosenChannel && !canBuy && (
+        {(!orderWindowStatus.isAllowed || (hasChosenChannel && !canBuy)) && (
           <div className="bg-amber-500 text-stone-950 font-bold text-xs sm:text-sm py-2.5 px-4 text-center flex items-center justify-center gap-2 shadow-sm border-b border-amber-600">
-            <span className="text-base">👁️</span>
+            <span className="text-base">{!orderWindowStatus.isAllowed ? '⏰' : '👁️'}</span>
             <span>
-              {!storeInfo.isOpen 
-                ? 'A loja está fechada temporariamente no painel de controle. Navegando em modo de apenas visualização.' 
-                : !currentStatus.isOpenNow
-                  ? (currentStatus.details || 'Fora do horário de atendimento da loja. Navegando em modo de apenas visualização.')
-                  : requireQrCode && !isQrValidated
-                    ? 'Cardápio em Modo Apenas Visualização. Para fazer um pedido, escaneie o QR Code na mesa do estabelecimento!'
-                    : `A modalidade ${salesChannel === 'kiosk' ? 'Autoatendimento (Totem)' : 'Retirada'} está em modo de apenas visualização.`}
+              {!orderWindowStatus.isAllowed
+                ? `Pedidos liberados somente das ${orderWindowStatus.start} às ${orderWindowStatus.end}. Fora desse horário, o cardápio fica em modo de apenas visualização.`
+                : !storeInfo.isOpen 
+                  ? 'A loja está fechada temporariamente no painel de controle. Navegando em modo de apenas visualização.' 
+                  : !currentStatus.isOpenNow
+                    ? (currentStatus.details || 'Fora do horário de atendimento da loja. Navegando em modo de apenas visualização.')
+                    : requireQrCode && !isQrValidated
+                      ? 'Cardápio em Modo Apenas Visualização. Para fazer um pedido, escaneie o QR Code na mesa do estabelecimento!'
+                      : `A modalidade ${salesChannel === 'kiosk' ? 'Autoatendimento (Totem)' : 'Retirada'} está em modo de apenas visualização.`}
             </span>
           </div>
         )}

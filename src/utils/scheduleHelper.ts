@@ -93,6 +93,89 @@ export interface StoreCurrentStatus {
   nextChangeText?: string;
 }
 
+export interface OrderWindowStatus {
+  isAllowed: boolean;
+  enabled: boolean;
+  start: string;
+  end: string;
+  currentTimeString: string;
+  message: string;
+}
+
+function normalizeTimeHHMM(raw: any, fallback: string): string {
+  const clean = String(raw || '').trim();
+  const m = clean.match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return fallback;
+  const h = Math.min(23, Math.max(0, parseInt(m[1], 10)));
+  const min = Math.min(59, Math.max(0, parseInt(m[2], 10)));
+  return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+}
+
+/**
+ * Verifica se o horário atual (fuso de Brasília) está dentro da janela permitida para fazer pedidos.
+ * Padrão configurado: 05:30 às 16:00 (editável no painel administrativo).
+ */
+export function getOrderWindowStatus(
+  config?: {
+    orderWindowEnabled?: boolean;
+    orderWindowStart?: string;
+    orderWindowEnd?: string;
+  } | null,
+  referenceDate?: Date
+): OrderWindowStatus {
+  const enabled = config?.orderWindowEnabled !== false;
+  const start = normalizeTimeHHMM(config?.orderWindowStart, '05:30');
+  const end = normalizeTimeHHMM(config?.orderWindowEnd, '16:00');
+
+  const now = referenceDate || new Date();
+  let currentHour = now.getHours();
+  let currentMinute = now.getMinutes();
+
+  try {
+    const brazilDateStr = now.toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' });
+    const brazilDate = new Date(brazilDateStr);
+    currentHour = brazilDate.getHours();
+    currentMinute = brazilDate.getMinutes();
+  } catch {
+    currentHour = now.getHours();
+    currentMinute = now.getMinutes();
+  }
+
+  const currentTimeString = `${String(currentHour).padStart(2, '0')}:${String(currentMinute).padStart(2, '0')}`;
+
+  if (!enabled) {
+    return {
+      isAllowed: true,
+      enabled: false,
+      start,
+      end,
+      currentTimeString,
+      message: 'Pedidos liberados em qualquer horário (limite desativado no painel).'
+    };
+  }
+
+  const [startH, startM] = start.split(':').map(Number);
+  const [endH, endM] = end.split(':').map(Number);
+  const startMinutes = startH * 60 + startM;
+  const endMinutes = endH * 60 + endM;
+  const nowMinutes = currentHour * 60 + currentMinute;
+
+  const isAllowed = startMinutes <= endMinutes
+    ? (nowMinutes >= startMinutes && nowMinutes <= endMinutes)
+    : (nowMinutes >= startMinutes || nowMinutes <= endMinutes);
+
+  return {
+    isAllowed,
+    enabled: true,
+    start,
+    end,
+    currentTimeString,
+    message: isAllowed
+      ? `Pedidos liberados das ${start} às ${end}.`
+      : `Os pedidos estão disponíveis apenas das ${start} às ${end}. Agora são ${currentTimeString} — volte nesse horário para fazer seu pedido!`
+  };
+}
+
 export function isWithinOperatingHours(weeklyScheduleRaw: any): boolean {
   const schedule = parseWeeklySchedule(weeklyScheduleRaw);
   const now = new Date();

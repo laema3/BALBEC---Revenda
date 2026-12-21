@@ -44,6 +44,8 @@ export interface ResolvedAgentPrinters {
 let pendingJobs: AgentPrintJob[] = [];
 let printedJobsHistory: AgentPrintJob[] = [];
 let totalPrintedByAgent = 0;
+const recoveredHandledOrderIds = new Set<string>();
+const UNPRINTED_RECOVERY_WINDOW_MS = 24 * 60 * 60 * 1000; // Recupera pedidos não impressos das últimas 24h
 
 // Estado do Agente Windows conectado
 let agentStatus: {
@@ -768,10 +770,65 @@ while ($true) {
 `;
 }
 
+function findUnprintedRecoverableOrders(ordersList: any[], storeInfo: any): any[] {
+  if (!Array.isArray(ordersList) || ordersList.length === 0) return [];
+  if (storeInfo?.autoPrintOrdersOnCaixa === false) return [];
+
+  const now = Date.now();
+  const candidates: any[] = [];
+
+  for (const order of ordersList) {
+    if (!order || !order.id) continue;
+    const orderIdStr = String(order.id).trim();
+    if (!orderIdStr || orderIdStr.startsWith('TEST-')) continue;
+
+    // Já foi impresso no banco de dados
+    if (order.isPrinted || order.printedAt || (order as any).autoPrinted90Min) continue;
+
+    // Ignora pedidos cancelados
+    const statusLower = String(order.status || '').toLowerCase();
+    if (statusLower === 'cancelled' || statusLower === 'canceled') continue;
+
+    // Apenas pedidos criados nas últimas 24 horas (evita reimprimir pedidos antigos de dias/semanas atrás)
+    const createdAt = Number(order.createdAt) || 0;
+    if (createdAt <= 0 || (now - createdAt) > UNPRINTED_RECOVERY_WINDOW_MS) continue;
+
+    // Já está na fila, no histórico ou já foi finalizado nesta execução
+    if (recoveredHandledOrderIds.has(orderIdStr)) continue;
+    if (pendingJobs.some(j => j.orderId === orderIdStr)) continue;
+    if (printedJobsHistory.some(j => j.orderId === orderIdStr)) continue;
+
+    candidates.push(order);
+  }
+
+  // Ordena do mais antigo para o mais recente para imprimir na ordem em que os clientes pediram
+  candidates.sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0));
+  return candidates.slice(0, 50);
+}
+
+function recoverUnprintedOrdersFromDb(ordersList: any[], storeInfo: any): number {
+  const toRecover = findUnprintedRecoverableOrders(ordersList, storeInfo);
+  if (toRecover.length === 0) return 0;
+
+  let recoveredCount = 0;
+  for (const order of toRecover) {
+    const queued = queueOrderForAgent(order, storeInfo);
+    if (queued) {
+      recoveredCount += 1;
+    }
+  }
+
+  if (recoveredCount > 0) {
+    console.log(`[Printer Agent Recovery] ${recoveredCount} pedido(s) não impresso(s) recuperado(s) do banco de dados para impressão automática!`);
+  }
+  return recoveredCount;
+}
+
 export function setupPrinterAgentRoutes(
   app: Express,
   getStoreInfo: () => any,
-  onOrderPrinted?: (orderId: string) => void
+  onOrderPrinted?: (orderId: string) => void,
+  getOrders?: () => any[]
 ) {
   // 1. Heartbeat do Agente Windows (enviado a cada ~2s)
   app.post('/api/printer-agent/heartbeat', (req: Request, res: Response) => {
@@ -794,10 +851,10 @@ export function setupPrinterAgentRoutes(
       lastSeen: Date.now(),
       hostname: String(hostname || agentStatus.hostname || 'Windows-Caixa'),
       ip: String(ip || req.ip || ''),
-      version: String(version || '3.0.0'),
+      version: String(version || '3.1.0'),
       targetPrinter: String(printerIp || networkPrinter || agentStatus.targetPrinter || 'CLIENTE'),
       usbPrinter: String(usbPrinter || agentStatus.usbPrinter || 'CLIENTE'),
-      networkPrinter: String(networkPrinter || printerIp || agentStatus.networkPrinter || 'BALCAO'),
+      networkPrinter: String(networkPrinter || printerIp || agentStatus.networkPrinter || 'BALCAO (192.168.0.171:9100)'),
       installedPrinters: cleanPrinters
     };
 
@@ -814,6 +871,9 @@ export function setupPrinterAgentRoutes(
     const isOnline = agentStatus.lastSeen > 0 && (now - agentStatus.lastSeen) < 25000;
     const storeInfo = getStoreInfo?.() || {};
     const printers = resolveAgentPrinters(storeInfo);
+    const dbWaitingCount = getOrders
+      ? findUnprintedRecoverableOrders(getOrders(), storeInfo).length
+      : 0;
 
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.json({
@@ -822,7 +882,7 @@ export function setupPrinterAgentRoutes(
       secondsAgo: agentStatus.lastSeen > 0 ? Math.round((now - agentStatus.lastSeen) / 1000) : null,
       hostname: agentStatus.hostname || 'Não conectado',
       version: agentStatus.version,
-      pendingCount: pendingJobs.filter(j => j.status === 'pending').length,
+      pendingCount: pendingJobs.filter(j => j.status === 'pending').length + dbWaitingCount,
       totalPrinted: totalPrintedByAgent,
       configuredPrinter: printers.cliente.name,
       configuredUsbPrinter: printers.cliente.name,
@@ -853,6 +913,13 @@ export function setupPrinterAgentRoutes(
   app.get('/api/printer-agent/jobs', (req: Request, res: Response) => {
     agentStatus.isOnline = true;
     agentStatus.lastSeen = Date.now();
+
+    // Recupera automaticamente do banco qualquer pedido das últimas 24h que ainda não foi impresso
+    // (garante impressão mesmo se o PC ficou desligado e o servidor reiniciou nesse meio tempo)
+    if (getOrders) {
+      const storeInfo = getStoreInfo?.() || {};
+      recoverUnprintedOrdersFromDb(getOrders(), storeInfo);
+    }
 
     const jobsToReturn = pendingJobs.filter(j => j.status === 'pending');
     jobsToReturn.forEach(j => {
@@ -888,12 +955,23 @@ export function setupPrinterAgentRoutes(
         }
         pendingJobs.splice(jobIndex, 1);
         console.log(`[Printer Agent ACK] Pedido #${job.orderId} impresso com sucesso em ${job.targetLabel}!`);
-        try {
-          if (job.orderId && !String(job.orderId).startsWith('TEST-')) {
-            onOrderPrinted?.(String(job.orderId));
+
+        const hasMorePendingForOrder = pendingJobs.some(
+          j => j.orderId === job.orderId && j.status === 'pending'
+        );
+        if (!hasMorePendingForOrder) {
+          recoveredHandledOrderIds.add(job.orderId);
+          if (recoveredHandledOrderIds.size > 1000) {
+            const firstKey = recoveredHandledOrderIds.values().next().value;
+            if (firstKey) recoveredHandledOrderIds.delete(firstKey);
           }
-        } catch (cbErr) {
-          console.warn('[Printer Agent ACK] Erro ao marcar pedido como impresso:', cbErr);
+          try {
+            if (job.orderId && !String(job.orderId).startsWith('TEST-')) {
+              onOrderPrinted?.(String(job.orderId));
+            }
+          } catch (cbErr) {
+            console.warn('[Printer Agent ACK] Erro ao marcar pedido como impresso:', cbErr);
+          }
         }
       } else {
         job.error = String(error || 'Erro desconhecido');
@@ -907,6 +985,23 @@ export function setupPrinterAgentRoutes(
             printedJobsHistory.shift();
           }
           pendingJobs.splice(jobIndex, 1);
+
+          const hasMorePendingForOrder = pendingJobs.some(
+            j => j.orderId === job.orderId && j.status === 'pending'
+          );
+          if (!hasMorePendingForOrder) {
+            recoveredHandledOrderIds.add(job.orderId);
+            const anySucceeded = printedJobsHistory.some(
+              j => j.orderId === job.orderId && j.status === 'printed'
+            );
+            if (anySucceeded && job.orderId && !String(job.orderId).startsWith('TEST-')) {
+              try {
+                onOrderPrinted?.(String(job.orderId));
+              } catch (cbErr) {
+                console.warn('[Printer Agent ACK] Erro ao marcar pedido como impresso:', cbErr);
+              }
+            }
+          }
         } else {
           job.status = 'pending';
         }
