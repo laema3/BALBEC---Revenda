@@ -5091,11 +5091,15 @@ export default function Admin() {
       item.count += 1;
     });
 
-    const sortedDates = Array.from(dateMap.values()).sort((a, b) => a.key.localeCompare(b.key));
-    
-    // Prioriza 'Hoje' se houver pedidos para hoje
-    const todayTab = sortedDates.find(t => t.key === todayKey);
-    const otherTabs = sortedDates.filter(t => t.key !== todayKey);
+    const sortedDates = Array.from(dateMap.values()).sort((a, b) => {
+      // Ordenação fixa por dia da semana (Segunda = 1, Terça = 2, Quarta = 3, Quinta = 4, Sexta = 5, Sábado = 6, Domingo = 0)
+      // Se forem de semanas/datas diferentes, desempata pela data (key)
+      const getWeekdayOrder = (dow: number) => (dow === 0 ? 7 : dow); // Domingo vira 7 para ficar no final
+      const orderA = getWeekdayOrder(a.dayOfWeek);
+      const orderB = getWeekdayOrder(b.dayOfWeek);
+      if (orderA !== orderB) return orderA - orderB;
+      return a.key.localeCompare(b.key);
+    });
 
     const dateTabs: DateTabItem[] = [
       { 
@@ -5106,8 +5110,7 @@ export default function Admin() {
         dayOfWeek: -1,
         dayShortName: 'Todos'
       },
-      ...(todayTab ? [todayTab] : []),
-      ...otherTabs
+      ...sortedDates
     ];
 
     // Filtragem por Aba de Dia selecionada
