@@ -1004,29 +1004,40 @@ export const getFullReceiptHTML = (order: Order, storeInfo: StoreInfo, autoPrint
         <div class="divider"></div>
 
         <div class="items-list">
-          ${items.map(item => {
-            const itemTotal = ((item.price || 0) + (item.flavor?.price || 0) + (item.addons?.reduce((s, a) => s + (a.price || 0), 0) || 0)) * (item.quantity || 1);
-            const itemCode = resolveItemCode(item);
-            const cleanName = stripCodeFromReceiptText(item.name || '', itemCode) || item.name || '';
-            const cleanDesc = cleanReceiptItemDescription(item.description, item.name, itemCode);
-            const cleanFlavorName = item.flavor ? (stripCodeFromReceiptText(item.flavor.name || '', resolveAddonCode(item.flavor)) || item.flavor.name || '') : '';
-            return `
-            <div class="item-row">
-              <span class="item-name">${!isClient ? '<span class="check-box">[ ] </span>' : ''}${item.quantity || 1}x ${cleanName}</span>
-              ${isClient ? `<span class="item-price">${formatCurrency(itemTotal)}</span>` : ''}
+          ${(() => {
+            let totalItemsQuantity = 0;
+            return items.map((item, itemIdx) => {
+              const q = item.quantity || 1;
+              totalItemsQuantity += q;
+
+              const itemTotal = ((item.price || 0) + (item.flavor?.price || 0) + (item.addons?.reduce((s, a) => s + (a.price || 0), 0) || 0)) * q;
+              const itemCode = resolveItemCode(item);
+              const cleanName = stripCodeFromReceiptText(item.name || '', itemCode) || item.name || '';
+              const cleanDesc = cleanReceiptItemDescription(item.description, item.name, itemCode);
+              const cleanFlavorName = item.flavor ? (stripCodeFromReceiptText(item.flavor.name || '', resolveAddonCode(item.flavor)) || item.flavor.name || '') : '';
+              return `
+              <div class="item-row">
+                <span class="item-name">${!isClient ? '<span class="check-box">[ ] </span>' : ''}${q}x ${cleanName}</span>
+                ${isClient ? `<span class="item-price">${formatCurrency(itemTotal)}</span>` : ''}
+              </div>
+              ${item.prepLabel ? `<div style="font-size: 11px; font-weight: 700; color: #111; margin-top: 1px; padding-left: ${!isClient ? '16px' : '0'};">* OPÇÃO: ${String(item.prepLabel).trim().toUpperCase()}</div>` : ''}
+              ${cleanDesc ? `<div class="item-description">${cleanDesc}</div>` : ''}
+              ${cleanFlavorName ? `<div class="addons">Sabor: ${cleanFlavorName}</div>` : ''}
+              ${(() => {
+                if (!item.addons || item.addons.length === 0) return '';
+                return item.addons.map(a => {
+                  const cleanAddonName = stripCodeFromReceiptText(a.name || '', resolveAddonCode(a)) || a.name || '';
+                  return `<div class="addons">+ ${cleanAddonName}</div>`;
+                }).join('');
+              })()}
+              ${itemIdx < items.length - 1 ? '<div style="border-top: 1px dashed #999; margin: 4px 0;"></div>' : ''}
+            `;
+            }).join('') + `
+            <div style="border-top: 2px solid #111; margin-top: 6px; padding-top: 4px; font-weight: 900; font-size: 12px; text-align: center;">
+              QTDE TOTAL DE SALGADOS: ${totalItemsQuantity}
             </div>
-            ${item.prepLabel ? `<div class="item-prep-badge-wrap"><span class="item-prep-badge">* OPÇÃO: ${String(item.prepLabel).trim().toUpperCase()}</span></div>` : ''}
-            ${cleanDesc ? `<div class="item-description">${cleanDesc}</div>` : ''}
-            ${cleanFlavorName ? `<div class="addons">Sabor: ${cleanFlavorName}</div>` : ''}
-            ${(() => {
-              if (!item.addons || item.addons.length === 0) return '';
-              return item.addons.map(a => {
-                const cleanAddonName = stripCodeFromReceiptText(a.name || '', resolveAddonCode(a)) || a.name || '';
-                return `<div class="addons">+ ${cleanAddonName}</div>`;
-              }).join('');
-            })()}
-          `;
-          }).join('')}
+            `;
+          })()}
         </div>
 
         <div class="divider"></div>
@@ -1288,19 +1299,21 @@ export const getEscPosReceiptBase64 = (order: Order, storeInfo: StoreInfo): stri
     // Left alignment for items
     lines.push('\x1B\x61\x00'); 
     
-    items.forEach(item => {
-      const itemTotal = ((item.price || 0) + (item.flavor?.price || 0) + (item.addons?.reduce((s, a) => s + (a.price || 0), 0) || 0)) * (item.quantity || 1);
+    let totalItemsQuantity = 0;
+
+    items.forEach((item, itemIdx) => {
+      const q = item.quantity || 1;
+      totalItemsQuantity += q;
+
+      const itemTotal = ((item.price || 0) + (item.flavor?.price || 0) + (item.addons?.reduce((s, a) => s + (a.price || 0), 0) || 0)) * q;
       const itemCode = resolveItemCode(item);
       const itemName = normalizeEscPosText(stripCodeFromReceiptText(item.name || '', itemCode) || item.name || '');
       const checkbox = !isClient ? '[ ] ' : '';
-      lines.push(`\x1B\x45\x01${checkbox}${item.quantity || 1}x ${itemName}\x1B\x45\x00\n`);
+      lines.push(`\x1B\x45\x01${checkbox}${q}x ${itemName}\x1B\x45\x00\n`);
       if (item.prepLabel) {
         const prepText = normalizeEscPosText(String(item.prepLabel).trim().toUpperCase());
-        const badgeText = ` * OPCAO: ${prepText} `;
-        const indent = badgeText.length <= 39 ? '   ' : '';
-        lines.push(
-          `${indent}\x1B\x4D\x00\x1B\x45\x01\x1D\x21\x01\x1D\x42\x01${badgeText}\x1D\x42\x00\x1D\x21\x00\x1B\x45\x00\n`
-        );
+        // Fundo preto removido: texto idêntico à descrição
+        lines.push(`   * OPCAO: ${prepText}\n`);
       }
       if (isClient) {
         lines.push(`   Subtotal: ${formatCurrency(itemTotal)}\n`);
@@ -1317,9 +1330,15 @@ export const getEscPosReceiptBase64 = (order: Order, storeInfo: StoreInfo): stri
           lines.push(`   * + ${normalizeEscPosText(cleanAddonName)}\n`);
         });
       }
+
+      if (itemIdx < items.length - 1) {
+        lines.push('------------------------------------------\n');
+      }
     });
 
-    lines.push('--------------------------------\n');
+    lines.push('==========================================\n');
+    lines.push(`QTDE TOTAL DE SALGADOS: ${totalItemsQuantity}\n`);
+    lines.push('==========================================\n');
     if (isClient) {
       lines.push('\x1B\x61\x02'); // Right alignment
       lines.push('\x1B\x45\x01\x1D\x21\x01'); // Bold + Double height total

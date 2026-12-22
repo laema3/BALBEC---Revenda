@@ -478,26 +478,29 @@ export function buildOrderEscPosBuffer(
     // Alinhamento à esquerda para itens
     lines.push(Buffer.from('\x1B\x61\x00', 'ascii'));
 
-    rawItems.forEach((item: any) => {
-      const itemTotal = ((Number(item.price) || 0) + (Number(item.flavor?.price) || 0) + (item.addons?.reduce((s: number, a: any) => s + (Number(a.price) || 0), 0) || 0)) * (Number(item.quantity) || 1);
+    let totalItemsQuantity = 0;
+
+    rawItems.forEach((item: any, itemIdx: number) => {
+      const q = Number(item.quantity) || 1;
+      totalItemsQuantity += q;
+
+      const itemTotal = ((Number(item.price) || 0) + (Number(item.flavor?.price) || 0) + (item.addons?.reduce((s: number, a: any) => s + (Number(a.price) || 0), 0) || 0)) * q;
       const itemCode = item.externalId || item.code || item.itemCode || '';
       const itemName = normalizeText(stripCodeFromReceiptText(item.name || '', itemCode) || item.name || '');
       const checkbox = !isClient ? '[ ] ' : '';
 
-      lines.push(Buffer.from(`\x1B\x45\x01${checkbox}${item.quantity || 1}x ${itemName}\x1B\x45\x00\n`, 'latin1'));
+      lines.push(Buffer.from(`\x1B\x45\x01${checkbox}${q}x ${itemName}\x1B\x45\x00\n`, 'latin1'));
       if (item.prepLabel) {
         const prepText = normalizeText(String(item.prepLabel).trim().toUpperCase());
-        const badgeText = ` * OPCAO: ${prepText} `;
-        const indent = badgeText.length <= 39 ? '   ' : '';
+        // Fundo preto removido: fonte normal em negrito igual à descrição do produto
         lines.push(
           Buffer.from(
-            `${indent}\x1B\x4D\x00\x1B\x45\x01\x1D\x21\x01\x1D\x42\x01${badgeText}\x1D\x42\x00\x1D\x21\x00\x1B\x45\x00\n`,
+            `   * OPCAO: ${prepText}\n`,
             'latin1'
           )
         );
       }
 
-      // Código do produto removido em ambas as vias; preço/subtotal sai na Via Cliente (completa).
       if (isClient) {
         lines.push(Buffer.from(`   Subtotal: ${formatCurrency(itemTotal)}\n`, 'latin1'));
       }
@@ -518,8 +521,15 @@ export function buildOrderEscPosBuffer(
           lines.push(Buffer.from(`   * + ${normalizeText(addonName)}\n`, 'latin1'));
         });
       }
+
+      // Linha pontilhada separando cada produto do outro
+      if (itemIdx < rawItems.length - 1) {
+        lines.push(Buffer.from('------------------------------------------\n', 'ascii'));
+      }
     });
 
+    lines.push(Buffer.from('==========================================\n', 'ascii'));
+    lines.push(Buffer.from(`QTDE TOTAL DE SALGADOS: ${totalItemsQuantity}\n`, 'latin1'));
     lines.push(Buffer.from('==========================================\n', 'ascii'));
 
     // Na Via Cliente: sai completa com valores, TOTAL, forma de pagamento, observações e campo de assinatura.

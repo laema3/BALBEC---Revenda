@@ -229,45 +229,55 @@ Status Cobrança: ${paymentBreakdown.receiptLine}
             <div className="border-t border-dashed border-black my-2"></div>
 
             <div className="space-y-1.5">
-              {items.map((item, idx) => {
-                const itemCode = resolveItemCode(item);
-                const cleanName = stripCodeFromReceiptText(item.name || '', itemCode) || item.name || '';
-                const cleanDesc = cleanReceiptItemDescription(item.description, item.name, itemCode);
-                return (
-                <div key={idx}>
-                  <div className="flex justify-between items-start font-bold">
-                    <span className="break-words pr-2">{item.quantity || 1}x {cleanName}</span>
-                    <span className="whitespace-nowrap">{formatCurrency(((item.price || 0) + (item.flavor?.price || 0) + (item.addons?.reduce((s, a) => s + (a.price || 0), 0) || 0)) * (item.quantity || 1))}</span>
-                  </div>
-                  {item.prepLabel && (
-                    <div className="pl-2 mt-1 mb-1">
-                      <span className="inline-block bg-black text-white font-black uppercase text-[13px] leading-tight tracking-wide px-2 py-0.5 rounded-xs">
+              {(() => {
+                let totalItemsQuantity = 0;
+                return items.map((item, idx) => {
+                  const q = item.quantity || 1;
+                  totalItemsQuantity += q;
+                  const itemCode = resolveItemCode(item);
+                  const cleanName = stripCodeFromReceiptText(item.name || '', itemCode) || item.name || '';
+                  const cleanDesc = cleanReceiptItemDescription(item.description, item.name, itemCode);
+                  return (
+                  <div key={idx}>
+                    <div className="flex justify-between items-start font-bold">
+                      <span className="break-words pr-2">{q}x {cleanName}</span>
+                      <span className="whitespace-nowrap">{formatCurrency(((item.price || 0) + (item.flavor?.price || 0) + (item.addons?.reduce((s, a) => s + (a.price || 0), 0) || 0)) * q)}</span>
+                    </div>
+                    {item.prepLabel && (
+                      <div className="text-[11px] font-bold text-stone-900 mt-0.5">
                         * OPÇÃO: {String(item.prepLabel).trim().toUpperCase()}
-                      </span>
-                    </div>
-                  )}
-                  {cleanDesc && (
-                    <div className="text-[10px] pl-2 text-stone-600 font-light italic leading-tight mt-0.5">
-                      {cleanDesc}
-                    </div>
-                  )}
-                  {item.flavor && (
-                    <div className="text-[10px] pl-2 text-stone-700">
-                      • Sabor: <span className="font-semibold">{stripCodeFromReceiptText(item.flavor.name, resolveAddonCode(item.flavor)) || item.flavor.name}</span>
-                    </div>
-                  )}
-                  {item.addons && item.addons.length > 0 && (
-                    <div className="text-[10px] pl-2 text-stone-700 space-y-0.5 mt-0.5">
-                      {item.addons.map((a, aIdx) => (
-                        <div key={aIdx}>
-                          + <span>{stripCodeFromReceiptText(a.name, resolveAddonCode(a)) || a.name}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                );
-              })}
+                      </div>
+                    )}
+                    {cleanDesc && (
+                      <div className="text-[10px] pl-2 text-stone-600 font-light italic leading-tight mt-0.5">
+                        {cleanDesc}
+                      </div>
+                    )}
+                    {item.flavor && (
+                      <div className="text-[10px] pl-2 text-stone-700">
+                        • Sabor: <span className="font-semibold">{stripCodeFromReceiptText(item.flavor.name, resolveAddonCode(item.flavor)) || item.flavor.name}</span>
+                      </div>
+                    )}
+                    {item.addons && item.addons.length > 0 && (
+                      <div className="text-[10px] pl-2 text-stone-700 space-y-0.5 mt-0.5">
+                        {item.addons.map((a, aIdx) => (
+                          <div key={aIdx}>
+                            + <span>{stripCodeFromReceiptText(a.name, resolveAddonCode(a)) || a.name}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {idx < items.length - 1 && (
+                      <div className="border-t border-dashed border-stone-300 my-2"></div>
+                    )}
+                  </div>
+                  );
+                });
+              })()}
+            </div>
+
+            <div className="border-t-2 border-black my-2.5 pt-2 text-center font-black text-[12px] uppercase">
+              QTDE TOTAL DE SALGADOS: {items.reduce((sum, i) => sum + (Number(i.quantity) || 1), 0)}
             </div>
 
             <div className="border-t border-dashed border-black my-2"></div>
