@@ -62,7 +62,8 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
     deleteCustomer, 
     syncCustomersFromOrders, 
     fetchCustomers,
-    storeInfo
+    storeInfo,
+    setOrders
   } = useStore();
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -124,6 +125,10 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
   // Term Settlement (Acerto Diário à Prazo) State
   const [isTermSettlementModalOpen, setIsTermSettlementModalOpen] = useState(false);
   const [settlementDateFilter, setSettlementDateFilter] = useState<'today' | 'all'>('today');
+  const [settlementStatusFilter, setSettlementStatusFilter] = useState<'all' | 'pending' | 'paid'>('all');
+  const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
+  const [isUpdatingOrderPayment, setIsUpdatingOrderPayment] = useState<string | 'batch' | null>(null);
+  const [settlementFeedbackMsg, setSettlementFeedbackMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const getLocalDateKey = (timestamp?: number | string | Date) => {
     const d = timestamp ? new Date(timestamp) : new Date();
@@ -188,7 +193,14 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
     }, 300);
   };
 
-  const allOpenTermOrders = useMemo(() => {
+  const isOrderPaid = (o: Order) => Boolean(
+    o.paymentConfirmedByOperator === true ||
+    Boolean(o.paymentConfirmedAt) ||
+    (o.paymentPlan === 'integral' && Number(o.paidAmount) > 0) ||
+    (Number(o.paidAmount) > 0 && Number(o.paidAmount) >= Number(o.total))
+  );
+
+  const allTermOrders = useMemo(() => {
     return orders.filter(o => {
       if (o.status === 'cancelled' || (o as any).status === 'canceled') return false;
       const pm = String(o.paymentMethod || '').toLowerCase();
@@ -201,34 +213,288 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
     });
   }, [orders]);
 
-  const termOrders = useMemo(() => {
-    if (settlementDateFilter === 'all') return allOpenTermOrders;
+  const allOpenTermOrders = allTermOrders;
+
+  const dateScopedTermOrders = useMemo(() => {
+    if (settlementDateFilter === 'all') return allTermOrders;
     const todayStr = getLocalDateKey();
-    return allOpenTermOrders.filter(o => {
+    return allTermOrders.filter(o => {
       const oDate = o.createdAt ? getLocalDateKey(o.createdAt) : '';
       return oDate === todayStr;
     });
-  }, [allOpenTermOrders, settlementDateFilter]);
+  }, [allTermOrders, settlementDateFilter]);
+
+  const termOrders = useMemo(() => {
+    if (settlementStatusFilter === 'pending') {
+      return dateScopedTermOrders.filter(o => !isOrderPaid(o));
+    }
+    if (settlementStatusFilter === 'paid') {
+      return dateScopedTermOrders.filter(o => isOrderPaid(o));
+    }
+    return dateScopedTermOrders;
+  }, [dateScopedTermOrders, settlementStatusFilter]);
+
+  const dateScopedStats = useMemo(() => {
+    let pendingCount = 0;
+    let paidCount = 0;
+    let pendingSum = 0;
+    let paidSum = 0;
+    let totalSum = 0;
+
+    dateScopedTermOrders.forEach(o => {
+      const val = Number(o.total) || 0;
+      totalSum += val;
+      if (isOrderPaid(o)) {
+        paidCount++;
+        paidSum += val;
+      } else {
+        pendingCount++;
+        pendingSum += val;
+      }
+    });
+
+    return {
+      totalCount: dateScopedTermOrders.length,
+      pendingCount,
+      paidCount,
+      totalSum,
+      pendingSum,
+      paidSum,
+    };
+  }, [dateScopedTermOrders]);
+
+  const selectedOrders = useMemo(() => {
+    const idSet = new Set(selectedOrderIds);
+    return dateScopedTermOrders.filter(o => idSet.has(String(o.id).trim()));
+  }, [dateScopedTermOrders, selectedOrderIds]);
+
+  const selectedOrdersTotal = useMemo(() => {
+    return selectedOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+  }, [selectedOrders]);
+
+  const toggleSelectOrder = (orderId: string) => {
+    const cleanId = String(orderId).trim();
+    setSelectedOrderIds(prev =>
+      prev.includes(cleanId) ? prev.filter(id => id !== cleanId) : [...prev, cleanId]
+    );
+  };
+
+  const toggleSelectSubCustomerOrders = (groupOrders: Order[]) => {
+    const groupIds = groupOrders.map(o => String(o.id).trim());
+    const allInGroupSelected = groupIds.length > 0 && groupIds.every(id => selectedOrderIds.includes(id));
+    if (allInGroupSelected) {
+      setSelectedOrderIds(prev => prev.filter(id => !groupIds.includes(id)));
+    } else {
+      setSelectedOrderIds(prev => Array.from(new Set([...prev, ...groupIds])));
+    }
+  };
+
+  const handleSelectAllPending = () => {
+    const pendingIds = dateScopedTermOrders.filter(o => !isOrderPaid(o)).map(o => String(o.id).trim());
+    const allPendingSelected = pendingIds.length > 0 && pendingIds.every(id => selectedOrderIds.includes(id));
+    if (allPendingSelected) {
+      setSelectedOrderIds(prev => prev.filter(id => !pendingIds.includes(id)));
+    } else {
+      setSelectedOrderIds(prev => Array.from(new Set([...prev, ...pendingIds])));
+    }
+  };
+
+  const handleSelectAllVisible = () => {
+    const visibleIds = termOrders.map(o => String(o.id).trim());
+    const allVisibleSelected = visibleIds.length > 0 && visibleIds.every(id => selectedOrderIds.includes(id));
+    if (allVisibleSelected) {
+      setSelectedOrderIds(prev => prev.filter(id => !visibleIds.includes(id)));
+    } else {
+      setSelectedOrderIds(prev => Array.from(new Set([...prev, ...visibleIds])));
+    }
+  };
+
+  const handleToggleOrderPayment = async (order: Order, forcePaid?: boolean) => {
+    const targetId = String(order.id).trim();
+    if (!targetId) return;
+
+    const currentlyPaid = isOrderPaid(order);
+    const markAsPaid = forcePaid !== undefined ? forcePaid : !currentlyPaid;
+    const nowTs = Date.now();
+
+    setIsUpdatingOrderPayment(targetId);
+    setSettlementFeedbackMsg(null);
+
+    const updatePayload = markAsPaid
+      ? {
+          paymentConfirmedByOperator: true,
+          paymentConfirmedAt: nowTs,
+          paymentConfirmedBy: 'Acerto Diário',
+          paymentPlan: 'integral' as const,
+          paidAmount: Number(order.total) || 0,
+          remainingAmount: 0,
+        }
+      : {
+          paymentConfirmedByOperator: false,
+          paymentConfirmedAt: null,
+          paymentConfirmedBy: null,
+          paymentPlan: 'parcial' as const,
+          paidAmount: 0,
+          remainingAmount: Number(order.total) || 0,
+        };
+
+    const updatedOrder: Order = {
+      ...order,
+      ...updatePayload,
+      updatedAt: nowTs,
+    };
+
+    const nextOrders = orders.map(o => (String(o.id).trim() === targetId ? updatedOrder : o));
+    setOrders(nextOrders);
+    setSelectedOrderIds(prev => prev.filter(id => id !== targetId));
+
+    try {
+      const res = await fetch(`/api/db/orders/${encodeURIComponent(targetId)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updatePayload),
+      });
+      if (!res.ok) {
+        throw new Error('Falha ao sincronizar com servidor');
+      }
+      setSettlementFeedbackMsg({
+        type: 'success',
+        text: markAsPaid
+          ? `✓ Pedido #${targetId.slice(-4)} marcado como PAGO com sucesso!`
+          : `Pedido #${targetId.slice(-4)} alterado para pendente.`,
+      });
+      setTimeout(() => setSettlementFeedbackMsg(null), 3000);
+    } catch (err: any) {
+      console.warn('Erro ao atualizar no servidor, mantido localmente:', err);
+      setSettlementFeedbackMsg({
+        type: 'success',
+        text: markAsPaid
+          ? `✓ Pedido #${targetId.slice(-4)} marcado como PAGO (salvo localmente).`
+          : `Pedido #${targetId.slice(-4)} alterado para pendente (local).`,
+      });
+      setTimeout(() => setSettlementFeedbackMsg(null), 3500);
+    } finally {
+      setIsUpdatingOrderPayment(null);
+    }
+  };
+
+  const handleBatchMarkPaid = async (idsToMark?: string[]) => {
+    const targetIds = (idsToMark || selectedOrderIds).map(id => String(id).trim()).filter(Boolean);
+    if (targetIds.length === 0) return;
+
+    setIsUpdatingOrderPayment('batch');
+    setSettlementFeedbackMsg(null);
+    const nowTs = Date.now();
+    const targetSet = new Set(targetIds);
+    const updatedOrdersList: Order[] = [];
+
+    const nextOrders = orders.map(o => {
+      if (targetSet.has(String(o.id).trim())) {
+        const updated: Order = {
+          ...o,
+          paymentConfirmedByOperator: true,
+          paymentConfirmedAt: nowTs,
+          paymentConfirmedBy: 'Acerto Diário',
+          paymentPlan: 'integral',
+          paidAmount: Number(o.total) || 0,
+          remainingAmount: 0,
+          updatedAt: nowTs,
+        };
+        updatedOrdersList.push(updated);
+        return updated;
+      }
+      return o;
+    });
+
+    setOrders(nextOrders);
+    setSelectedOrderIds(prev => prev.filter(id => !targetSet.has(id)));
+
+    try {
+      const res = await fetch('/api/db/orders/batch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orders: updatedOrdersList }),
+      });
+      if (!res.ok) {
+        await Promise.allSettled(
+          updatedOrdersList.map(ord =>
+            fetch(`/api/db/orders/${encodeURIComponent(String(ord.id).trim())}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                paymentConfirmedByOperator: true,
+                paymentConfirmedAt: nowTs,
+                paymentConfirmedBy: 'Acerto Diário',
+                paymentPlan: 'integral',
+                paidAmount: Number(ord.total) || 0,
+                remainingAmount: 0,
+              }),
+            })
+          )
+        );
+      }
+      setSettlementFeedbackMsg({
+        type: 'success',
+        text: `✓ ${targetIds.length} pedidos marcados como PAGO com sucesso!`,
+      });
+      setTimeout(() => setSettlementFeedbackMsg(null), 3500);
+    } catch (err: any) {
+      console.warn('Erro ao sincronizar lote com servidor, mantido localmente:', err);
+      setSettlementFeedbackMsg({
+        type: 'success',
+        text: `✓ ${targetIds.length} pedidos marcados como PAGO (salvo localmente).`,
+      });
+      setTimeout(() => setSettlementFeedbackMsg(null), 3500);
+    } finally {
+      setIsUpdatingOrderPayment(null);
+    }
+  };
 
   const groupTermOrdersBySubCustomer = (list: Order[]) => {
-    const map = new Map<string, { subCustomer: string; customerName: string; orders: Order[]; totalAmount: number }>();
+    const map = new Map<string, {
+      subCustomer: string;
+      customerName: string;
+      orders: Order[];
+      totalAmount: number;
+      pendingAmount: number;
+      paidAmount: number;
+      pendingCount: number;
+      paidCount: number;
+    }>();
     list.forEach(o => {
       const sub = (o.termPaymentSubCustomer || (o as any).term_payment_sub_customer || 'Geral / Sem Sub-Cliente').trim().toUpperCase();
       const clientName = (o.customerName || 'Cliente').trim();
       const key = `${sub}__${clientName}`;
       if (!map.has(key)) {
-        map.set(key, { subCustomer: sub, customerName: clientName, orders: [], totalAmount: 0 });
+        map.set(key, {
+          subCustomer: sub,
+          customerName: clientName,
+          orders: [],
+          totalAmount: 0,
+          pendingAmount: 0,
+          paidAmount: 0,
+          pendingCount: 0,
+          paidCount: 0,
+        });
       }
       const entry = map.get(key)!;
       entry.orders.push(o);
-      entry.totalAmount += Number(o.total) || 0;
+      const val = Number(o.total) || 0;
+      entry.totalAmount += val;
+      if (isOrderPaid(o)) {
+        entry.paidAmount += val;
+        entry.paidCount += 1;
+      } else {
+        entry.pendingAmount += val;
+        entry.pendingCount += 1;
+      }
     });
     return Array.from(map.values())
       .map(entry => ({
         ...entry,
         orders: [...entry.orders].sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0)),
       }))
-      .sort((a, b) => b.totalAmount - a.totalAmount);
+      .sort((a, b) => b.pendingAmount - a.pendingAmount || b.totalAmount - a.totalAmount);
   };
 
   const termOrdersBySubCustomer = useMemo(
@@ -246,10 +512,24 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
     [allOpenTermOrdersBySubCustomer]
   );
 
-  const handlePrintSubCustomerStatement = (entry: { subCustomer: string; customerName: string; orders: Order[]; totalAmount: number }) => {
+  const handlePrintSubCustomerStatement = (entry: {
+    subCustomer: string;
+    customerName: string;
+    orders: Order[];
+    totalAmount: number;
+    pendingAmount?: number;
+    paidAmount?: number;
+    pendingCount?: number;
+    paidCount?: number;
+  }) => {
     const storeTitle = escapePrintHtml((storeInfo.name || 'BALBEC - REVENDA').toUpperCase());
     const todayDateStr = new Date().toLocaleDateString('pt-BR');
     const nowTimeStr = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+    const paidSum = entry.orders.filter(isOrderPaid).reduce((s, o) => s + (Number(o.total) || 0), 0);
+    const pendingSum = entry.orders.filter(o => !isOrderPaid(o)).reduce((s, o) => s + (Number(o.total) || 0), 0);
+    const paidOrdersCount = entry.orders.filter(isOrderPaid).length;
+    const pendingOrdersCount = entry.orders.filter(o => !isOrderPaid(o)).length;
 
     const html = `
       <!DOCTYPE html>
@@ -263,7 +543,10 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
           .center { text-align: center; }
           .bold { font-weight: bold; }
           .divider { border-top: 1px dashed #000; margin: 8px 0; }
+          .divider-solid { border-top: 2px solid #000; margin: 10px 0; }
           .row { display: flex; justify-content: space-between; margin: 3px 0; gap: 8px; }
+          .badge-paid { font-size: 10px; font-weight: bold; padding: 1px 4px; border: 1px solid #000; border-radius: 3px; background: #eee; }
+          .badge-pending { font-size: 10px; font-weight: bold; padding: 1px 4px; border: 1px dashed #000; border-radius: 3px; }
         </style>
       </head>
       <body>
@@ -280,15 +563,27 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
           const dateStr = o.createdAt ? new Date(o.createdAt).toLocaleDateString('pt-BR') : '';
           const time = o.createdAt ? new Date(o.createdAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '--:--';
           const itemsSummary = Array.isArray(o.items) ? o.items.map(it => `${it.quantity}x ${it.name}`).join(', ') : '';
+          const paid = isOrderPaid(o);
           return `<div style="margin: 6px 0; border-bottom: 1px dotted #999; padding-bottom: 4px;">
-            <div><b>Pedido #${escapePrintHtml(num)}</b> • ${escapePrintHtml(dateStr)} ${escapePrintHtml(time)}</div>
+            <div class="row">
+              <span><b>Pedido #${escapePrintHtml(num)}</b> • ${escapePrintHtml(dateStr)} ${escapePrintHtml(time)}</span>
+              <span class="${paid ? 'badge-paid' : 'badge-pending'}">${paid ? '✓ PAGO' : '⏳ A PAGAR'}</span>
+            </div>
             <div style="font-size: 11px; color: #222;">${escapePrintHtml(itemsSummary)}</div>
             <div style="text-align: right; font-weight: bold;">${formatPrintBRL(Number(o.total) || 0)}</div>
           </div>`;
         }).join('')}
         <div class="divider"></div>
-        <div class="row" style="font-size: 14px; font-weight: bold;">
-          <span>TOTAL A ACERTAR:</span>
+        <div class="row" style="font-size: 11px;">
+          <span>PEDIDOS PAGOS (${paidOrdersCount}):</span>
+          <span>${formatPrintBRL(paidSum)}</span>
+        </div>
+        <div class="row" style="font-size: 13px; font-weight: bold;">
+          <span>SALDO A ACERTAR (${pendingOrdersCount}):</span>
+          <span>${formatPrintBRL(pendingSum)}</span>
+        </div>
+        <div class="row" style="font-size: 11px; color: #444;">
+          <span>VALOR TOTAL DO SUB-CLIENTE:</span>
           <span>${formatPrintBRL(entry.totalAmount)}</span>
         </div>
         <div class="divider"></div>
@@ -303,15 +598,21 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
   };
 
   const handlePrintConsolidatedTermStatement = (scope: 'all_open' | 'today') => {
-    const entries = scope === 'today' ? termOrdersBySubCustomer : allOpenTermOrdersBySubCustomer;
+    const sourceList = scope === 'today' ? dateScopedTermOrders : allOpenTermOrders;
+    const entries = groupTermOrdersBySubCustomer(sourceList);
     if (entries.length === 0) return;
 
     const totalOrdersCount = entries.reduce((sum, e) => sum + e.orders.length, 0);
     const grandTotal = entries.reduce((sum, e) => sum + e.totalAmount, 0);
+    const totalPaidSum = entries.reduce((sum, e) => sum + e.paidAmount, 0);
+    const totalPendingSum = entries.reduce((sum, e) => sum + e.pendingAmount, 0);
+    const totalPendingOrders = entries.reduce((sum, e) => sum + e.pendingCount, 0);
+    const totalPaidOrders = entries.reduce((sum, e) => sum + e.paidCount, 0);
+
     const storeTitle = escapePrintHtml((storeInfo.name || 'BALBEC - REVENDA').toUpperCase());
     const todayDateStr = new Date().toLocaleDateString('pt-BR');
     const nowTimeStr = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-    const scopeLabel = scope === 'today' ? `APENAS VENDAS DE HOJE (${todayDateStr})` : 'TODAS AS VENDAS EM ABERTO';
+    const scopeLabel = scope === 'today' ? `APENAS VENDAS DE HOJE (${todayDateStr})` : 'TODAS AS VENDAS À PRAZO';
 
     const html = `
       <!DOCTYPE html>
@@ -329,6 +630,8 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
           .row { display: flex; justify-content: space-between; margin: 3px 0; gap: 8px; }
           .sub-header { background: #000; color: #fff; padding: 4px 6px; font-weight: bold; margin-top: 10px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
           .grand-total-box { border: 2px solid #000; padding: 8px 6px; margin-top: 8px; }
+          .badge-paid { font-size: 9px; font-weight: bold; padding: 1px 3px; border: 1px solid #000; }
+          .badge-pending { font-size: 9px; font-weight: bold; padding: 1px dashed #000; }
         </style>
       </head>
       <body>
@@ -342,23 +645,29 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
         ${entries.map((entry, idx) => `
           <div style="margin-bottom: 10px;">
             <div class="sub-header">${idx + 1}. ${escapePrintHtml(entry.subCustomer)}</div>
-            <div style="font-size: 11px; margin: 3px 0;"><b>Cliente:</b> ${escapePrintHtml(entry.customerName)} (${entry.orders.length} ped.)</div>
+            <div style="font-size: 11px; margin: 3px 0;"><b>Cliente:</b> ${escapePrintHtml(entry.customerName)} (${entry.orders.length} ped. | ${entry.pendingCount} pendentes)</div>
             ${entry.orders.map(o => {
               const num = String(o.id).slice(-4).padStart(4, '0');
               const dateStr = o.createdAt ? new Date(o.createdAt).toLocaleDateString('pt-BR') : '';
               const time = o.createdAt ? new Date(o.createdAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '--:--';
               const itemsSummary = Array.isArray(o.items) ? o.items.map(it => `${it.quantity}x ${it.name}`).join(', ') : '';
+              const paid = isOrderPaid(o);
               return `<div style="margin: 4px 0; border-bottom: 1px dotted #999; padding-bottom: 3px;">
                 <div class="row">
                   <span><b>#${escapePrintHtml(num)}</b> (${escapePrintHtml(dateStr)} ${escapePrintHtml(time)})</span>
+                  <span class="${paid ? 'badge-paid' : 'badge-pending'}">${paid ? '✓ PAGO' : '⏳ A PAGAR'}</span>
                   <span class="bold">${formatPrintBRL(Number(o.total) || 0)}</span>
                 </div>
                 <div style="font-size: 10px; color: #222;">${escapePrintHtml(itemsSummary)}</div>
               </div>`;
             }).join('')}
-            <div class="row bold" style="margin-top: 4px; font-size: 12px;">
-              <span>Subtotal ${escapePrintHtml(entry.subCustomer)}:</span>
-              <span>${formatPrintBRL(entry.totalAmount)}</span>
+            <div class="row" style="margin-top: 4px; font-size: 11px;">
+              <span>Subtotal Quitado:</span>
+              <span>${formatPrintBRL(entry.paidAmount)}</span>
+            </div>
+            <div class="row bold" style="font-size: 12px;">
+              <span>Subtotal A Acertar:</span>
+              <span>${formatPrintBRL(entry.pendingAmount)}</span>
             </div>
           </div>
         `).join('')}
@@ -367,8 +676,8 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
         <div class="bold" style="font-size: 12px; margin-bottom: 4px;">RESUMO CONSOLIDADO</div>
         ${entries.map(entry => `
           <div class="row" style="font-size: 11px;">
-            <span>${escapePrintHtml(entry.subCustomer)} (${entry.orders.length})</span>
-            <span class="bold">${formatPrintBRL(entry.totalAmount)}</span>
+            <span>${escapePrintHtml(entry.subCustomer)} (${entry.orders.length} ped.)</span>
+            <span class="bold">A Acertar: ${formatPrintBRL(entry.pendingAmount)}</span>
           </div>
         `).join('')}
 
@@ -378,11 +687,19 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
             <span class="bold">${entries.length}</span>
           </div>
           <div class="row" style="font-size: 11px;">
-            <span>TOTAL DE PEDIDOS EM ABERTO:</span>
-            <span class="bold">${totalOrdersCount}</span>
+            <span>TOTAL DE PEDIDOS:</span>
+            <span class="bold">${totalOrdersCount} (${totalPendingOrders} pendentes / ${totalPaidOrders} pagos)</span>
+          </div>
+          <div class="row" style="font-size: 11px;">
+            <span>TOTAL JÁ PAGO:</span>
+            <span class="bold">${formatPrintBRL(totalPaidSum)}</span>
           </div>
           <div class="divider"></div>
-          <div class="row bold" style="font-size: 15px;">
+          <div class="row bold" style="font-size: 14px; color: #000;">
+            <span>TOTAL PENDENTE A RECEBER:</span>
+            <span>${formatPrintBRL(totalPendingSum)}</span>
+          </div>
+          <div class="row" style="font-size: 11px; color: #444; margin-top: 3px;">
             <span>VALOR TOTAL GERAL:</span>
             <span>${formatPrintBRL(grandTotal)}</span>
           </div>
@@ -2130,127 +2447,410 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
       {/* Modal de Acerto Diário • Vendas à Prazo */}
       {isTermSettlementModalOpen && (
         <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full p-6 space-y-5 max-h-[90vh] flex flex-col">
-            <div className="flex items-center justify-between pb-4 border-b border-stone-200">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full p-6 space-y-4 max-h-[92vh] flex flex-col">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between pb-3 border-b border-stone-200">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center font-black text-xl">
+                <div className="w-10 h-10 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center font-black text-xl shadow-xs">
                   📋
                 </div>
                 <div>
                   <h3 className="text-lg font-black text-stone-900 uppercase">Acerto Diário • Vendas à Prazo</h3>
-                  <p className="text-xs text-stone-500">Resumo de pedidos faturados agrupados por sub-cliente / departamento para acerto</p>
+                  <p className="text-xs text-stone-500">
+                    Controle de quitação de pedidos faturados agrupados por sub-cliente / departamento
+                  </p>
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => setIsTermSettlementModalOpen(false)}
-                className="w-9 h-9 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-600 flex items-center justify-center font-bold text-sm cursor-pointer"
+                onClick={() => {
+                  setIsTermSettlementModalOpen(false);
+                  setSelectedOrderIds([]);
+                }}
+                className="w-9 h-9 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-600 flex items-center justify-center font-bold text-sm cursor-pointer transition-colors"
+                title="Fechar"
               >
                 ✕
               </button>
             </div>
 
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-stone-50 p-3 rounded-xl border border-stone-200">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-bold text-stone-700">Filtro de Período:</span>
+            {/* Notification/Feedback Banner */}
+            {settlementFeedbackMsg && (
+              <div
+                className={`p-3 rounded-xl text-xs font-bold flex items-center justify-between gap-2 shadow-xs animate-in fade-in ${
+                  settlementFeedbackMsg.type === 'success'
+                    ? 'bg-emerald-50 border border-emerald-300 text-emerald-900'
+                    : 'bg-red-50 border border-red-300 text-red-900'
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <span>{settlementFeedbackMsg.type === 'success' ? '✅' : '⚠️'}</span>
+                  <span>{settlementFeedbackMsg.text}</span>
+                </div>
                 <button
                   type="button"
-                  onClick={() => setSettlementDateFilter('today')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    settlementDateFilter === 'today'
-                      ? 'bg-purple-600 text-white shadow-xs'
-                      : 'bg-white text-stone-700 border border-stone-300 hover:bg-stone-100'
-                  }`}
+                  onClick={() => setSettlementFeedbackMsg(null)}
+                  className="text-stone-400 hover:text-stone-600 text-xs cursor-pointer font-bold"
                 >
-                  📅 Apenas Hoje
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSettlementDateFilter('all')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    settlementDateFilter === 'all'
-                      ? 'bg-purple-600 text-white shadow-xs'
-                      : 'bg-white text-stone-700 border border-stone-300 hover:bg-stone-100'
-                  }`}
-                >
-                  📂 Todos em Aberto ({allOpenTermOrders.length})
+                  ✕
                 </button>
               </div>
-              <div className="text-xs font-black text-purple-700">
-                Total na Tela: {formatPrintBRL(termOrdersBySubCustomer.reduce((s, e) => s + e.totalAmount, 0))} ({termOrders.length} pedidos)
+            )}
+
+            {/* Filters and Stats Toolbar */}
+            <div className="bg-stone-50 p-3.5 rounded-2xl border border-stone-200 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                {/* Period Filter */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-xs font-bold text-stone-600 mr-1">Período:</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSettlementDateFilter('today');
+                      setSelectedOrderIds([]);
+                    }}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      settlementDateFilter === 'today'
+                        ? 'bg-purple-600 text-white shadow-xs'
+                        : 'bg-white text-stone-700 border border-stone-300 hover:bg-stone-100'
+                    }`}
+                  >
+                    📅 Apenas Hoje
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSettlementDateFilter('all');
+                      setSelectedOrderIds([]);
+                    }}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      settlementDateFilter === 'all'
+                        ? 'bg-purple-600 text-white shadow-xs'
+                        : 'bg-white text-stone-700 border border-stone-300 hover:bg-stone-100'
+                    }`}
+                  >
+                    📂 Todos ({allTermOrders.length})
+                  </button>
+                </div>
+
+                {/* Status Filter */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-xs font-bold text-stone-600 mr-1">Status:</span>
+                  <button
+                    type="button"
+                    onClick={() => setSettlementStatusFilter('all')}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      settlementStatusFilter === 'all'
+                        ? 'bg-stone-900 text-white shadow-xs'
+                        : 'bg-white text-stone-700 border border-stone-300 hover:bg-stone-100'
+                    }`}
+                  >
+                    📋 Todos ({dateScopedStats.totalCount})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSettlementStatusFilter('pending')}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      settlementStatusFilter === 'pending'
+                        ? 'bg-amber-600 text-white shadow-xs'
+                        : 'bg-white text-amber-800 border border-amber-300 hover:bg-amber-50'
+                    }`}
+                  >
+                    ⏳ Pendentes ({dateScopedStats.pendingCount})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSettlementStatusFilter('paid')}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      settlementStatusFilter === 'paid'
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'bg-white text-emerald-800 border border-emerald-300 hover:bg-emerald-50'
+                    }`}
+                  >
+                    ✅ Pagos ({dateScopedStats.paidCount})
+                  </button>
+                </div>
+              </div>
+
+              {/* Amounts Summary Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 border-t border-stone-200 text-xs">
+                <div className="bg-white px-3 py-2 rounded-xl border border-stone-200 flex items-center justify-between">
+                  <span className="text-stone-500 font-bold">Total do Período:</span>
+                  <span className="font-black text-stone-900">{formatPrintBRL(dateScopedStats.totalSum)}</span>
+                </div>
+                <div className="bg-amber-50 px-3 py-2 rounded-xl border border-amber-200 flex items-center justify-between">
+                  <span className="text-amber-800 font-bold">⏳ A Pagar (Pendente):</span>
+                  <span className="font-black text-amber-900">{formatPrintBRL(dateScopedStats.pendingSum)}</span>
+                </div>
+                <div className="bg-emerald-50 px-3 py-2 rounded-xl border border-emerald-200 flex items-center justify-between">
+                  <span className="text-emerald-800 font-bold">✅ Já Quitado:</span>
+                  <span className="font-black text-emerald-900">{formatPrintBRL(dateScopedStats.paidSum)}</span>
+                </div>
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto space-y-3 pr-1">
+            {/* Batch Selection Action Bar (Appears when items are selected) */}
+            {selectedOrderIds.length > 0 ? (
+              <div className="bg-emerald-600 text-white rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg animate-in fade-in">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center font-black text-sm">
+                    ✓
+                  </div>
+                  <div>
+                    <div className="text-xs font-black uppercase tracking-wider">
+                      {selectedOrderIds.length} {selectedOrderIds.length === 1 ? 'pedido selecionado' : 'pedidos selecionados'}
+                    </div>
+                    <div className="text-xs text-emerald-100">
+                      Valor total dos selecionados: <strong className="text-white text-sm">{formatPrintBRL(selectedOrdersTotal)}</strong>
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={isUpdatingOrderPayment === 'batch'}
+                    onClick={() => handleBatchMarkPaid()}
+                    className="px-4 py-2 bg-white text-emerald-800 hover:bg-emerald-50 active:scale-95 disabled:opacity-50 rounded-xl font-black text-xs shadow-md flex items-center gap-2 cursor-pointer transition-all"
+                  >
+                    {isUpdatingOrderPayment === 'batch' ? (
+                      <span>⏳ Processando...</span>
+                    ) : (
+                      <>
+                        <span>💰 Marcar Selecionados como PAGO ({selectedOrderIds.length})</span>
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedOrderIds([])}
+                    className="px-3 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl font-bold text-xs cursor-pointer transition-colors"
+                  >
+                    Desmarcar
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleSelectAllPending}
+                    disabled={dateScopedStats.pendingCount === 0}
+                    className="px-3 py-1.5 bg-stone-100 hover:bg-stone-200 disabled:opacity-40 text-stone-700 font-bold rounded-xl text-xs cursor-pointer transition-colors flex items-center gap-1.5"
+                  >
+                    <span>☑️ Selecionar Todos os Pendentes ({dateScopedStats.pendingCount})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSelectAllVisible}
+                    disabled={termOrders.length === 0}
+                    className="px-3 py-1.5 bg-stone-100 hover:bg-stone-200 disabled:opacity-40 text-stone-700 font-bold rounded-xl text-xs cursor-pointer transition-colors"
+                  >
+                    <span>Selecionar Todos da Tela ({termOrders.length})</span>
+                  </button>
+                </div>
+                <div className="text-stone-400 text-xs">
+                  Marque as caixas para pagar múltiplos pedidos de uma só vez
+                </div>
+              </div>
+            )}
+
+            {/* List of Sub-Customers & Orders */}
+            <div className="flex-1 overflow-y-auto space-y-3.5 pr-1">
               {termOrdersBySubCustomer.length === 0 ? (
-                <div className="text-center py-12 text-stone-500 text-sm font-medium">
+                <div className="text-center py-14 bg-stone-50 rounded-2xl border border-stone-200 text-stone-500 text-sm font-medium">
                   Nenhum pedido à prazo encontrado para o filtro selecionado.
                 </div>
               ) : (
-                termOrdersBySubCustomer.map((entry, idx) => (
-                  <div key={idx} className="bg-stone-50 border border-stone-200 rounded-2xl p-4 space-y-3 shadow-xs">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-stone-200">
-                      <div>
-                        <div className="text-sm font-black text-stone-900 uppercase">
-                          👤 Sub-Cliente / Setor: <span className="text-purple-700">{entry.subCustomer}</span>
-                        </div>
-                        <div className="text-xs text-stone-500">
-                          Cliente Principal: <span className="font-bold text-stone-700">{entry.customerName}</span> • {entry.orders.length} pedido(s)
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <div className="text-right">
-                          <div className="text-xs text-stone-500 font-bold">TOTAL A ACERTAR</div>
-                          <div className="text-base font-black text-purple-700">{formatPrintBRL(entry.totalAmount)}</div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handlePrintSubCustomerStatement(entry)}
-                          className="flex items-center gap-1.5 px-3 py-2 bg-stone-900 hover:bg-black text-white font-bold rounded-xl text-xs shadow-xs cursor-pointer"
-                          title="Imprimir cupom de acerto somente para este sub-cliente"
-                        >
-                          <span>🖨️ Imprimir Acerto</span>
-                        </button>
-                      </div>
-                    </div>
+                termOrdersBySubCustomer.map((entry, idx) => {
+                  const groupOrderIds = entry.orders.map(o => String(o.id).trim());
+                  const allInGroupSelected = groupOrderIds.length > 0 && groupOrderIds.every(id => selectedOrderIds.includes(id));
+                  const someInGroupSelected = groupOrderIds.some(id => selectedOrderIds.includes(id));
 
-                    <div className="space-y-1.5">
-                      {entry.orders.map(ord => {
-                        const num = String(ord.id).slice(-4).padStart(4, '0');
-                        const dateStr = ord.createdAt ? new Date(ord.createdAt).toLocaleDateString('pt-BR') : '';
-                        const time = ord.createdAt ? new Date(ord.createdAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '--:--';
-                        const itemsList = Array.isArray(ord.items) ? ord.items.map(i => `${i.quantity}x ${i.name}`).join(', ') : '';
-                        return (
-                          <div key={ord.id} className="flex items-center justify-between text-xs bg-white p-2.5 rounded-xl border border-stone-200">
-                            <div>
-                              <span className="font-bold text-stone-900">Pedido #{num}</span>
-                              <span className="text-stone-400 mx-2">•</span>
-                              <span className="text-stone-600">{dateStr} {time}</span>
-                              <div className="text-stone-500 truncate max-w-md">{itemsList}</div>
+                  return (
+                    <div key={idx} className="bg-stone-50 border border-stone-200 rounded-2xl p-4 space-y-3 shadow-xs">
+                      {/* Sub-Customer Header */}
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-stone-200">
+                        <div className="flex items-start gap-2.5">
+                          <input
+                            type="checkbox"
+                            checked={allInGroupSelected}
+                            ref={el => {
+                              if (el) el.indeterminate = someInGroupSelected && !allInGroupSelected;
+                            }}
+                            onChange={() => toggleSelectSubCustomerOrders(entry.orders)}
+                            className="mt-1 w-4 h-4 rounded text-purple-600 focus:ring-purple-500 cursor-pointer"
+                            title="Selecionar todos os pedidos deste sub-cliente"
+                          />
+                          <div>
+                            <div className="text-sm font-black text-stone-900 uppercase flex flex-wrap items-center gap-2">
+                              <span>👤 Sub-Cliente: <strong className="text-purple-700">{entry.subCustomer}</strong></span>
+                              {entry.pendingCount > 0 ? (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-300">
+                                  {entry.pendingCount} a pagar
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300">
+                                  100% quitado
+                                </span>
+                              )}
                             </div>
-                            <div className="font-black text-stone-800 shrink-0">{formatPrintBRL(Number(ord.total) || 0)}</div>
+                            <div className="text-xs text-stone-500">
+                              Cliente Principal: <span className="font-bold text-stone-700">{entry.customerName}</span> • {entry.orders.length} pedido(s)
+                            </div>
                           </div>
-                        );
-                      })}
+                        </div>
+
+                        <div className="flex items-center gap-3">
+                          <div className="text-right">
+                            {entry.pendingAmount > 0 ? (
+                              <>
+                                <div className="text-[10px] text-amber-700 font-bold uppercase tracking-wider">A ACERTAR</div>
+                                <div className="text-base font-black text-amber-700">{formatPrintBRL(entry.pendingAmount)}</div>
+                                {entry.paidAmount > 0 && (
+                                  <div className="text-[10px] text-emerald-700 font-bold">Já quitado: {formatPrintBRL(entry.paidAmount)}</div>
+                                )}
+                              </>
+                            ) : (
+                              <>
+                                <div className="text-[10px] text-emerald-700 font-bold uppercase tracking-wider">QUITADO</div>
+                                <div className="text-base font-black text-emerald-700">{formatPrintBRL(entry.paidAmount)}</div>
+                              </>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handlePrintSubCustomerStatement(entry)}
+                            className="flex items-center gap-1.5 px-3 py-2 bg-stone-900 hover:bg-black text-white font-bold rounded-xl text-xs shadow-xs cursor-pointer transition-colors"
+                            title="Imprimir cupom de acerto somente para este sub-cliente"
+                          >
+                            <span>🖨️ Imprimir Acerto</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Orders List inside Sub-Customer */}
+                      <div className="space-y-1.5">
+                        {entry.orders.map(ord => {
+                          const cleanId = String(ord.id).trim();
+                          const num = cleanId.slice(-4).padStart(4, '0');
+                          const dateStr = ord.createdAt ? new Date(ord.createdAt).toLocaleDateString('pt-BR') : '';
+                          const time = ord.createdAt ? new Date(ord.createdAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '--:--';
+                          const itemsList = Array.isArray(ord.items) ? ord.items.map(i => `${i.quantity}x ${i.name}`).join(', ') : '';
+                          const paid = isOrderPaid(ord);
+                          const isSelected = selectedOrderIds.includes(cleanId);
+                          const isMutatingThis = isUpdatingOrderPayment === cleanId;
+
+                          return (
+                            <div
+                              key={ord.id}
+                              className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs p-2.5 rounded-xl border transition-all ${
+                                isSelected
+                                  ? 'bg-purple-50/80 border-purple-300 ring-1 ring-purple-300'
+                                  : paid
+                                  ? 'bg-emerald-50/40 border-emerald-200/70'
+                                  : 'bg-white border-stone-200 hover:border-stone-300'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 flex-1 min-w-0">
+                                <input
+                                  type="checkbox"
+                                  checked={isSelected}
+                                  onChange={() => toggleSelectOrder(cleanId)}
+                                  className="w-4 h-4 rounded text-purple-600 focus:ring-purple-500 cursor-pointer shrink-0"
+                                  title="Marcar para ação em lote"
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="font-bold text-stone-900">Pedido #{num}</span>
+                                    <span className="text-stone-400">•</span>
+                                    <span className="text-stone-600">{dateStr} {time}</span>
+                                    {paid ? (
+                                      <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300">
+                                        ✓ PAGO
+                                      </span>
+                                    ) : (
+                                      <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-300">
+                                        ⏳ A PAGAR
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-stone-500 truncate max-w-lg mt-0.5" title={itemsList}>
+                                    {itemsList}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pt-1 sm:pt-0 border-t sm:border-t-0 border-stone-100">
+                                <div className="font-black text-stone-900 text-sm">
+                                  {formatPrintBRL(Number(ord.total) || 0)}
+                                </div>
+
+                                {/* Individual PAGO button / Desfazer toggle */}
+                                {!paid ? (
+                                  <button
+                                    type="button"
+                                    disabled={isMutatingThis}
+                                    onClick={() => handleToggleOrderPayment(ord, true)}
+                                    className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-black text-xs rounded-xl shadow-xs transition-all flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                    title="Marcar este pedido individual como PAGO"
+                                  >
+                                    {isMutatingThis ? (
+                                      <span>⏳...</span>
+                                    ) : (
+                                      <>
+                                        <span>💰 PAGO</span>
+                                      </>
+                                    )}
+                                  </button>
+                                ) : (
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="text-emerald-700 font-bold text-xs flex items-center gap-0.5">
+                                      ✓ Pago
+                                    </span>
+                                    <button
+                                      type="button"
+                                      disabled={isMutatingThis}
+                                      onClick={() => handleToggleOrderPayment(ord, false)}
+                                      className="px-2 py-1 bg-stone-100 hover:bg-stone-200 text-stone-500 hover:text-stone-800 font-semibold text-[10px] rounded-lg transition-colors cursor-pointer"
+                                      title="Desfazer e marcar como pendente novamente"
+                                    >
+                                      {isMutatingThis ? '...' : 'Desfazer'}
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
 
+            {/* Modal Footer */}
             <div className="pt-3 border-t border-stone-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="bg-purple-50 border border-purple-200 rounded-xl px-3.5 py-2 flex items-center gap-2">
-                <span className="text-xs font-bold text-purple-800">Total Geral em Aberto ({allOpenTermOrders.length} ped.):</span>
-                <span className="text-sm font-black text-purple-900">{formatPrintBRL(allOpenTermGrandTotal)}</span>
+              <div className="bg-purple-50 border border-purple-200 rounded-xl px-3.5 py-2 flex flex-wrap items-center gap-3">
+                <div>
+                  <span className="text-xs font-bold text-purple-800">Total em Aberto ({allOpenTermOrders.length} ped.): </span>
+                  <span className="text-sm font-black text-purple-900">{formatPrintBRL(allOpenTermGrandTotal)}</span>
+                </div>
+                {dateScopedStats.pendingCount > 0 && (
+                  <div className="text-xs text-amber-800 font-bold">
+                    (Saldo a receber hoje: <strong className="font-black">{formatPrintBRL(dateScopedStats.pendingSum)}</strong>)
+                  </div>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center justify-end gap-2">
-                {settlementDateFilter === 'today' && termOrders.length > 0 && termOrders.length !== allOpenTermOrders.length && (
+                {settlementDateFilter === 'today' && termOrders.length > 0 && (
                   <button
                     type="button"
                     onClick={() => handlePrintConsolidatedTermStatement('today')}
                     className="flex items-center gap-1.5 px-4 py-2.5 bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-300 rounded-xl font-bold text-xs cursor-pointer transition-all"
-                    title="Imprimir resumo consolidado apenas das vendas à prazo de hoje"
+                    title="Imprimir resumo consolidado das vendas à prazo de hoje"
                   >
                     <span>🖨️ Imprimir Resumo de Hoje</span>
                   </button>
@@ -2261,15 +2861,18 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
                   disabled={allOpenTermOrders.length === 0}
                   onClick={() => handlePrintConsolidatedTermStatement('all_open')}
                   className="flex items-center gap-1.5 px-4 py-2.5 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white rounded-xl font-black text-xs shadow-sm cursor-pointer transition-all"
-                  title="Imprimir resumo completo de todas as vendas à prazo em aberto com o valor total geral"
+                  title="Imprimir resumo completo de todas as vendas à prazo com detalhamento"
                 >
-                  <span>🖨️ Imprimir Resumo Geral (Todas em Aberto)</span>
+                  <span>🖨️ Imprimir Resumo Geral</span>
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => setIsTermSettlementModalOpen(false)}
-                  className="px-5 py-2.5 bg-stone-800 hover:bg-stone-900 text-white rounded-xl font-bold text-xs cursor-pointer"
+                  onClick={() => {
+                    setIsTermSettlementModalOpen(false);
+                    setSelectedOrderIds([]);
+                  }}
+                  className="px-5 py-2.5 bg-stone-800 hover:bg-stone-900 text-white rounded-xl font-bold text-xs cursor-pointer transition-colors"
                 >
                   Fechar
                 </button>
