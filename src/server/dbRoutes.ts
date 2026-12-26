@@ -4843,6 +4843,43 @@ export function setupDatabaseRoutes(app: Express, onUpdate?: (target?: string) =
   // Customers & Leads Management Endpoints
   app.get('/api/db/customers', async (req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+
+    const validOrders = (memOrders || []).filter(o => o.status !== 'cancelled' && (o as any).status !== 'canceled');
+    memCustomers = memCustomers.map(c => {
+      const cPhone = cleanPhoneDigits(c.phone || '');
+      const cCpf = String(c.cpf || '').replace(/\D/g, '');
+      const cName = String(c.name || '').trim().toLowerCase();
+
+      const matched = validOrders.filter(o => {
+        if (c.id && o.customerId && String(c.id) === String(o.customerId)) return true;
+        const oCpf = String(o.customerCpf || '').replace(/\D/g, '');
+        if (cCpf.length >= 11 && oCpf.length >= 11 && cCpf === oCpf) return true;
+        const oPhone = cleanPhoneDigits(o.customerPhone || '');
+        if (cPhone && oPhone && (cPhone === oPhone || cPhone.endsWith(oPhone) || oPhone.endsWith(cPhone))) return true;
+        if (cName && o.customerName && o.customerName.trim().toLowerCase() === cName) return true;
+        return false;
+      });
+
+      if (matched.length > 0) {
+        const totalOrders = matched.length;
+        const totalSpent = Math.round(matched.reduce((s, o) => s + (Number(o.total) || 0), 0) * 100) / 100;
+        const lastOrderAt = Math.max(...matched.map(o => Number(o.createdAt) || 0));
+        let tags: string[] = [];
+        try { tags = Array.isArray(c.tags) ? c.tags : JSON.parse(c.tags || '[]'); } catch { tags = []; }
+        if (!tags.includes('Cliente')) tags.push('Cliente');
+        if (!tags.includes('Comprador')) tags.push('Comprador');
+        if (totalOrders >= 2 && !tags.includes('Recorrente')) tags.push('Recorrente');
+        return {
+          ...c,
+          totalOrders,
+          totalSpent,
+          lastOrderAt,
+          tags: JSON.stringify(tags)
+        };
+      }
+      return c;
+    });
+
     if (!isDatabaseConfigured()) {
       return res.json(memCustomers);
     }

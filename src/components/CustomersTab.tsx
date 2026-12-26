@@ -816,10 +816,14 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
       .filter(p => p.isActive && !orderedProductIds.has(p.id))
       .slice(0, 3);
 
+    const matchedTotalSpent = matchedOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+    const finalTotalOrders = matchedOrders.length > 0 ? matchedOrders.length : (Number(customer.totalOrders) || 0);
+    const finalTotalSpent = matchedOrders.length > 0 ? matchedTotalSpent : (Number(customer.totalSpent) || 0);
+
     return {
       matchedOrders,
-      totalOrders: matchedOrders.length || customer.totalOrders || 0,
-      totalSpent: matchedOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0) || customer.totalSpent || 0,
+      totalOrders: finalTotalOrders,
+      totalSpent: finalTotalSpent,
       currentMonthSpent,
       totalItemsOrdered,
       topProducts,
@@ -999,9 +1003,12 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
       const tagsList = Array.isArray(c.tags) ? c.tags : [];
       const matchesTag = selectedTag === 'all' || tagsList.includes(selectedTag);
 
+      const consumption = getCustomerConsumption(c);
+      const ordersCount = consumption.totalOrders;
+
       const matchesSource = selectedSource === 'all' || 
-        (selectedSource === 'orders' && (c.source === 'order' || c.totalOrders > 0)) ||
-        (selectedSource === 'leads' && (c.source !== 'order' && c.totalOrders === 0)) ||
+        (selectedSource === 'orders' && (c.source === 'order' || ordersCount > 0)) ||
+        (selectedSource === 'leads' && (c.source !== 'order' && ordersCount === 0)) ||
         (selectedSource === 'instore' && (c.source === 'instore' || c.source === 'pedido_loja' || c.source === 'dine_in')) ||
         (selectedSource === 'bluefocus_erp' && (c.source === 'bluefocus_erp' || Boolean(c.externalId))) ||
         c.source === selectedSource;
@@ -1019,10 +1026,14 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
         return timeB - timeA;
       }
       if (sortBy === 'spent') {
-        return (b.totalSpent || 0) - (a.totalSpent || 0);
+        const spentA = getCustomerConsumption(a).totalSpent;
+        const spentB = getCustomerConsumption(b).totalSpent;
+        return spentB - spentA;
       }
       if (sortBy === 'orders') {
-        return (b.totalOrders || 0) - (a.totalOrders || 0);
+        const ordersA = getCustomerConsumption(a).totalOrders;
+        const ordersB = getCustomerConsumption(b).totalOrders;
+        return ordersB - ordersA;
       }
       if (sortBy === 'name') {
         return a.name.localeCompare(b.name, 'pt-BR');
@@ -1043,20 +1054,32 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
   // Key Metrics
   const metrics = useMemo(() => {
     const totalCount = customers.length;
-    const withOrders = customers.filter(c => c.totalOrders > 0);
-    const totalSpent = customers.reduce((sum, c) => sum + (c.totalSpent || 0), 0);
-    const avgSpent = withOrders.length > 0 ? totalSpent / withOrders.length : 0;
+    let totalSpent = 0;
+    let buyersCount = 0;
+
+    customers.forEach(c => {
+      const consumption = getCustomerConsumption(c);
+      const ordersCount = consumption.totalOrders;
+      const spentAmount = consumption.totalSpent;
+
+      if (ordersCount > 0) {
+        buyersCount++;
+        totalSpent += spentAmount;
+      }
+    });
+
+    const avgSpent = buyersCount > 0 ? totalSpent / buyersCount : 0;
     const thirtyDaysAgo = Date.now() - (30 * 24 * 60 * 60 * 1000);
     const newLeadsMonth = customers.filter(c => (c.createdAt || 0) >= thirtyDaysAgo).length;
 
     return {
       totalCount,
-      buyersCount: withOrders.length,
+      buyersCount,
       totalSpent,
       avgSpent,
       newLeadsMonth
     };
-  }, [customers]);
+  }, [customers, orders]);
 
   const cleanPhoneForWhatsApp = (phone: string) => {
     const digits = phone.replace(/\D/g, '');
@@ -1104,21 +1127,24 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
     }
 
     const headers = ['Cód. ERP', 'Nome', 'CPF/CNPJ', 'WhatsApp / Telefone', 'Email', 'Endereço', 'Origem', 'Data de Registro', 'Total Pedidos', 'Total Gasto (R$)', 'Data Último Pedido', 'Tags', 'Observações'];
-    const rows = filteredCustomers.map(c => [
-      `"${(c.externalId || '').replace(/"/g, '""')}"`,
-      `"${(c.name || '').replace(/"/g, '""')}"`,
-      `"${(c.cpf || '').replace(/"/g, '""')}"`,
-      `"${(c.phone || '').replace(/"/g, '""')}"`,
-      `"${(c.email || '').replace(/"/g, '""')}"`,
-      `"${(c.address || '').replace(/"/g, '""')}"`,
-      `"${(c.source || 'manual').replace(/"/g, '""')}"`,
-      c.createdAt ? new Date(c.createdAt).toLocaleDateString('pt-BR') + ' ' + new Date(c.createdAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '',
-      c.totalOrders || 0,
-      (c.totalSpent || 0).toFixed(2),
-      c.lastOrderAt ? new Date(c.lastOrderAt).toLocaleDateString('pt-BR') : '',
-      `"${(Array.isArray(c.tags) ? c.tags.join(', ') : '').replace(/"/g, '""')}"`,
-      `"${(c.notes || '').replace(/"/g, '""')}"`
-    ]);
+    const rows = filteredCustomers.map(c => {
+      const consumption = getCustomerConsumption(c);
+      return [
+        `"${(c.externalId || '').replace(/"/g, '""')}"`,
+        `"${(c.name || '').replace(/"/g, '""')}"`,
+        `"${(c.cpf || '').replace(/"/g, '""')}"`,
+        `"${(c.phone || '').replace(/"/g, '""')}"`,
+        `"${(c.email || '').replace(/"/g, '""')}"`,
+        `"${(c.address || '').replace(/"/g, '""')}"`,
+        `"${(c.source || 'manual').replace(/"/g, '""')}"`,
+        c.createdAt ? new Date(c.createdAt).toLocaleDateString('pt-BR') + ' ' + new Date(c.createdAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '',
+        consumption.totalOrders || 0,
+        (consumption.totalSpent || 0).toFixed(2),
+        c.lastOrderAt ? new Date(c.lastOrderAt).toLocaleDateString('pt-BR') : '',
+        `"${(Array.isArray(c.tags) ? c.tags.join(', ') : '').replace(/"/g, '""')}"`,
+        `"${(c.notes || '').replace(/"/g, '""')}"`
+      ];
+    });
 
     const csvContent = '\uFEFF' + [headers.join(';'), ...rows.map(r => r.join(';'))].join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -1477,13 +1503,13 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
               </thead>
               <tbody className="divide-y divide-stone-100 text-sm">
                 {paginatedCustomers.map(customer => {
-                  const hasOrders = customer.totalOrders > 0;
+                  const consumption = getCustomerConsumption(customer);
+                  const hasOrders = consumption.totalOrders > 0;
                   const formattedPhone = customer.phone;
                   const tagsList = Array.isArray(customer.tags) 
                     ? customer.tags 
                     : typeof customer.tags === 'string' ? [customer.tags] : [];
 
-                  const consumption = getCustomerConsumption(customer);
                   const topItems = consumption.topProducts.slice(0, 2);
                   const goalValue = Number(customer.monthlyGoal) || 0;
                   const monthlySpent = consumption.currentMonthSpent || 0;
