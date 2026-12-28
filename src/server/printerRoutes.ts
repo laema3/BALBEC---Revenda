@@ -576,18 +576,18 @@ export function buildOrderEscPosBuffer(
         lines.push(Buffer.from(`Pagamento: ${normalizeText(rawPayMethod)}\n`, 'latin1'));
       }
 
-      if (order?.notes && String(order.notes).trim() !== '') {
-        lines.push(Buffer.from('\x1B\x61\x00', 'ascii'));
-        lines.push(Buffer.from('\x1B\x45\x01OBSERVACOES:\x1B\x45\x00\n', 'latin1'));
-        lines.push(Buffer.from(`${normalizeText(String(order.notes).trim())}\n`, 'latin1'));
-        lines.push(Buffer.from('\x1B\x61\x01', 'ascii'));
-      }
-
       lines.push(Buffer.from('--------------------------------\n', 'ascii'));
       lines.push(Buffer.from('\x1B\x61\x00', 'ascii'));
       lines.push(Buffer.from('Assinatura: ____________________\n', 'latin1'));
       lines.push(Buffer.from('\x1B\x61\x01', 'ascii'));
       lines.push(Buffer.from('*** OBRIGADO PELA PREFERENCIA ***\n', 'latin1'));
+    }
+
+    if (order?.notes && String(order.notes).trim() !== '') {
+      lines.push(Buffer.from('\x1B\x61\x00', 'ascii'));
+      lines.push(Buffer.from('\x1B\x45\x01OBSERVACOES:\x1B\x45\x00\n', 'latin1'));
+      lines.push(Buffer.from(`${normalizeText(String(order.notes).trim())}\n`, 'latin1'));
+      lines.push(Buffer.from('\x1B\x61\x01', 'ascii'));
     }
 
     // Avanço adequado antes do corte para garantir corte limpo
