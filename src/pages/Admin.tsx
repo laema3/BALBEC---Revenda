@@ -3670,10 +3670,11 @@ export default function Admin() {
       setSelectedOrderIds([]);
     } catch (err: any) {
       console.error('Erro ao atualizar pedidos em lote:', err);
+      setIsUpdatingOrdersBatch(false); // Garante que a UI pare de processar
       if (err.code === 'resource-exhausted') {
-        showInfoModal('Limite de Cota Atingido', 'Você atingiu o limite de gravações gratuitas diárias no Firebase. Tente novamente amanhã ou verifique seu plano.');
+        showInfoModal('Limite de Cota Atingido', 'Você atingiu o limite de gravações diárias. Tente novamente mais tarde.');
       } else {
-        showInfoModal('Erro', 'Não foi possível atualizar os pedidos selecionados.');
+        showInfoModal('Erro', 'Não foi possível atualizar os pedidos.');
       }
     } finally {
       setIsUpdatingOrdersBatch(false);
