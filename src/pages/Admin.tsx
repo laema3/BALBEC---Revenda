@@ -3649,6 +3649,37 @@ export default function Admin() {
     }
   };
 
+  const handleBatchUpdateOrders = async () => {
+    setIsUpdatingOrdersBatch(true);
+    const CHUNK_SIZE = 50;
+    try {
+      for (let i = 0; i < selectedOrderIds.length; i += CHUNK_SIZE) {
+        const chunk = selectedOrderIds.slice(i, i + CHUNK_SIZE);
+        const batch = writeBatch(db);
+        chunk.forEach(id => {
+          const orderRef = doc(db, getCollectionPath('orders'), id);
+          batch.update(orderRef, {
+            status: 'completed',
+            deliveredAt: Date.now(),
+            updatedAt: Date.now()
+          });
+        });
+        await batch.commit();
+      }
+      await fetchData();
+      setSelectedOrderIds([]);
+    } catch (err: any) {
+      console.error('Erro ao atualizar pedidos em lote:', err);
+      if (err.code === 'resource-exhausted') {
+        showInfoModal('Limite de Cota Atingido', 'Você atingiu o limite de gravações gratuitas diárias no Firebase. Tente novamente amanhã ou verifique seu plano.');
+      } else {
+        showInfoModal('Erro', 'Não foi possível atualizar os pedidos selecionados.');
+      }
+    } finally {
+      setIsUpdatingOrdersBatch(false);
+    }
+  };
+
   const renderDashboard = () => {
     const completedOrders = orders.filter(o => o.status === 'completed' || o.status === 'ready' || o.status === 'out_for_delivery' || o.status === 'ready_for_delivery');
     const totalRevenue = completedOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
@@ -5512,28 +5543,7 @@ export default function Admin() {
             {selectedOrderIds.length > 0 && (
               <button
                 type="button"
-                onClick={async () => {
-                  setIsUpdatingOrdersBatch(true);
-                  try {
-                    const batch = writeBatch(db);
-                    selectedOrderIds.forEach(id => {
-                      const orderRef = doc(db, getCollectionPath('orders'), id);
-                      batch.update(orderRef, {
-                        status: 'completed',
-                        deliveredAt: Date.now(),
-                        updatedAt: Date.now()
-                      });
-                    });
-                    await batch.commit();
-                    await fetchData();
-                    setSelectedOrderIds([]);
-                  } catch (err) {
-                    console.error('Erro ao atualizar pedidos em lote:', err);
-                    showInfoModal('Erro', 'Não foi possível atualizar os pedidos selecionados.');
-                  } finally {
-                    setIsUpdatingOrdersBatch(false);
-                  }
-                }}
+                onClick={handleBatchUpdateOrders}
                 disabled={isUpdatingOrdersBatch}
                 className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs transition-all flex items-center gap-2 cursor-pointer shadow-sm disabled:opacity-50"
               >
