@@ -3,7 +3,7 @@ import { db, auth } from '../firebase';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useStore, Category, Product, Order, User, AiTrainingExample, DEFAULT_AI_TRAINING_EXAMPLES } from '../store/useStore';
 import { printReceipt, resolveItemCode, resolveAddonCode } from '../utils/printer';
-import { getOrderPaymentBreakdown, requiresOperatorPaymentConfirmation, formatBRL } from '../utils/paymentStatusHelper';
+import { getOrderPaymentBreakdown, requiresOperatorPaymentConfirmation, formatBRL, isOrderTermPayment } from '../utils/paymentStatusHelper';
 import { formatCurrency, formatDateBR, formatAllDatesBR } from '../lib/utils';
 import { shouldExcludeProduct, isExcludedCategory, isAddonCategory, isAddonItem, isStoreOnlyCategory, EXCLUDED_CATEGORIES, normalizeText, isAuthorizedAdminEmail, MASTER_ADMIN_EMAILS, cleanProductDescription, formatProductDescriptionWithCode, isCategoryFrozenModality, isActiveMenuProduct, resolveProductSaleRule } from '../constants';
 import { getCollectionPath, getDocPath } from '../lib/tenants';
@@ -495,6 +495,10 @@ export default function Admin() {
   const [targetBatchFrozenCategoryId, setTargetBatchFrozenCategoryId] = useState<string>('');
   const [batchMinFrozenQty, setBatchMinFrozenQty] = useState<string>('');
   const [isTransferringBatch, setIsTransferringBatch] = useState<boolean>(false);
+
+  // Batch selection state for orders
+  const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
+  const [isUpdatingOrdersBatch, setIsUpdatingOrdersBatch] = useState<boolean>(false);
 
   // Inline per-product minimum frozen quantity state
   const [minFrozenDrafts, setMinFrozenDrafts] = useState<Record<string, string>>({});
@@ -5505,6 +5509,38 @@ export default function Admin() {
                 Página {safePendingPage} de {totalPendingPages}
               </span>
             )}
+            {selectedOrderIds.length > 0 && (
+              <button
+                type="button"
+                onClick={async () => {
+                  setIsUpdatingOrdersBatch(true);
+                  try {
+                    const batch = writeBatch(db);
+                    selectedOrderIds.forEach(id => {
+                      const orderRef = doc(db, getCollectionPath('orders'), id);
+                      batch.update(orderRef, {
+                        status: 'completed',
+                        deliveredAt: Date.now(),
+                        updatedAt: Date.now()
+                      });
+                    });
+                    await batch.commit();
+                    await fetchData();
+                    setSelectedOrderIds([]);
+                  } catch (err) {
+                    console.error('Erro ao atualizar pedidos em lote:', err);
+                    showInfoModal('Erro', 'Não foi possível atualizar os pedidos selecionados.');
+                  } finally {
+                    setIsUpdatingOrdersBatch(false);
+                  }
+                }}
+                disabled={isUpdatingOrdersBatch}
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs transition-all flex items-center gap-2 cursor-pointer shadow-sm disabled:opacity-50"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                {isUpdatingOrdersBatch ? 'Atualizando...' : `Marcar ${selectedOrderIds.length} como Entregue`}
+              </button>
+            )}
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-start">
             {pendingOrders.length === 0 ? (
@@ -5580,6 +5616,19 @@ export default function Admin() {
                       <div className="text-xs opacity-95 font-medium mt-1">Cliente: {order.customerName}</div>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
+                      {isOrderTermPayment(order) && (
+                        <input
+                          type="checkbox"
+                          checked={selectedOrderIds.includes(order.id)}
+                          onChange={(e) => {
+                            e.stopPropagation();
+                            setSelectedOrderIds(prev =>
+                              e.target.checked ? [...prev, order.id] : prev.filter(id => id !== order.id)
+                            );
+                          }}
+                          className="w-5 h-5 rounded border-gray-300 text-orange-600 focus:ring-orange-500 cursor-pointer"
+                        />
+                      )}
                       <span className="text-xs bg-white/25 backdrop-blur-xs px-2.5 py-1 rounded-full font-bold shadow-xs">
                         {order.status === 'pending' ? '🟡 Pendente' :
                          order.status === 'preparing' ? '🟠 Preparando' :

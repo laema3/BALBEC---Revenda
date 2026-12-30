@@ -104,6 +104,17 @@ export function parseOrderPaymentSplits(order: Partial<Order> | null | undefined
   return parsed;
 }
 
+export function isOrderTermPayment(order: Partial<Order> | null | undefined): boolean {
+  if (!order) return false;
+  const lowerMethod = String(order.paymentMethod || '').toLowerCase();
+  return (
+    lowerMethod.includes('prazo') ||
+    lowerMethod.includes('à prazo') ||
+    lowerMethod.includes('faturado') ||
+    Boolean((order as any)?.termPaymentSubCustomer || (order as any)?.term_payment_sub_customer)
+  );
+}
+
 export function getOrderPaymentBreakdown(order: Partial<Order> | null | undefined): OrderPaymentBreakdown {
   const totalAmount = Number(order?.total) || 0;
   const rawMethod = (order?.paymentMethod || '').trim();
@@ -118,13 +129,7 @@ export function getOrderPaymentBreakdown(order: Partial<Order> | null | undefine
     splits.some((s) => s.isOnline) ||
     (order?.paymentStatus === 'approved' && order?.type !== 'kiosk' && order?.type !== 'dine_in');
 
-  const isTermPayment =
-    lowerMethod.includes('prazo') ||
-    lowerMethod.includes('à prazo') ||
-    lowerMethod.includes('faturado') ||
-    Boolean((order as any)?.termPaymentSubCustomer || (order as any)?.term_payment_sub_customer);
-
-  if (isTermPayment) {
+  if (isOrderTermPayment(order)) {
     return {
       kind: 'term_payment',
       isPix: false,
