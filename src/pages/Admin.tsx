@@ -3651,23 +3651,13 @@ export default function Admin() {
 
   const handleBatchUpdateOrders = async () => {
     setIsUpdatingOrdersBatch(true);
-    console.log('Iniciando batch update com updateOrderStatus para pedidos:', selectedOrderIds);
     try {
       for (const id of selectedOrderIds) {
-        console.log('Atualizando pedido:', id);
-        try {
-          await updateOrderStatus(id, 'completed');
-          console.log('Pedido atualizado com sucesso:', id);
-        } catch (err) {
-          console.error('Erro ao atualizar pedido:', id, err);
-          throw err;
-        }
+        await updateOrderStatus(id, 'completed');
       }
       await fetchData();
       setSelectedOrderIds([]);
-      console.log('Batch update finalizado');
     } catch (err: any) {
-      console.error('Erro ao atualizar pedidos em lote:', err);
       setIsUpdatingOrdersBatch(false); // Garante que a UI pare de processar
       if (err.code === 'resource-exhausted') {
         showInfoModal('Limite de Cota Atingido', 'Você atingiu o limite de gravações diárias. Tente novamente mais tarde.');
@@ -5539,17 +5529,26 @@ export default function Admin() {
                 Página {safePendingPage} de {totalPendingPages}
               </span>
             )}
-            {selectedOrderIds.length > 0 && (
+            <div className="flex gap-2">
               <button
                 type="button"
-                onClick={handleBatchUpdateOrders}
-                disabled={isUpdatingOrdersBatch}
-                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs transition-all flex items-center gap-2 cursor-pointer shadow-sm disabled:opacity-50"
+                onClick={() => setSelectedOrderIds(paginatedPendingOrders.map(o => o.id))}
+                className="px-4 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl font-bold text-xs transition-all flex items-center gap-2 cursor-pointer shadow-sm"
               >
-                <CheckCircle2 className="w-4 h-4" />
-                {isUpdatingOrdersBatch ? 'Atualizando...' : `Marcar ${selectedOrderIds.length} como Entregue`}
+                <CheckSquare className="w-4 h-4" /> Selecionar Todos
               </button>
-            )}
+              {selectedOrderIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleBatchUpdateOrders}
+                  disabled={isUpdatingOrdersBatch}
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs transition-all flex items-center gap-2 cursor-pointer shadow-sm disabled:opacity-50"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  {isUpdatingOrdersBatch ? 'Atualizando...' : `Marcar ${selectedOrderIds.length} como Entregue`}
+                </button>
+              )}
+            </div>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-start">
             {pendingOrders.length === 0 ? (
