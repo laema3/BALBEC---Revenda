@@ -1361,10 +1361,6 @@ export const getEscPosReceiptBase64 = (order: Order, storeInfo: StoreInfo): stri
       lines.push('\x1D\x42\x01\x1B\x45\x01');
       lines.push(` ${normalizeEscPosText(pbEsc.receiptLine)} \n`);
       lines.push('\x1B\x45\x00\x1D\x42\x00');
-      if (order.notes && order.notes.trim() !== '') {
-        lines.push('\n\x1B\x45\x01OBSERVACOES FINAIS:\x1B\x45\x00\n');
-        lines.push(`${normalizeEscPosText(order.notes.trim())}\n`);
-      }
       lines.push('--------------------------------\n');
       lines.push('\x1B\x61\x00');
       lines.push('Assinatura: ____________________\n');

@@ -3651,23 +3651,21 @@ export default function Admin() {
 
   const handleBatchUpdateOrders = async () => {
     setIsUpdatingOrdersBatch(true);
-    const CHUNK_SIZE = 50;
+    console.log('Iniciando batch update com updateOrderStatus para pedidos:', selectedOrderIds);
     try {
-      for (let i = 0; i < selectedOrderIds.length; i += CHUNK_SIZE) {
-        const chunk = selectedOrderIds.slice(i, i + CHUNK_SIZE);
-        const batch = writeBatch(db);
-        chunk.forEach(id => {
-          const orderRef = doc(db, getCollectionPath('orders'), id);
-          batch.update(orderRef, {
-            status: 'completed',
-            deliveredAt: Date.now(),
-            updatedAt: Date.now()
-          });
-        });
-        await batch.commit();
+      for (const id of selectedOrderIds) {
+        console.log('Atualizando pedido:', id);
+        try {
+          await updateOrderStatus(id, 'completed');
+          console.log('Pedido atualizado com sucesso:', id);
+        } catch (err) {
+          console.error('Erro ao atualizar pedido:', id, err);
+          throw err;
+        }
       }
       await fetchData();
       setSelectedOrderIds([]);
+      console.log('Batch update finalizado');
     } catch (err: any) {
       console.error('Erro ao atualizar pedidos em lote:', err);
       setIsUpdatingOrdersBatch(false); // Garante que a UI pare de processar
